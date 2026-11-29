@@ -2114,7 +2114,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-ez";
+var APP_BUILD="1111-fa";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -23977,7 +23977,7 @@ function _pdFolderLabel(id){
   var p=f.parentId&&_pdFolders.find(function(x){return x.id===f.parentId;});
   return (p?p.name+' / ':'')+f.name;
 }
-function _pdChildren(id){return _pdFolders.filter(function(f){return (f.parentId||null)===id;}).sort(function(a,b){return a.name.localeCompare(b.name,'ko');});}
+function _pdChildren(id){return _pdFolders.filter(function(f){return (f.parentId||null)===id;}).sort(_folderCmp);}
 // 폴더와 그 하위 폴더의 파일
 function _pdInFolder(docs,id){
   var ids=[id].concat(_pdChildren(id).map(function(f){return f.id;}));
@@ -24020,10 +24020,22 @@ function _pdFolderMenu(id){
   var f=_pdFolders.find(function(x){return x.id===id;});if(!f)return;
   var ov=_pdModal('<div class="mt">📁 '+_ypEsc(f.name)+'</div>'
     +'<div style="display:flex;flex-direction:column;gap:8px"><button class="btn btn-outline btn-block" id="pd-f-rename">이름 바꾸기</button>'
+    +(_folderMoved(_pdFolders,id,-1)?'<button class="btn btn-outline btn-block" id="pd-f-up">▲ 위로 옮기기</button>':'')
+    +(_folderMoved(_pdFolders,id,1)?'<button class="btn btn-outline btn-block" id="pd-f-down">▼ 아래로 옮기기</button>':'')
     +'<button class="btn btn-outline btn-block" id="pd-f-delete" style="color:#dc2626">폴더 삭제</button>'
     +'<button class="btn btn-outline btn-block" data-close>닫기</button></div>');
   ov.querySelector('#pd-f-rename').onclick=function(){ov.remove();_pdRenameFolder(id);};
   ov.querySelector('#pd-f-delete').onclick=function(){ov.remove();_pdDeleteFolder(id);};
+  [['#pd-f-up',-1],['#pd-f-down',1]].forEach(function(x){
+    var b=ov.querySelector(x[0]);if(b)b.onclick=function(){ov.remove();_pdMoveFolder(id,x[1]);};
+  });
+}
+function _pdMoveFolder(id,dir){
+  return _pdChange(function(data){
+    var sib=_folderMoved(data.folders,id,dir);
+    if(sib)sib.forEach(function(f,i){f.order=i;});
+    return data;
+  }).then(function(){_pdRender();}).catch(function(e){toast('순서 변경 실패: '+e.message);});
 }
 function _pdRenameFolder(id){
   var f=_pdFolders.find(function(x){return x.id===id;});if(!f)return;
@@ -29067,12 +29079,38 @@ function trInit(){
   trLoad().then(async function(){trRender();});
 }
 
+// 폴더 순서: 직접 정한 order가 먼저, 없으면(새 폴더 포함) 뒤에 이름순
+function _folderCmp(a,b){
+  var x=typeof a.order==='number'?a.order:1e9,y=typeof b.order==='number'?b.order:1e9;
+  return x-y||String(a.name).localeCompare(String(b.name),'ko');
+}
+// 같은 위치(같은 상위 폴더)의 폴더들 안에서 한 칸 옮긴 새 순서. 옮길 수 없으면 null
+function _folderMoved(folders,id,dir){
+  var f=folders.find(function(x){return x.id===id;});if(!f)return null;
+  var sib=folders.filter(function(x){return (x.parentId||'')===(f.parentId||'');}).sort(_folderCmp);
+  var i=sib.indexOf(f),j=i+dir;
+  if(j<0||j>=sib.length)return null;
+  sib[i]=sib[j];sib[j]=f;
+  return sib;
+}
+function trMoveFolder(id,dir){
+  // 다른 기기에서 바뀐 순서를 반영하려고 다시 읽은 뒤 저장
+  db.collection(TR_COLL_FOLDERS).orderBy('name').get().then(function(snap){
+    var list=snap.docs.map(function(d){return Object.assign({id:d.id},d.data());});
+    var sib=_folderMoved(list,id,dir);
+    if(!sib){_trFolders=list.sort(_folderCmp);trRender();return;}
+    var batch=db.batch();
+    sib.forEach(function(f,i){f.order=i;batch.update(db.collection(TR_COLL_FOLDERS).doc(f.id),{order:i});});
+    return batch.commit().then(function(){_trFolders=list.sort(_folderCmp);trRender();});
+  }).catch(function(e){toast('순서 변경 실패: '+e.message);});
+}
+
 function trLoad(){
   return Promise.all([
     db.collection(TR_COLL_FOLDERS).orderBy('name').get(),
     db.collection(TR_COLL_FILES).orderBy('uploadedAt','desc').get()
   ]).then(async function(rs){
-    _trFolders=rs[0].docs.map(function(d){return Object.assign({id:d.id},d.data());});
+    _trFolders=rs[0].docs.map(function(d){return Object.assign({id:d.id},d.data());}).sort(_folderCmp);
     _trFiles=rs[1].docs.map(function(d){return Object.assign({id:d.id},d.data());});
     _trLoaded=true;
     // 기본 폴더 없으면 생성
@@ -29255,7 +29293,7 @@ async function trAddFolder(parentId){
   if(parentId)data.parentId=parentId;
   db.collection(TR_COLL_FOLDERS).add(data).then(async function(ref){
     _trFolders.push(Object.assign({id:ref.id},data));
-    _trFolders.sort(function(a,b){return a.name>b.name?1:-1;});
+    _trFolders.sort(_folderCmp);
     if(parentId)_trExpandedFolders[parentId]=true;
     trRender();
   }).catch(function(e){toast('폴더 생성 실패: '+e.message);});
@@ -29342,7 +29380,7 @@ function trRenameFolder(id,currentName){
   db.collection(TR_COLL_FOLDERS).doc(id).update({name:newName.trim()}).then(async function(){
     var f=_trFolders.find(function(x){return x.id===id;});
     if(f)f.name=newName.trim();
-    _trFolders.sort(function(a,b){return a.name>b.name?1:-1;});
+    _trFolders.sort(_folderCmp);
     trRender();
     toast('폴더 이름이 변경됐습니다');
   }).catch(function(e){toast('변경 실패: '+e.message);});
@@ -29360,11 +29398,13 @@ function trContextMenu(e,id,name){
 
   var items=[
     {label:'이름 바꾸기',fn:function(){trInlineRename(id);}},
+    _folderMoved(_trFolders,id,-1)&&{label:'▲ 위로 옮기기',fn:function(){trMoveFolder(id,-1);}},
+    _folderMoved(_trFolders,id,1)&&{label:'▼ 아래로 옮기기',fn:function(){trMoveFolder(id,1);}},
     {divider:true},
     {label:'삭제',fn:function(){trDeleteFolder(id);},danger:true}
   ];
 
-  items.forEach(function(item){
+  items.filter(Boolean).forEach(function(item){
     if(item.divider){
       var sep=document.createElement('div');
       sep.style.cssText='height:1px;background:var(--border);margin:3px 0';
@@ -29407,7 +29447,7 @@ function trInlineRename(id){
   if(!newName||!newName.trim()||newName.trim()===f.name)return;
   db.collection(TR_COLL_FOLDERS).doc(id).update({name:newName.trim()}).then(async function(){
     f.name=newName.trim();
-    _trFolders.sort(function(a,b){return a.name>b.name?1:-1;});
+    _trFolders.sort(_folderCmp);
     trRender();
     toast('이름이 변경됐습니다');
   }).catch(function(e){toast('저장 실패: '+e.message);});
