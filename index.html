@@ -949,6 +949,9 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
     <button class="rev-tab"        id="pftab-done"      onclick="setPlansFilter('완료')"   style="font-size:13px">완료</button>
     <button class="rev-tab"        id="pftab-hold"      onclick="setPlansFilter('보류')"   style="font-size:13px">보류</button>
     <div style="margin-left:auto;padding:0 10px;display:flex;align-items:center;gap:6px">
+      <select id="plans-kind-filter" aria-label="계획 구분" style="font-size:11px;width:92px;border:1px solid var(--border);border-radius:6px;padding:2px 4px;background:var(--surface)" onchange="renderPlansList()">
+        <option value="">전체</option><option value="focus">중점 과제</option><option value="general">일반 업무</option>
+      </select>
       <select id="plans-year-filter" style="font-size:11px;width:72px;border:1px solid var(--border);border-radius:6px;padding:2px 4px;background:var(--surface)" onchange="onPlansYearChange()">
         <option value="">전체</option>
         <option value="2024">2024년</option>
@@ -2102,7 +2105,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-es";
+var APP_BUILD="1111-et";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -9376,7 +9379,7 @@ function annualRenderList(){
   }
   el.innerHTML=_annualItems.map(function(item,i){
     var chips=_fpPlans(item.id).map(function(p){
-      return '<button data-id="'+p.id+'" onclick="_fpOpenPlan(this.dataset.id)" class="btn btn-outline btn-xs" style="font-size:11px">📋 '+_ypEsc(p.name)+(p.status==='보류'?' (보류)':'')+'</button>';
+      return '<button data-id="'+p.id+'" onclick="_fpOpenPlan(this.dataset.id)" class="btn btn-outline btn-xs" style="font-size:11px">📋 '+_ypEsc(p.name)+(p.status==='보류'?' (보류)':'')+' →</button>';
     }).join('');
     var meta=[item.manager?'담당 '+_ypEsc(item.manager):'담당자 없음',item.goalKey?'성장 목표: '+_ypEsc(_FP_GOALS[item.goalKey]||item.goalKey):''].filter(Boolean).join(' · ');
     return '<div style="padding:12px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px">'
@@ -9386,7 +9389,7 @@ function annualRenderList(){
       +'<div style="font-size:13px;color:var(--txt);line-height:1.6;white-space:pre-wrap">'+_ypEsc(item.text)+'</div>'
       +'<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">'+_fpStatusBadge(item.status)+'<span style="font-size:11px;color:var(--txt3)">'+meta+'</span></div>'
       +_fpBars(item)
-      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'<button data-id="'+item.id+'" onclick="_fpNewPlan(this.dataset.id)" class="btn btn-navy btn-xs" style="font-size:11px">+ 실행 계획</button></div>'
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'<button data-id="'+item.id+'" onclick="_fpNewPlan(this.dataset.id)" class="btn btn-navy btn-xs" style="font-size:11px">+ 실행 계획 만들기</button></div>'
       +'</div>'
       +'<button data-id="'+item.id+'" onclick="openFocusEdit(this.dataset.id)" class="btn btn-outline btn-xs" style="flex-shrink:0">편집</button>'
       +'<button data-id="'+item.id+'" onclick="annualDeleteItem(this.dataset.id)" class="btn btn-outline btn-xs" style="flex-shrink:0">삭제</button>'
@@ -23460,9 +23463,10 @@ function _renderAcademicCalendarUI(el){
     +Object.keys(_acalCatColors).map(function(c){return chip(c,c,_acalCatColors[c],counts[c]||0);}).join('')
     +'</div>'
     +'<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">'
-    +(inPlanPage?modeBtn('year','연간 보기')+modeBtn('list','목록 보기'):'')
+    +(inPlanPage?modeBtn('year','연간 보기')+modeBtn('month','월간 보기')+modeBtn('list','목록 보기'):'')
     +'<button class="btn btn-outline btn-sm" style="margin-left:auto" onclick="openAcalGuide()">작성 가이드</button>'
     +'</div>';
+  if(inPlanPage&&_acalMode==='month'){el.innerHTML=html+_acalMonthView(yr)+'</div>';return;}
   if(inPlanPage&&_acalMode==='list'){
     for(var m=1;m<=12;m++){
       var list=_acalMonthEvents(yr,m).filter(_acalShown);
@@ -23479,7 +23483,7 @@ function _renderAcademicCalendarUI(el){
     var evts=_acalMonthEvents(yr,mo).filter(_acalShown);
     html+='<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;cursor:pointer" onclick="_openAcalMonthModal('+yr+','+mo+')">'
       +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">'
-      +'<div style="font-size:13px;font-weight:800;color:var(--navy)">'+mo+'월</div>'
+      +(inPlanPage?'<div title="월간 보기" onclick="event.stopPropagation();_acalOpenMonth('+mo+')" style="font-size:13px;font-weight:800;color:var(--navy);text-decoration:underline;text-underline-offset:3px">'+mo+'월</div>':'<div style="font-size:13px;font-weight:800;color:var(--navy)">'+mo+'월</div>')
       +(evts.length?'<span style="font-size:10px;background:#dbeafe;color:#1d4ed8;padding:1px 6px;border-radius:8px">'+evts.length+'건</span>':'')
       +'</div>';
     if(!evts.length){html+='<div style="font-size:11px;color:var(--txt3)">-</div>';}
@@ -23499,6 +23503,79 @@ function _renderAcademicCalendarUI(el){
     html+='</div>';
   }
   el.innerHTML=html+'</div></div>';
+}
+
+function _acalCurMonth(yr){
+  var now=new Date();
+  if(window._acalMoYr!==yr){window._acalMoYr=yr;window._acalMo=yr===now.getFullYear()?now.getMonth()+1:1;}
+  return window._acalMo;
+}
+function _acalOpenMonth(mo){window._acalMoYr=window._acalYr;window._acalMo=mo;_acalSetMode('month');}
+function _acalShowMonth(yr,mo){
+  if(yr<2024||yr>2030)return;
+  window._acalYr=_annualSelectedYear=window._acalMoYr=yr;window._acalMo=mo;
+  var sel=$('yp-year');if(sel)sel.value=yr;
+  _renderAcademicCalendarUI($('acal-main-area'));
+}
+function _acalStep(d){
+  var x=new Date(window._acalYr,window._acalMo-1+d,1);
+  _acalShowMonth(x.getFullYear(),x.getMonth()+1);
+}
+function _acalGoToday(){var n=new Date();_acalShowMonth(n.getFullYear(),n.getMonth()+1);}
+function _acalDayClick(iso){
+  if(window.innerWidth<600){_acalSetMode('list');return;}   // 좁은 화면은 목록으로
+  window._acalPresetDate=iso;
+  openAcalAddModal(null,parseInt(iso.slice(5,7)));
+}
+// 이 달에서 일정이 차지하는 날짜 범위 [시작일, 종료일]
+function _acalDayRange(e,yr,mo){
+  var last=new Date(yr,mo,0).getDate();
+  var pad=function(n){return String(n).padStart(2,'0');};
+  var first=yr+'-'+pad(mo)+'-01',end=yr+'-'+pad(mo)+'-'+pad(last);
+  var s=e.date,t=e.endDate&&e.endDate>=e.date?e.endDate:e.date;
+  if(t<first||s>end){   // 매년 반복: 올해 날짜로 바꿔서 표시
+    var d1=Math.min(parseInt(s.slice(8,10)),last);
+    var d2=t.slice(0,7)===s.slice(0,7)?Math.min(parseInt(t.slice(8,10)),last):d1;
+    return [d1,d2];
+  }
+  return [s<first?1:parseInt(s.slice(8,10)),t>end?last:parseInt(t.slice(8,10))];
+}
+function _acalMonthView(yr){
+  var mo=_acalCurMonth(yr),narrow=window.innerWidth<600;
+  var evts=_acalMonthEvents(yr,mo).filter(_acalShown);
+  var repeats=evts.filter(function(e){return e.acalType==='repeat';});
+  var dated=evts.filter(function(e){return e.acalType!=='repeat';}).map(function(e){return {e:e,r:_acalDayRange(e,yr,mo)};});
+  var last=new Date(yr,mo,0).getDate(),lead=new Date(yr,mo-1,1).getDay(),now=new Date();
+  var open=function(e){return ' data-evtid="'+e.id+'" onclick="event.stopPropagation();openAcalDetail(this.dataset.evtid)"';};
+  var html='<div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px">'
+    +'<button class="btn btn-outline btn-sm" aria-label="이전 달" onclick="_acalStep(-1)">◀</button>'
+    +'<span style="font-size:15px;font-weight:800;color:var(--navy);min-width:110px;text-align:center">'+yr+'년 '+mo+'월</span>'
+    +'<button class="btn btn-outline btn-sm" aria-label="다음 달" onclick="_acalStep(1)">▶</button>'
+    +'<button class="btn btn-outline btn-sm" onclick="_acalGoToday()">이번 달</button></div>';
+  if(repeats.length)html+='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:11px"><span style="color:var(--txt3);font-weight:700">반복 일정</span>'
+    +repeats.map(function(e){var c=_acalCatColors[e.cat]||'#94a3b8';return '<span'+open(e)+' style="cursor:pointer;background:'+c+'28;border-left:3px solid '+c+';border-radius:5px;padding:3px 8px;color:var(--txt)">🔄 '+_ypEsc(e.title)+'</span>';}).join('')+'</div>';
+  html+='<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--border);border-left:1px solid var(--border);background:var(--surface)">';
+  var cell='border-right:1px solid var(--border);border-bottom:1px solid var(--border);';
+  ['일','월','화','수','목','금','토'].forEach(function(w,i){html+='<div style="'+cell+'padding:5px;text-align:center;font-size:11px;font-weight:700;color:'+(i===0?'#dc2626':i===6?'#2563eb':'var(--txt3)')+'">'+w+'</div>';});
+  var total=Math.ceil((lead+last)/7)*7;
+  for(var i=0;i<total;i++){
+    var d=i-lead+1;
+    if(d<1||d>last){html+='<div style="'+cell+'background:var(--surface2)"></div>';continue;}
+    var iso=yr+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    var today=now.getFullYear()===yr&&now.getMonth()+1===mo&&now.getDate()===d;
+    var items=dated.filter(function(x){return d>=x.r[0]&&d<=x.r[1];});
+    html+='<div data-day="'+iso+'" onclick="_acalDayClick(this.dataset.day)" style="'+cell+'min-height:'+(narrow?52:92)+'px;padding:3px 0;cursor:pointer;min-width:0">'
+      +'<div style="font-size:11px;font-weight:700;padding:0 5px;color:'+(today?'#2563eb':'var(--txt2)')+'">'+d+(today?' 오늘':'')+'</div>'
+      +(narrow
+        ?'<div style="display:flex;gap:2px;flex-wrap:wrap;padding:3px 4px">'+items.map(function(x){return '<span style="width:6px;height:6px;border-radius:3px;background:'+(_acalCatColors[x.e.cat]||'#94a3b8')+'"></span>';}).join('')+'</div>'
+        :items.map(function(x){
+          var e=x.e,c=_acalCatColors[e.cat]||'#94a3b8';
+          var from=d===x.r[0],to=d===x.r[1],label=from||i%7===0;
+          return '<div'+open(e)+' title="'+_ypEsc(e.title)+'" style="font-size:11px;margin:2px '+(to?'3px':'0')+' 0 '+(from?'3px':'0')+';padding:2px 4px;height:19px;line-height:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:'+c+'38;'+(from?'border-left:3px solid '+c+';':'')+'color:var(--txt)">'+(label?(e.completed?'✅ ':'')+_ypEsc(e.title):'&nbsp;')+'</div>';
+        }).join(''))
+      +'</div>';
+  }
+  return html+'</div>';
 }
 
 function _openAcalMonthModal(yr,mo){
@@ -23592,7 +23669,8 @@ function openAcalAddModal(editId,defaultMo){
   var prepStartDate=e.prepStartDate||'';
   var repeatRule=e.repeatRule||'';
   var mo=defaultMo||now.getMonth()+1;
-  var startDate=e.date?e.date:(yr+'-'+String(mo).padStart(2,'0')+'-01');
+  var startDate=e.date?e.date:(window._acalPresetDate||(yr+'-'+String(mo).padStart(2,'0')+'-01'));
+  window._acalPresetDate='';
   var endDate=e.endDate||startDate;
   var cats=['설명회','간담회','특강','외부시험','진단 테스트','홍보캠페인','상담','이벤트','내부 운영'];
   var repeatRules=['없음','매주 월','매주 화','매주 수','매주 목','매주 금','매주 월·수·금','매주 화·금','매주 화·목','매월 첫째 주','매월 말일','매년'];
@@ -23772,7 +23850,10 @@ function setPlansFilter(filter){
   renderPlansList();
 }
 
+function _planFocus(p){return p.focusId&&_allFocus?_allFocus.find(function(f){return f.id===p.focusId;}):null;}
 function renderPlansView(){
+  // 중점 추진 사항 이름은 화면에 들어올 때마다 새로 불러옵니다
+  _loadAllFocus().then(function(){renderPlansList();if(_selectedPlanId)_planFocusRefresh();}).catch(function(){});
   var listEl=$('plans-list-col');
   var detailEl=$('plans-detail-col');
   if(!listEl)return;
@@ -23798,7 +23879,11 @@ function renderPlansList(){
   var seen={};
   _plans=_plans.filter(function(p){if(!p.id||seen[p.id])return false;seen[p.id]=true;return true;});
   var yrFilter=($('plans-year-filter')||{}).value||'';
+  var kind=($('plans-kind-filter')||{}).value||'';
   var filtered=_plans.filter(function(p){
+    // 삭제된 중점 사항에 연결됐던 계획은 일반 업무로 분류
+    var isFocus=!!(p.focusId&&(!_allFocus||_planFocus(p)));
+    if(kind&&isFocus!==(kind==='focus'))return false;
     if(_plansFilter!=='전체'&&(p.status||'예정')!==_plansFilter)return false;
     if(yrFilter&&p.dday&&!p.dday.startsWith(yrFilter))return false;
     if(yrFilter&&!p.dday){
@@ -23816,7 +23901,7 @@ function renderPlansList(){
 
   if(!filtered.length){
     listEl.innerHTML='<div style="padding:20px;text-align:center;color:var(--txt3);font-size:12px">'
-      +(_plansFilter==='전체'?'등록된 플랜이 없어요':'이 상태의 플랜이 없어요')
+      +(kind?'이 구분의 플랜이 없습니다':_plansFilter==='전체'?'등록된 플랜이 없어요':'이 상태의 플랜이 없어요')
       +'</div>';
     return;
   }
@@ -23833,6 +23918,7 @@ function renderPlansList(){
       +'<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;background:'+statusColor+'22;color:'+statusColor+';flex-shrink:0;margin-left:6px">'+( p.status||'예정')+'</span>'
       +'</div>'
       +'<div style="font-size:11px;color:var(--txt3);margin-bottom:6px">'+( p.area||'-')+' · '+(p.dday||'D-Day 없음')+'</div>'
+      +(_planFocus(p)?'<div style="font-size:10px;color:#166534;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎯 '+_ypEsc(_planFocus(p).text)+'</div>':'')
       +(total>0?'<div style="background:var(--border);border-radius:3px;height:3px"><div style="background:'+statusColor+';border-radius:3px;height:3px;width:'+pct+'%"></div></div>':'')
       +(total>0?'<div style="font-size:10px;color:var(--txt3);margin-top:2px">'+done+'/'+total+'개 완료</div>':'')
       +'</div>';
@@ -23886,7 +23972,7 @@ function renderPlanDetail(planId){
     // 연결 운영 일정
     +(linkedAcal?'<div style="font-size:11px;background:#dbeafe;color:#1d4ed8;padding:4px 10px;border-radius:6px;margin-bottom:12px;cursor:pointer" data-acid="'+linkedAcal.id+'" onclick="goto(\'acal\');setTimeout(function(){openAcalDetail(document.querySelector(\'[data-evtid=\\\\\'\'+this.dataset.acid+\'\\\\\']\')&&this.dataset.acid||this.dataset.acid)}.bind(this),300)">📅 연결 운영 일정: '+linkedAcal.title+' →</div>':'')
 
-    +_planFocusLine(plan)
+    +'<div id="pd-focus-line">'+_planFocusLine(plan)+'</div>'
 
     // 진행률
     +'<div style="background:var(--border);border-radius:4px;height:8px;margin-bottom:4px">'
@@ -23925,10 +24011,15 @@ function renderPlanDetail(planId){
     +'</div>';
 }
 
+// 상세 화면의 입력 내용을 지우지 않도록 연결 표시만 교체
+function _planFocusRefresh(){
+  var box=$('pd-focus-line'),plan=_plans.find(function(p){return p.id===_selectedPlanId;});
+  if(box&&plan)box.innerHTML=_planFocusLine(plan);
+}
 function _planFocusLine(plan){
   if(!plan.focusId)return '';
   if(!_allFocus){
-    _loadAllFocus().then(function(){if(_selectedPlanId===plan.id)renderPlanDetail(plan.id);}).catch(function(){});
+    _loadAllFocus().then(function(){if(_selectedPlanId===plan.id)_planFocusRefresh();}).catch(function(){});
     return '';
   }
   var f=_allFocus.find(function(x){return x.id===plan.focusId;});
