@@ -2103,7 +2103,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-ep";
+var APP_BUILD="1111-eq";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3805,9 +3805,10 @@ function _bcSubscribeToday(){
     _bcUnsub=db.collection('bookChecks').where('date','==',_bcDate).onSnapshot(function(snap){
       window._bcChecks=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});
       if(!_bcFirst){
-        var fresh=false;
-        snap.docChanges().forEach(function(c){if(c.type==='added'&&!c.doc.metadata.hasPendingWrites&&c.doc.data().status==='waiting')fresh=true;});
+        var fresh=false,freshAsk=false;
+        snap.docChanges().forEach(function(c){if(c.type==='added'&&!c.doc.metadata.hasPendingWrites&&c.doc.data().status==='waiting'){if(c.doc.data().kind==='ask')freshAsk=true;else fresh=true;}});
         if(fresh)_bcBeep();
+        if(freshAsk)_bcAskChime(fresh?.7:0);   // 동시에 들어오면 검사 받기 소리 뒤에 이어서
       }
       _bcFirst=false;
       _bcRender();
@@ -3847,6 +3848,20 @@ function _bcBeep(){
       var o=_bcAC.createOscillator(),g=_bcAC.createGain(),t=_bcAC.currentTime+i*.15;
       o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.3);
       o.connect(g);g.connect(_bcAC.destination);o.start(t);o.stop(t+.35);
+    });
+  }catch(e){}
+}
+
+// 화장실 · 물 요청: 초인종(딩~동, 높은 음 → 낮은 음). 검사 받기(_bcBeep)와 구분되는 소리
+function _bcAskChime(delay){
+  try{
+    var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    if(!_bcAC)_bcAC=new C();if(_bcAC.state==='suspended')_bcAC.resume();
+    var t0=_bcAC.currentTime+(delay||0);
+    [[784,0,.6],[622,.4,.9]].forEach(function(n){
+      var o=_bcAC.createOscillator(),g=_bcAC.createGain(),t=t0+n[1],d=n[2];
+      o.type='sine';o.frequency.value=n[0];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);
+      o.connect(g);g.connect(_bcAC.destination);o.start(t);o.stop(t+d+.05);
     });
   }catch(e){}
 }
