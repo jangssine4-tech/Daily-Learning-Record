@@ -2102,7 +2102,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-er";
+var APP_BUILD="1111-es";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -9165,8 +9165,9 @@ function _toggleAcalMonthlyDone(id,checked){
 
 function _renderFocusPlanSection(moStart,moEnd){
   var plans=(_plans||[]).filter(function(p){
-    if(!p.dday)return false;
-    return (p.dday>=moStart&&p.dday<moEnd)||(p.status==='진행 중');
+    if(p.status==='보류')return false;
+    var inMo=function(d){return !!d&&d>=moStart&&d<moEnd;};
+    return inMo(p.dday)||p.status==='진행 중'||(p.tasks||[]).some(function(t){return inMo(t.date);});
   });
   if(!plans.length)return '<div style="border:1.5px solid #e2e8f0;border-radius:12px;padding:14px;text-align:center;color:var(--txt3);font-size:12px">이번 달 실행 중인 플랜이 없어요</div>';
   var planTasks=[];
@@ -9292,12 +9293,13 @@ function _ypRenderSummary(el){
     +_ypCard('카테고리별 일정 (전체 '+c._all+'건)',bars,go('cal'))
     +(near?_ypCard('이번 달 · 다음 달 일정',near):'');
   if(!db)return;
-  db.collection('annualGoals').where('year','==',yr).get().then(function(snap){
+  Promise.all([db.collection('annualGoals').where('year','==',yr).get(),loadPlans(true)]).then(function(r){
+    var snap=r[0];
     var box=$('yp-sum-focus');if(!box||window._acalYr!==yr)return;
-    var items=snap.docs.map(function(d){return d.data();});
+    var items=snap.docs.map(function(d){return Object.assign({id:d.id},d.data());});
     var ms=function(a){return a.createdAt&&a.createdAt.toMillis?a.createdAt.toMillis():0;};
     items.sort(function(a,b){return ms(a)-ms(b);});
-    box.innerHTML=items.length?items.map(function(it,i){return '<div style="padding:4px 0;color:var(--txt)">'+(i+1)+'. '+_ypEsc(it.text)+'</div>';}).join(''):'등록된 추진 사항이 없습니다.';
+    box.innerHTML=items.length?items.map(function(it,i){return '<div style="padding:6px 0;color:var(--txt)">'+(i+1)+'. '+_ypEsc(it.text)+' '+_fpStatusBadge(it.status)+_fpBars(it)+'</div>';}).join(''):'등록된 추진 사항이 없습니다.';
   }).catch(function(){var box=$('yp-sum-focus');if(box)box.textContent='불러오지 못했습니다.';});
 }
 
@@ -9313,29 +9315,116 @@ function annualLoadYear(yr){
       var bt=b.createdAt&&b.createdAt.toMillis?b.createdAt.toMillis():0;
       return at-bt;
     });
+    await loadPlans(true);
+    if(yr!==_annualSelectedYear)return;
     annualRenderList();
   }).catch(function(e){console.warn('annualLoadYear 오류:',e);});
 }
 
-async function annualRenderList(){
+var _FP_STATUS={'예정':'#94a3b8','진행':'#2563eb','완료':'#16a34a','보류':'#d97706'};
+var _FP_GOALS={rev:'연간 매출',students:'재원생 수',churn:'월 퇴원율',convReg:'상담→등록 전환율',convInq:'문의→상담 전환율',etc:'기타'};
+var _allFocus=null;   // 모든 연도의 중점 추진 사항 (실행 계획 연결용)
+function _loadAllFocus(){
+  return db.collection('annualGoals').get().then(function(snap){
+    _allFocus=snap.docs.map(function(d){return Object.assign({id:d.id},d.data());});
+    return _allFocus;
+  });
+}
+function _fpPlans(id){return (_plans||[]).filter(function(p){return p.focusId===id;});}
+// 진행률 = 연결된 실행 계획의 완료 업무 수 / 전체 업무 수 (보류 계획 제외)
+function _fpProgress(id){
+  var done=0,total=0;
+  _fpPlans(id).forEach(function(p){
+    if(p.status==='보류')return;
+    (p.tasks||[]).forEach(function(t){total++;if(t.done)done++;});
+  });
+  return {done:done,total:total,pct:total?Math.round(done/total*100):0};
+}
+// 성과 달성률 = (현재-시작)/(목표-시작). 줄여야 하는 지표도 같은 식으로 계산
+function _fpMetricPct(m){
+  if(!m)return null;
+  var b=parseFloat(m.base),t=parseFloat(m.target),c=parseFloat(m.current);
+  if(isNaN(b)||isNaN(t)||isNaN(c)||t===b)return null;
+  return Math.max(0,Math.min(100,Math.round((c-b)/(t-b)*100)));
+}
+function _fpBar(label,pct,color,text){
+  return '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px">'
+    +'<span style="width:42px;font-weight:700;color:var(--txt3);flex-shrink:0">'+label+'</span>'
+    +'<span style="flex:1;max-width:240px;height:6px;border-radius:3px;background:var(--border);overflow:hidden"><span style="display:block;height:6px;background:'+color+';width:'+(pct||0)+'%"></span></span>'
+    +'<span style="color:var(--txt2)">'+text+'</span></div>';
+}
+function _fpStatusBadge(st){
+  st=_FP_STATUS[st]?st:'예정';
+  return '<span style="font-size:10px;font-weight:700;padding:1px 8px;border-radius:8px;background:'+_FP_STATUS[st]+'22;color:'+_FP_STATUS[st]+'">'+st+'</span>';
+}
+function _fpBars(item){
+  var pg=_fpProgress(item.id),m=item.metric||{},mp=_fpMetricPct(m),u=_ypEsc(m.unit||'');
+  var val=function(v){return v===''||v==null?'-':_ypEsc(v)+u;};
+  var perf=m.name?_ypEsc(m.name)+' : 현재 '+val(m.current)+' / 목표 '+val(m.target)+(mp===null?'':' ('+mp+'%)'):'성과 지표가 없습니다';
+  return _fpBar('진행률',pg.pct,'#2563eb',pg.total?pg.pct+'% (업무 '+pg.done+'/'+pg.total+')':(_fpPlans(item.id).length?'등록된 업무가 없습니다':'연결된 실행 계획이 없습니다'))
+    +_fpBar('성과',mp,'#16a34a',perf);
+}
+function _fpOpenPlan(id){_selectedPlanId=id;goto('plans');}
+function _fpNewPlan(focusId){window._newPlanFocusId=focusId;openNewPlanModal();}
+
+function annualRenderList(){
   var el=document.getElementById('annual-list');
   if(!el)return;
   if(!_annualItems.length){
-    el.innerHTML='<div style="text-align:center;padding:40px;color:var(--txt3);font-size:13px">🎯<br><br>추진 사항을 입력해보세요.</div>';
+    el.innerHTML='<div style="text-align:center;padding:40px;color:var(--txt3);font-size:13px">🎯<br><br>추진 사항을 입력해 주세요.</div>';
     return;
   }
   el.innerHTML=_annualItems.map(function(item,i){
-    var dateStr='';
-    if(item.createdAt&&item.createdAt.toDate){dateStr=item.createdAt.toDate().toLocaleDateString('ko-KR');}
-    return '<div style="display:flex;align-items:flex-start;gap:10px;padding:12px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px">'
-      +'<span style="font-size:13px;font-weight:800;color:var(--navy);min-width:22px;padding-top:2px">'+(i+1)+'.</span>'
-      +'<div style="flex:1">'
-      +'<div style="font-size:13px;color:var(--txt1);line-height:1.6;white-space:pre-wrap">'+item.text.replace(/</g,'&lt;')+'</div>'
-      +(dateStr?'<div style="font-size:10px;color:var(--txt3);margin-top:4px">'+dateStr+'</div>':'')
+    var chips=_fpPlans(item.id).map(function(p){
+      return '<button data-id="'+p.id+'" onclick="_fpOpenPlan(this.dataset.id)" class="btn btn-outline btn-xs" style="font-size:11px">📋 '+_ypEsc(p.name)+(p.status==='보류'?' (보류)':'')+'</button>';
+    }).join('');
+    var meta=[item.manager?'담당 '+_ypEsc(item.manager):'담당자 없음',item.goalKey?'성장 목표: '+_ypEsc(_FP_GOALS[item.goalKey]||item.goalKey):''].filter(Boolean).join(' · ');
+    return '<div style="padding:12px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px">'
+      +'<div style="display:flex;align-items:flex-start;gap:10px">'
+      +'<span style="font-size:13px;font-weight:800;color:var(--navy);min-width:22px">'+(i+1)+'.</span>'
+      +'<div style="flex:1;min-width:0">'
+      +'<div style="font-size:13px;color:var(--txt);line-height:1.6;white-space:pre-wrap">'+_ypEsc(item.text)+'</div>'
+      +'<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">'+_fpStatusBadge(item.status)+'<span style="font-size:11px;color:var(--txt3)">'+meta+'</span></div>'
+      +_fpBars(item)
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'<button data-id="'+item.id+'" onclick="_fpNewPlan(this.dataset.id)" class="btn btn-navy btn-xs" style="font-size:11px">+ 실행 계획</button></div>'
       +'</div>'
-      +'<button data-id="'+item.id+'" onclick="annualDeleteItem(this.dataset.id)" style="background:none;border:1px solid var(--border);color:var(--txt3);border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;flex-shrink:0">삭제</button>'
-      +'</div>';
+      +'<button data-id="'+item.id+'" onclick="openFocusEdit(this.dataset.id)" class="btn btn-outline btn-xs" style="flex-shrink:0">편집</button>'
+      +'<button data-id="'+item.id+'" onclick="annualDeleteItem(this.dataset.id)" class="btn btn-outline btn-xs" style="flex-shrink:0">삭제</button>'
+      +'</div></div>';
   }).join('');
+}
+
+function openFocusEdit(id){
+  var item=_annualItems.find(function(x){return x.id===id;});if(!item)return;
+  var m=item.metric||{};
+  var names=(users||[]).filter(function(u){return (u.role==='teacher'||u.role==='admin')&&!u.adminDeleted&&(u.name||'').trim();}).map(function(u){return u.name;});
+  if(item.manager&&names.indexOf(item.manager)<0)names.push(item.manager);
+  var opt=function(v,label,cur){return '<option value="'+_ypEsc(v)+'"'+(v===cur?' selected':'')+'>'+_ypEsc(label)+'</option>';};
+  var field=function(label,html){return '<div class="field"><div class="fl">'+label+'</div>'+html+'</div>';};
+  var inp=function(fid,v,ph,type){return '<input class="fi" id="'+fid+'" value="'+_ypEsc(v)+'" placeholder="'+ph+'"'+(type?' type="'+type+'" step="any"':'')+'>';};
+  var ov=document.createElement('div');ov.className='mo';ov.style.display='flex';
+  ov.onclick=function(e){if(e.target===ov)ov.remove();};
+  ov.innerHTML='<div class="ms" style="max-width:480px;max-height:92vh;overflow-y:auto"><div class="mh"></div><div class="mt">중점 추진 사항 편집</div>'
+    +field('추진 사항 *','<textarea class="fi" id="fp-text" rows="2">'+_ypEsc(item.text)+'</textarea>')
+    +'<div class="r2">'+field('상태','<select class="fi" id="fp-status">'+Object.keys(_FP_STATUS).map(function(k){return opt(k,k,item.status||'예정');}).join('')+'</select>')
+    +field('담당자','<select class="fi" id="fp-manager">'+opt('','없음',item.manager||'')+names.map(function(n){return opt(n,n,item.manager||'');}).join('')+'</select>')+'</div>'
+    +field('연결할 성장 목표','<select class="fi" id="fp-goal">'+opt('','연결 안 함',item.goalKey||'')+Object.keys(_FP_GOALS).map(function(k){return opt(k,_FP_GOALS[k],item.goalKey||'');}).join('')+'</select>')
+    +'<div style="font-size:12px;font-weight:700;color:var(--navy);margin:8px 0 2px">성과 지표</div>'
+    +'<div style="font-size:11px;color:var(--txt3);margin-bottom:6px">업무 진행률과 별도로, 실제 결과가 달라졌는지 확인하는 값입니다.</div>'
+    +'<div class="r2">'+field('지표 이름',inp('fp-mname',m.name||'','예: 숙제 완료율'))+field('단위',inp('fp-unit',m.unit||'','예: %, 명'))+'</div>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">'+field('시작값',inp('fp-base',m.base==null?'':m.base,'','number'))+field('목표값',inp('fp-target',m.target==null?'':m.target,'','number'))+field('현재값',inp('fp-current',m.current==null?'':m.current,'','number'))+'</div>'
+    +'<div class="btn-row"><button class="btn btn-navy btn-block" id="fp-save">💾 저장</button><button class="btn btn-outline btn-block" id="fp-cancel">취소</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#fp-cancel').onclick=function(){ov.remove();};
+  ov.querySelector('#fp-save').onclick=function(){
+    var v=function(fid){return ov.querySelector('#'+fid).value.trim();};
+    if(!v('fp-text')){toast('내용을 입력해 주세요.');return;}
+    var data={text:v('fp-text'),status:v('fp-status'),manager:v('fp-manager'),goalKey:v('fp-goal'),
+      metric:{name:v('fp-mname'),unit:v('fp-unit'),base:v('fp-base'),target:v('fp-target'),current:v('fp-current')}};
+    db.collection('annualGoals').doc(id).update(data).then(function(){
+      Object.assign(item,data);ov.remove();annualRenderList();toast('✅ 저장되었습니다.');
+    }).catch(function(e){toast('❌ 저장 실패: '+e.message);});
+  };
 }
 
 async function annualAddItem(){
@@ -9346,10 +9435,10 @@ async function annualAddItem(){
   var yr=_annualSelectedYear||new Date().getFullYear();
   try{
     var ref=await db.collection('annualGoals').add({
-      year:yr,text:text,
+      year:yr,text:text,status:'예정',
       createdAt:firebase.firestore.FieldValue.serverTimestamp()
     });
-    _annualItems.push({id:ref.id,year:yr,text:text,createdAt:null});
+    _annualItems.push({id:ref.id,year:yr,text:text,status:'예정',createdAt:null});
     inp.value='';
     annualRenderList();
     if(typeof toast==='function')toast('✅ '+yr+'년 추진 사항이 추가됐습니다.');
@@ -9357,7 +9446,7 @@ async function annualAddItem(){
 }
 
 async function annualDeleteItem(id){
-  var _cm=await showConfirm('이 항목을 삭제하시겠습니까?',true);if(!_cm)return;
+  var _cm=await showConfirm('이 항목을 삭제하시겠습니까?\n연결된 실행 계획은 삭제되지 않고 연결만 해제됩니다.',true);if(!_cm)return;
   if(!db)return;
   try{
     await db.collection('annualGoals').doc(id).delete();
@@ -19444,7 +19533,7 @@ function getPlanTasksForDate(dateStr){
   var tasks=[];
   (_plans||[]).forEach(function(p){
     (p.tasks||[]).forEach(function(t,i){
-      if(t.date===dateStr){
+      if(t.date===dateStr&&(p.status!=='보류'||t.done)){
         tasks.push({
           _planId:p.id,_taskIdx:i,
           id:'plan_'+p.id+'_'+i,
@@ -19476,7 +19565,7 @@ function getPlanTasksForRange(startStr,endStr){
   (_plans||[]).forEach(function(p){
     (p.tasks||[]).forEach(function(t,i){
       var d=t.date||'';
-      if(d&&d>=startStr&&d<=endStr){
+      if(d&&d>=startStr&&d<=endStr&&(p.status!=='보류'||t.done)){
         tasks.push({
           _planId:p.id,_taskIdx:i,
           id:'plan_'+p.id+'_'+i,
@@ -23774,7 +23863,7 @@ function renderPlanDetail(planId){
     return'<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">'
       +'<input type="checkbox" data-pid="'+planId+'" data-idx="'+i+'"'+(t.done?' checked':'')+' onchange="_togglePlanTaskInline(this)" style="width:15px;height:15px;cursor:pointer;accent-color:var(--navy)">'
       +'<div style="flex:1"><div style="font-size:13px;'+(t.done?'text-decoration:line-through;color:var(--txt3)':'')+'">'+t.name+'</div>'
-      +'<div style="font-size:11px;color:var(--txt3)">'+t.date.slice(5)+' · '+t.manager+' · <span style="color:'+(t.priority==='높음'?'#dc2626':'var(--txt3)')+'">'+t.priority+'</span></div></div>'
+      +'<div style="font-size:11px;color:var(--txt3)">'+(t.date||'').slice(5)+' · '+t.manager+' · <span style="color:'+(t.priority==='높음'?'#dc2626':'var(--txt3)')+'">'+t.priority+'</span></div></div>'
       +'</div>';
   }).join('');
 
@@ -23797,6 +23886,8 @@ function renderPlanDetail(planId){
     // 연결 운영 일정
     +(linkedAcal?'<div style="font-size:11px;background:#dbeafe;color:#1d4ed8;padding:4px 10px;border-radius:6px;margin-bottom:12px;cursor:pointer" data-acid="'+linkedAcal.id+'" onclick="goto(\'acal\');setTimeout(function(){openAcalDetail(document.querySelector(\'[data-evtid=\\\\\'\'+this.dataset.acid+\'\\\\\']\')&&this.dataset.acid||this.dataset.acid)}.bind(this),300)">📅 연결 운영 일정: '+linkedAcal.title+' →</div>':'')
 
+    +_planFocusLine(plan)
+
     // 진행률
     +'<div style="background:var(--border);border-radius:4px;height:8px;margin-bottom:4px">'
     +'<div id="pd-bar-'+planId+'" style="background:'+statusColor+';border-radius:4px;height:8px;transition:width .3s;width:'+pct+'%"></div>'
@@ -23812,6 +23903,11 @@ function renderPlanDetail(planId){
     // 실행업무
     +'<div style="font-size:13px;font-weight:700;color:var(--navy);margin-bottom:8px">실행업무</div>'
     +(tasksHTML||'<div style="font-size:12px;color:var(--txt3);margin-bottom:12px">등록된 업무가 없어요</div>')
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'
+    +'<input class="fi" id="pd-new-name" placeholder="업무 이름" style="flex:1;min-width:160px;font-size:12px">'
+    +'<input class="fi" type="date" id="pd-new-date" value="'+todayISO()+'" style="width:140px;font-size:12px">'
+    +'<button class="btn btn-navy btn-sm" data-pid="'+planId+'" onclick="_addPlanTask(this.dataset.pid)">+ 업무 추가</button></div>'
+    +'<div style="font-size:11px;color:var(--txt3);margin-top:4px">추가한 업무는 해당 날짜의 할 일에 자동으로 표시됩니다.</div>'
 
     // 결과·회고
     +'<div style="background:var(--surface2);border-radius:10px;padding:14px;margin-top:16px">'
@@ -23827,6 +23923,28 @@ function renderPlanDetail(planId){
     +'<div class="field" style="margin-bottom:8px"><div class="fl" style="font-size:11px">📌 다음 플랜 반영</div><textarea class="fi" id="pd-next" rows="2" style="font-size:12px">'+(result.next||'')+'</textarea></div>'
     +'<button class="btn btn-green btn-block" onclick="_savePlanResult(\''+planId+'\')">결과·회고 저장</button>'
     +'</div>';
+}
+
+function _planFocusLine(plan){
+  if(!plan.focusId)return '';
+  if(!_allFocus){
+    _loadAllFocus().then(function(){if(_selectedPlanId===plan.id)renderPlanDetail(plan.id);}).catch(function(){});
+    return '';
+  }
+  var f=_allFocus.find(function(x){return x.id===plan.focusId;});
+  if(!f)return '';
+  return '<div onclick="window._acalTab=\'focus\';window._acalYr='+parseInt(f.year)+';goto(\'acal\')" style="font-size:11px;background:#dcfce7;color:#166534;padding:4px 10px;border-radius:6px;margin-bottom:12px;cursor:pointer">🎯 '+f.year+'년 중점 추진: '+_ypEsc(f.text)+' →</div>';
+}
+function _addPlanTask(planId){
+  var plan=(_plans||[]).find(function(p){return p.id===planId;});if(!plan)return;
+  var name=(($('pd-new-name')||{}).value||'').trim(),date=($('pd-new-date')||{}).value||'';
+  if(!name||!date){toast('업무 이름과 날짜를 입력해 주세요.');return;}
+  var tasks=(plan.tasks||[]).concat([{name:name,detail:'',date:date,dRef:'',manager:plan.manager||'원장',priority:'보통',criterion:'',done:false,stage:'실행업무'}]);
+  var data={tasks:tasks};
+  if(plan.status==='완료')data.status='진행 중';
+  db.collection('plans').doc(planId).update(data).then(function(){
+    Object.assign(plan,data);_invalidatePlanCache();renderPlansList();renderPlanDetail(planId);toast('✅ 업무가 추가되었습니다.');
+  }).catch(function(e){toast('❌ 저장 실패: '+e.message);});
 }
 
 // ── 공통: 플랜 그룹 렌더링 (이달/주간/오늘 공통) ──────────
@@ -23985,6 +24103,7 @@ async function _changePlanStatus(planId,status){
   var plan=_plans.find(function(p){return p.id===planId;});
   if(!plan)return;
   plan.status=status;
+  _invalidatePlanCache();
   db.collection('plans').doc(planId).update({status:status}).catch(function(){});
   renderPlansList();
 }
@@ -24191,11 +24310,19 @@ function _togglePlanGuide(){
 }
 function openNewPlanModal(editPlan){
   // 운영 일정 항상 최신으로 로드 후 모달 열기
-  loadAcademicCalendar(function(){_openNewPlanModalInner(editPlan);},true);
+  loadAcademicCalendar(function(){
+    _loadAllFocus().catch(function(){}).then(function(){_openNewPlanModalInner(editPlan);});
+  },true);
 }
 function _openNewPlanModalInner(editPlan){
   var isEdit=!!editPlan;
   var p=editPlan||{};
+  var curFocus=p.focusId||(!isEdit&&window._newPlanFocusId)||'';
+  window._newPlanFocusId='';
+  var focusList=(_allFocus||[]).slice().sort(function(a,b){return (b.year||0)-(a.year||0);});
+  var focusOpts='<option value="">연결 안 함</option>'
+    +focusList.map(function(f){return '<option value="'+f.id+'"'+(f.id===curFocus?' selected':'')+'>'+f.year+'년 · '+_ypEsc(f.text)+'</option>';}).join('')
+    +(curFocus&&!focusList.some(function(f){return f.id===curFocus;})?(_allFocus?'':'<option value="'+curFocus+'" selected>기존 연결 유지</option>'):'');
   var overlay=document.createElement('div');
   overlay.className='mo';overlay.style.display='flex';
   overlay.onclick=async function(ev){if(ev.target===overlay)overlay.remove();};
@@ -24236,6 +24363,7 @@ function _openNewPlanModalInner(editPlan){
   overlay.innerHTML='<div class="ms" style="max-width:480px;max-height:92vh;overflow-y:auto">'
     +'<div class="mh"></div><div class="mt">'+(isEdit?'실행 계획 편집':'새 실행 계획 등록')+'</div>'
     +'<div class="field"><div class="fl">플랜명 *</div><input class="fi" id="plan-name" value="'+(p.name||'')+'" placeholder="예: 2학기 학부모 설명회 플랜"></div>'
+    +'<div class="field"><div class="fl">연간 중점 추진 사항</div><select class="fi" id="plan-focus">'+focusOpts+'</select></div>'
     +'<div class="r2">'
     +'<div class="field"><div class="fl">영역</div><select class="fi" id="plan-area">'+areaOpts+'</select></div>'
     +'<div class="field"><div class="fl">기준일 (D-Day)</div><input type="date" class="fi" id="plan-dday" value="'+(p.dday||'')+'"></div>'
@@ -24465,6 +24593,7 @@ function _savePlan(overlay,editId){
   var dday=($('plan-dday')||{}).value||'';
   var manager=($('plan-manager')||{}).value||'';
   var status=($('plan-status')||{}).value||'예정';
+  var focusId=($('plan-focus')||{}).value||'';
   var wantAcal=!!(($('plan-acal')||{}).checked);
   var prevAcal=editId?((_plans.find(function(p){return p.id===editId;})||{}).acalId||''):'';
   var tasks=window._parsedPlanTasks||null;
@@ -24476,11 +24605,11 @@ function _savePlan(overlay,editId){
     // 편집
     var plan=_plans.find(function(p){return p.id===editId;});
     if(!plan)return;
-    plan.name=name;plan.area=area;plan.dday=dday;plan.manager=manager;plan.status=status;plan.acalId=acalLink;
+    plan.name=name;plan.area=area;plan.dday=dday;plan.manager=manager;plan.status=status;plan.acalId=acalLink;plan.focusId=focusId;
     if(rawPlan.trim())plan.rawPlan=rawPlan;
     // 새 실행업무 자동 생성된 경우 tasks 교체
     if(tasks&&tasks.length)plan.tasks=tasks;
-    var updateData={name:name,area:area,dday:dday,manager:manager,status:status,acalId:acalLink,updatedAt:new Date().toISOString()};
+    var updateData={name:name,area:area,dday:dday,manager:manager,status:status,acalId:acalLink,focusId:focusId,updatedAt:new Date().toISOString()};
     if(rawPlan.trim())updateData.rawPlan=rawPlan;
     if(tasks&&tasks.length)updateData.tasks=tasks;
     db.collection('plans').doc(editId).update(updateData).then(async function(){
@@ -24492,7 +24621,7 @@ function _savePlan(overlay,editId){
     }).catch(function(){toast('저장 실패');});
   }else{
     // 신규 — id는 Firestore가 생성한 것만 사용
-    var newPlan={name:name,area:area,dday:dday,manager:manager,status:status,acalId:acalLink,tasks:tasks||[],rawPlan:rawPlan,createdAt:new Date().toISOString()};
+    var newPlan={name:name,area:area,dday:dday,manager:manager,status:status,acalId:acalLink,focusId:focusId,tasks:tasks||[],rawPlan:rawPlan,createdAt:new Date().toISOString()};
     db.collection('plans').add(newPlan).then(async function(ref){
       newPlan.id=ref.id;
       _plans.push(newPlan);
@@ -25240,7 +25369,29 @@ function renderRevGoals(yr,moSel){
     +'</div></div>'
     :'';
 
-  el.innerHTML=topHtml+settingsHtml+cardsHtml+simHtml+diagHtml+tableHtml;
+  el.innerHTML=topHtml+settingsHtml+cardsHtml+'<div id="goal-focus-area"></div>'+simHtml+diagHtml+tableHtml;
+  _renderGoalFocus(yr,gt);
+}
+
+// 성장 목표에 연결된 중점 추진 사항의 진행률과 성과
+function _renderGoalFocus(yr,gt){
+  if(!db)return;
+  Promise.all([db.collection('annualGoals').where('year','==',yr).get(),loadPlans(true)]).then(function(r){
+    var box=$('goal-focus-area');if(!box)return;
+    var items=r[0].docs.map(function(d){return Object.assign({id:d.id},d.data());}).filter(function(x){return x.goalKey;});
+    var rev=parseInt(gt.targetRev)||0,fee=parseInt(gt.avgFee)||0;
+    var targets={rev:rev?rev.toLocaleString()+'원':'',students:rev&&fee?Math.ceil(Math.round(rev/12)/fee)+'명':'',
+      churn:gt.churnRate?gt.churnRate+'%':'',convReg:gt.convReg?gt.convReg+'%':'',convInq:gt.convInq?gt.convInq+'%':''};
+    var html=Object.keys(_FP_GOALS).map(function(k){
+      var list=items.filter(function(x){return x.goalKey===k;});
+      if(!list.length)return '';
+      return '<div style="font-size:12px;font-weight:700;color:var(--navy);margin-top:10px">'+_FP_GOALS[k]+(targets[k]?' (목표 '+targets[k]+')':'')+'</div>'
+        +list.map(function(x){return '<div style="padding:6px 0;font-size:12px;color:var(--txt)">'+_ypEsc(x.text)+' '+_fpStatusBadge(x.status)+_fpBars(x)+'</div>';}).join('');
+    }).join('');
+    box.innerHTML='<div style="margin-bottom:20px">'+_ypCard(yr+'년 목표별 중점 추진 사항',
+      html||'<div style="font-size:12px;color:var(--txt3)">성장 목표에 연결된 중점 추진 사항이 없습니다.</div>',
+      '<button class="btn btn-outline btn-xs" onclick="window._acalTab=\'focus\';window._acalYr='+yr+';goto(\'acal\')">연결하러 가기 →</button>')+'</div>';
+  }).catch(function(e){console.warn('성장 목표 연동 오류:',e);});
 }
 
 // 연간 매출 인라인 편집 함수
