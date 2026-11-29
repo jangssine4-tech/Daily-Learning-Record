@@ -95,7 +95,7 @@ input,select,textarea{font-family:inherit;font-size:13px;color:var(--txt);outlin
 .rev-tbl tbody tr:hover{background:var(--surface2)}
 .ps-bar{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0;font-size:11px;color:var(--txt3)}
 .ps-bar b{color:#16a34a}
-@media print{.ps-bar{display:none!important}}
+@media print{.ps-bar,.ps-inline{display:none!important}}
 .rev-tbl td.nc-del-col{position:sticky;right:0;background:var(--surface);box-shadow:-4px 0 6px -4px rgba(0,0,0,.2);cursor:default}
 .tw{overflow-x:auto}
 .badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700}
@@ -124,7 +124,7 @@ mark.hl{color:inherit;padding:0;border-radius:2px;-webkit-print-color-adjust:exa
 .mm-line{display:flex;gap:8px;align-items:baseline}.mm-line .mm-text{flex:1;min-width:0}.mm-pre{font-size:15px;flex-shrink:0}
 .mm-new-box{margin-top:12px;border:1.5px solid var(--navy);border-radius:12px;padding:10px 12px;background:var(--surface2)}
 .mm-new-box .mm-new-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.mm-new-box .mm-new-head select{width:190px;height:auto;line-height:1.5;font-size:13px;padding:5px 28px 5px 10px;background-color:var(--surface)}
+.mm-new-box .mm-new-head select{width:150px;height:auto;line-height:1.5;font-size:13px;padding:5px 28px 5px 10px;background-color:var(--surface)}
 .mm-new-box .mm-new-ttl{font-size:13px;font-weight:800;color:var(--navy)}
 .mm-text{font-size:16px;line-height:1.6;color:var(--txt);white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}
 .mm-meta{display:flex;justify-content:space-between;font-size:11px;color:var(--txt3);margin-top:2px}
@@ -141,7 +141,7 @@ mark.hl{color:inherit;padding:0;border-radius:2px;-webkit-print-color-adjust:exa
 .s-memo-chip.has{border-color:#60a5fa;background:#dbeafe;color:#1e40af}
 .s-memo-chip.due{border-color:#ea580c;background:#f97316;color:#fff}
 .mm-head.mm-head-stu{justify-content:flex-start;gap:10px;flex-wrap:wrap;position:relative;padding-right:34px}
-.mm-head-stu .hl-tools{margin:0;font-weight:700}
+.mm-head-stu .hl-tools{margin:0 0 0 auto;font-weight:700}
 .mm-head-stu .hl-tools button.hl-btn{font-size:11px;color:var(--txt2);padding:4px 10px;border:1px solid var(--border);background:var(--surface)}
 .mm-head-stu .hl-tools button.hl-sw{padding:0;width:17px;height:17px;border:1px solid #cbd5e1}
 .mm-head-stu .hl-tools button.hl-y{background:#fff176}
@@ -623,7 +623,7 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
     <button class="rev-tab"        id="wmtab-annual"  onclick="switchWMTab('annual')"  style="font-size:15px;font-weight:700">연간 계획</button>
     <button class="rev-tab"        id="wmtab-guide"   onclick="switchWMTab('guide')"   style="font-size:15px;font-weight:700">운영안</button>
   </div>
-  <div id="wm-savebar" style="display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
+  <div id="wm-savebar" style="display:none;justify-content:flex-end;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
     <span style="font-size:11px;color:var(--txt3)">자동 저장됩니다 <b class="ps-saved" style="color:#16a34a"></b></span>
     <button type="button" class="btn btn-green btn-sm" onclick="pageSaveNow(this)">💾 저장</button>
   </div>
@@ -1581,10 +1581,31 @@ var $=function(id){return document.getElementById(id);};
 var todayISO=function(){var d=new Date(),p=function(n){return String(n).padStart(2,'0');};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());};
 // ── 입력하는 화면 공통 저장 버튼 (자동 저장은 그대로, 버튼은 확인용) ──
 var _PS_VIEWS=['view-checklist','view-meeting-page','view-offline-promo','view-mk-blog','view-summary','view-reference'];
+// 서버가 거부한 저장은 어느 화면의 것이든 기록해 둡니다. 같은 문서가 다시 저장되면 지웁니다.
+window._fsFailed={};
+function _wrapFsWrites(){
+  var F=window.firebase&&firebase.firestore;if(!F||F._wrapped)return;F._wrapped=true;
+  function wrap(cls,name,keyOf){
+    var proto=cls&&cls.prototype,o=proto&&proto[name];if(!o)return;
+    proto[name]=function(){
+      var key=keyOf(this);
+      function bad(e){window._fsFailed[key]=Date.now();window._saveFailAt=Date.now();console.warn('저장 실패:',key,e);}
+      var p;
+      try{p=o.apply(this,arguments);}catch(e){bad(e);throw e;}
+      if(p&&p.then)p.then(function(){delete window._fsFailed[key];},bad);
+      return p;
+    };
+  }
+  var path=function(r){return r.path;};
+  ['set','update','delete'].forEach(function(n){wrap(F.DocumentReference,n,path);});
+  wrap(F.CollectionReference,'add',path);
+  wrap(F.WriteBatch,'commit',function(){return '(일괄 저장)';});
+}
 function _saveFail(e){window._saveFailAt=Date.now();toast('❌ 저장 실패');if(e)console.warn(e);}
 function _psMark(view){
-  var el=view&&view.querySelector('.ps-saved');if(!el)return;
-  var d=new Date();el.textContent='✓ 저장됨 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  if(!view)return;
+  var d=new Date(),t='✓ 저장됨 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  view.querySelectorAll('.ps-saved').forEach(function(el){el.textContent=t;});
 }
 function _psFlush(){   // 입력 중인 칸이 있으면 칸을 벗어나게 해서 저장
   var a=document.activeElement;
@@ -1597,7 +1618,10 @@ async function pageSaveNow(btn){
     await new Promise(function(r){setTimeout(r,1000);});   // 잠시 모았다가 저장하는 칸까지 기다림
     var done=await Promise.race([db.waitForPendingWrites().then(function(){return true;}),new Promise(function(r){setTimeout(function(){r(false);},6000);})]);
     await new Promise(function(r){setTimeout(r,100);});
-    if((window._saveFailAt||0)>=start)toast('❌ 저장하지 못한 내용이 있습니다');
+    if((window._saveFailAt||0)>=start||Object.keys(window._fsFailed).length){
+      view.querySelectorAll('.ps-saved').forEach(function(el){el.textContent='';});
+      toast('❌ 저장하지 못한 내용이 있습니다. 다시 입력해 주세요',5000);
+    }
     else if(!done)toast('저장 대기 중입니다. 인터넷 연결을 확인해 주세요');
     else{_psMark(view);toast('✅ 저장됨');}
   }catch(e){_saveFail(e);}
@@ -1940,7 +1964,7 @@ function saveFbConfig(){
 }
 function initFb(cfg){
   try{firebase.app();}catch(e){firebase.initializeApp(cfg);}
-  db=firebase.firestore();
+  db=firebase.firestore();_wrapFsWrites();
   db.settings({cacheSizeBytes:50*1024*1024,merge:true});
   db.enablePersistence({synchronizeTabs:true}).catch(function(){});
   try{_brandStart();}catch(e){}
@@ -2082,7 +2106,7 @@ function applyMenuPerms(){
 async function bootApp(){
   buildSidebar(); // _menuStruct에서 사이드바 자동 생성
   $('sb-username').textContent=currentUser.name;
-  $('sb-date').textContent=todayISO()+' · 빌드 1111-ej';   // 배포된 버전 확인용 표시
+  $('sb-date').textContent=todayISO()+' · 빌드 1111-ek';   // 배포된 버전 확인용 표시
   // 로그인 시 시간표 날짜 항상 오늘로 초기화
   _scheduleDate=null;
   var dp=$('schedule-date-pick');
@@ -2431,8 +2455,7 @@ function renderMkBlogStrategy(){
   var saved=(window._mkBlogConfig||{}).strategy||'';
   var defaultStrategy='🎯 추진 목적\n블로그를 단발성이 아닌 지속 가능한 시스템으로 운영합니다.\n콘텐츠를 마케팅 자산(상담 전환 도구)로 활용합니다.\n학생 관리일지와 연동하여 콘텐츠 생산 → 학부모 소통 → 상담 연결 구조를 구축합니다.\n\n📆 연간 운영 전략\n1~3월: 신학기/상담 → 신규 유입\n4~6월: 학습 과정/습관 → 신뢰 구축\n7~8월: 방학 전략 → 집중 등록 유도\n9~11월: 시험 대비 → 성과 강조\n12월: 결과/후기 → 브랜딩\n\n📊 월간 콘텐츠 비율\n40% - 학부모 고민 해결형\n30% - 학습 과정/수업 방식\n20% - 학생 사례 Before→After\n10% - 상담 유도 글\n\n⚡ 핵심 전략\n1개 콘텐츠 → 4개 활용 (블로그 → 카카오 → 당근 → 상담 멘트)\n매번 새로 쓰지 않는다. 재활용을 기본으로 한다.';
   var content=saved||defaultStrategy;
-  el.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">'
-    +'<div style="font-size:16px;font-weight:800;color:var(--navy)"></div>'
+  el.innerHTML='<div style="display:flex;justify-content:flex-start;align-items:center;margin-bottom:12px">'
     +'<div style="display:flex;gap:6px"><button class="btn btn-outline btn-xs" id="mkbs-edit-btn" onclick="toggleMkBlogStrategyEdit()">✏️ 수정</button></div></div>'
     +'<div id="mkbs-view" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;font-size:12px;line-height:1.9;white-space:pre-wrap">'+content+'</div>'
     +'<div id="mkbs-edit" style="display:none">'
@@ -7546,7 +7569,7 @@ function _wtChangeListHtml(){
 
 var _wtM=null;
 function _wtOpenStu(sid,preset,q){
-  _wtM={sel:{},days:{},partial:false,kind:'',q:q||'',preset:preset||null};
+  _wtM={sel:{},days:{},partial:false,kind:'',q:q||'',cls:'',preset:preset||null};
   if(sid)_wtM.sel[sid]=true;
   var old=document.getElementById('wt-stu-modal');if(old)old.remove();
   var clsOpts=(classes||[]).map(function(c){return '<option value="'+_bcEsc(c.id)+'">'+_bcEsc(c.name)+'</option>';}).join('');
@@ -7555,7 +7578,7 @@ function _wtOpenStu(sid,preset,q){
   m.innerHTML='<div style="background:var(--surface);border-radius:12px;max-width:480px;width:100%;max-height:90vh;overflow:auto;padding:16px">'
     +'<div style="font-size:15px;font-weight:800;color:var(--navy);margin-bottom:8px">👤 학생 시간표 조정</div>'
     +'<div style="display:flex;gap:6px;margin-bottom:6px"><input class="fi" id="wtm-q" placeholder="이름 검색" style="flex:1;min-width:0;font-size:12px" oninput="_wtM.q=this.value;_wtMList()">'
-    +'<select class="fi" id="wtm-cls" style="width:130px;font-size:12px" onchange="_wtMPickClass(this.value);this.value=\'\'"><option value="">모듈 전체 선택</option>'+clsOpts+'</select></div>'
+    +'<select class="fi" id="wtm-cls" style="width:130px;font-size:12px" onchange="_wtMPickClass(this.value)"><option value="">전체 모듈</option>'+clsOpts+'</select></div>'
     +'<div id="wtm-list" style="display:flex;flex-wrap:wrap;gap:4px;max-height:120px;overflow:auto;padding:6px;border:1px solid var(--border);border-radius:8px"></div>'
     +'<div id="wtm-info" style="font-size:11px;color:var(--txt3);margin:6px 0"></div>'
     +'<div id="wtm-form"></div>'
@@ -7574,16 +7597,22 @@ function _wtMSelected(){return _wtActive().filter(function(s){return _wtM.sel[s.
 function _wtMList(){
   var el=document.getElementById('wtm-list');if(!el)return;
   var q=(_wtM.q||'').trim();
-  var list=_wtActive().filter(function(s){return _wtM.sel[s.id]||!q||String(s.name).indexOf(q)!==-1;});
+  var list=_wtActive().filter(function(s){return (!_wtM.cls||s.classId===_wtM.cls)&&(_wtM.sel[s.id]||!q||String(s.name).indexOf(q)!==-1);});
   list.sort(function(a,b){return (_wtM.sel[b.id]?1:0)-(_wtM.sel[a.id]?1:0);});
   el.innerHTML=list.map(function(s){var on=_wtM.sel[s.id];
     return '<button type="button" data-sid="'+s.id+'" onclick="_wtMToggle(\''+s.id+'\')" style="font-size:12px;padding:3px 9px;border-radius:12px;cursor:pointer;border:1px solid '+(on?'var(--navy)':'var(--border)')+';background:'+(on?'var(--navy)':'var(--surface)')+';color:'+(on?'#fff':'inherit')+'">'+_bcEsc(s.name)+'</button>';
-  }).join('')||'<span style="font-size:11px;color:var(--txt3)">학생이 없어요</span>';
+  }).join('')||'<span style="font-size:11px;color:var(--txt3)">'+(_wtM.cls&&!q?'이 모듈에 배정된 학생이 없습니다':'학생이 없어요')+'</span>';
+  if(_wtM.cls&&list.length>1)el.innerHTML+='<button type="button" id="wtm-all" onclick="_wtMSelAll()" style="font-size:11px;padding:3px 9px;border:none;background:none;color:#1d4ed8;font-weight:700;cursor:pointer;text-decoration:underline">모두 선택</button>';
 }
 function _wtMToggle(sid){if(_wtM.sel[sid])delete _wtM.sel[sid];else _wtM.sel[sid]=true;_wtMList();_wtMSync();}
 function _wtMPickClass(cid){
-  if(!cid)return;
-  _wtActive().forEach(function(s){if(s.classId===cid)_wtM.sel[s.id]=true;});
+  _wtM.cls=cid||'';
+  // 화면에 안 보이는 학생이 같이 바뀌지 않도록, 다른 모듈 학생의 선택은 풉니다
+  if(cid)_wtActive().forEach(function(s){if(s.classId!==cid)delete _wtM.sel[s.id];});
+  _wtMList();_wtMSync();
+}
+function _wtMSelAll(){
+  _wtActive().forEach(function(s){if(s.classId===_wtM.cls)_wtM.sel[s.id]=true;});
   _wtMList();_wtMSync();
 }
 function _wtMEntry(p,multi){
@@ -20924,7 +20953,7 @@ var _wmLoaded=false;
 
 function switchWMTab(tab){
   _wmTab=tab;
-  var bar=document.getElementById('wm-savebar');if(bar)bar.style.display=tab==='guide'?'none':'flex';
+  var bar=document.getElementById('wm-savebar');if(bar)bar.style.display=(tab==='guide'||tab==='weekly')?'none':'flex';
   ['weekly','quality','annual','guide'].forEach(function(t){
     var b=document.getElementById('wmtab-'+t);
     if(b)b.classList.toggle('active',t===tab);
@@ -22576,6 +22605,8 @@ function _wmPickerHtml(){
     +'<span style="font-size:12px;font-weight:800;color:var(--navy)">회의 주차</span>'
     +sel('wm-yr',y)+sel('wm-mo',m)+sel('wm-wk',w)
     +'<button type="button" class="btn btn-outline btn-xs" onclick="wmPickWeek(\'today\')">이번 주</button>'
+    +'<span class="ps-inline" style="margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:11px;color:var(--txt3)"><span>자동 저장됩니다 <b class="ps-saved" style="color:#16a34a"></b></span>'
+    +'<button type="button" class="btn btn-green btn-sm" onclick="pageSaveNow(this)">💾 저장</button></span>'
     +'</div>';
 }
 function _wmWeeksOf(yr,mo){   // 목요일이 그 달에 있는 주 = 그 달의 1주, 2주 …
