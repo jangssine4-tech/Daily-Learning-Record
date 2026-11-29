@@ -943,6 +943,12 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
       <button class="btn btn-navy btn-sm" onclick="openNewPlanModal()">+ 새 실행 계획</button>
     </div>
   </div>
+  <div style="display:flex;border-bottom:1px solid var(--border);background:var(--surface)">
+    <button class="rev-tab active" id="pmtab-plans" onclick="_plansMainTab('plans')" style="font-size:13px">실행 계획</button>
+    <button class="rev-tab" id="pmtab-docs" onclick="_plansMainTab('docs')" style="font-size:13px">계획서 보관함</button>
+  </div>
+  <div id="plans-main-docs" style="display:none;height:calc(100vh - 160px);overflow-y:auto;padding:16px"></div>
+  <div id="plans-main-plans">
   <!-- 상태 필터 -->
   <div style="background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:0;overflow-x:auto;align-items:center" id="plans-filter-bar">
     <button class="rev-tab active" id="pftab-all"       onclick="setPlansFilter('전체')"   style="font-size:13px">전체</button>
@@ -972,11 +978,12 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
     </div>
   </div>
   <!-- 2분할 레이아웃 -->
-  <div style="display:flex;height:calc(100vh - 160px);overflow:hidden">
+  <div style="display:flex;height:calc(100vh - 198px);overflow:hidden">
     <!-- 왼쪽: 목록 -->
     <div id="plans-list-col" style="width:280px;min-width:220px;border-right:1px solid var(--border);overflow-y:auto;flex-shrink:0;background:var(--surface2)"></div>
     <!-- 오른쪽: 상세 -->
     <div id="plans-detail-col" style="flex:1;overflow-y:auto;padding:20px"></div>
+  </div>
   </div>
 </div>
 <div class="view" id="view-goals">
@@ -2107,7 +2114,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-ew";
+var APP_BUILD="1111-ey";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6308,6 +6315,7 @@ function goto(view){
   else if(view==='goals'){initYearSelects('goals');if(!_goalTargets||Object.keys(_goalTargets).length===0){var yr2=new Date().getFullYear();loadGoalTargets(yr2).then(async function(){renderGoalsView();});}else renderGoalsView();}
   else if(view==='acal'){ypInit();}
   else if(view==='plans'){
+    _plansMainTab('plans');
     loadPlans(true).then(async function(){renderPlansView();});
   }
   else if(view==='summary'){initYearSelects('summary');if(!revenues.length&&currentUser)Promise.all([loadRevenues(),loadExpenses()]).then(renderSummaryView);else renderSummaryView();}
@@ -9231,11 +9239,44 @@ function _acalMonthEvents(yr,mo){
   var mm=String(mo).padStart(2,'0'),moStr=yr+'-'+mm;
   return ((_academicCalendar&&_academicCalendar.events)||[]).filter(function(e){
     if(!e.date)return false;
-    if(e.acalType==='repeat')return e.startMonth===mm;
+    if(e.acalType==='repeat'){
+      var days=_acalRepeatDays(e,yr,mo);
+      return days?days.length>0:e.startMonth===mm;   // 규칙을 알 수 없으면 예전처럼 시작한 달에만
+    }
     // annualRepeat: 등록 연도 이후 매년 같은 달에 표시
     if(e.annualRepeat&&yr>=parseInt(e.date.slice(0,4))&&e.date.slice(5,7)===mm)return true;
     return e.date.slice(0,7)===moStr||(e.endDate&&e.endDate.slice(0,7)===moStr);
   }).sort(function(a,b){return (a.date||'')>(b.date||'')?1:-1;});
+}
+// 반복 일정이 그 달에 있는 날짜들. 시작일부터, 종료일이 있으면 종료일까지 (없으면 계속).
+// '매년 이 시기에 반복'이면 해마다 같은 기간(종료일이 없으면 시작한 달)에만 표시. 규칙을 알 수 없으면 null.
+function _acalRepeatDays(e,yr,mo){
+  var rule=e.repeatRule||'',s=e.date,week='일월화수목금토';
+  var weekly=rule.indexOf('매주 ')===0?rule.slice(3).split('·').map(function(w){return week.indexOf(w);}):null;
+  if(!s||!(weekly||rule==='매월 첫째 주'||rule==='매월 말일'||rule==='매년'))return null;
+  var end=e.endDate&&e.endDate>s?e.endDate:'';
+  var sy=+s.slice(0,4),startDow=new Date(sy,+s.slice(5,7)-1,+s.slice(8,10)).getDay();
+  var last=new Date(yr,mo,0).getDate(),pad=function(n){return String(n).padStart(2,'0');};
+  var inRange=function(iso){
+    if(iso<s)return false;
+    if(rule==='매년')return true;
+    if(!e.annualRepeat)return !end||iso<=end;
+    var md=iso.slice(5),a=s.slice(5);
+    if(!end)return md.slice(0,2)===a.slice(0,2);
+    if(+end.slice(0,4)-sy>1||(+end.slice(0,4)>sy&&end.slice(5)>=a))return true;
+    var b=end.slice(5);
+    return a<=b?md>=a&&md<=b:md>=a||md<=b;   // 해를 넘기는 기간
+  };
+  var out=[];
+  for(var d=1;d<=last;d++){
+    var dow=new Date(yr,mo-1,d).getDay(),hit;
+    if(weekly)hit=weekly.indexOf(dow)>=0;
+    else if(rule==='매월 말일')hit=d===last;
+    else if(rule==='매월 첫째 주')hit=d<=7&&dow===startDow;   // 첫째 주의 시작일과 같은 요일
+    else hit=mo===+s.slice(5,7)&&d===Math.min(+s.slice(8,10),last);
+    if(hit&&inRange(yr+'-'+pad(mo)+'-'+pad(d)))out.push(d);
+  }
+  return out;
 }
 function _acalShown(e){return !_acalSel.length||_acalSel.indexOf(e.cat)>=0;}
 // 한 해의 카테고리별 건수 (여러 달에 걸친 일정은 한 번만)
@@ -23543,8 +23584,14 @@ function _acalDayRange(e,yr,mo){
 function _acalMonthView(yr){
   var mo=_acalCurMonth(yr),narrow=window.innerWidth<600;
   var evts=_acalMonthEvents(yr,mo).filter(_acalShown);
-  var repeats=evts.filter(function(e){return e.acalType==='repeat';});
-  var dated=evts.filter(function(e){return e.acalType!=='repeat';}).map(function(e){return {e:e,r:_acalDayRange(e,yr,mo)};});
+  var repeats=[],dated=[];
+  evts.forEach(function(e){
+    if(e.acalType!=='repeat'){dated.push({e:e,r:_acalDayRange(e,yr,mo)});return;}
+    var days=_acalRepeatDays(e,yr,mo);
+    if(days)days.forEach(function(d){dated.push({e:e,r:[d,d],rep:true});});
+    else repeats.push(e);
+  });
+  dated.sort(function(a,b){return (a.rep?1:0)-(b.rep?1:0);});
   var last=new Date(yr,mo,0).getDate(),lead=new Date(yr,mo-1,1).getDay(),now=new Date();
   var open=function(e){return ' data-evtid="'+e.id+'" onclick="event.stopPropagation();openAcalDetail(this.dataset.evtid)"';};
   var html='<div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px">'
@@ -23571,7 +23618,7 @@ function _acalMonthView(yr){
         :items.map(function(x){
           var e=x.e,c=_acalCatColors[e.cat]||'#94a3b8';
           var from=d===x.r[0],to=d===x.r[1],label=from||i%7===0;
-          return '<div'+open(e)+' title="'+_ypEsc(e.title)+'" style="font-size:11px;margin:2px '+(to?'3px':'0')+' 0 '+(from?'3px':'0')+';padding:2px 4px;height:19px;line-height:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:'+c+'38;'+(from?'border-left:3px solid '+c+';':'')+'color:var(--txt)">'+(label?(e.completed?'✅ ':'')+_ypEsc(e.title):'&nbsp;')+'</div>';
+          return '<div'+open(e)+' title="'+_ypEsc(e.title)+'" style="font-size:11px;margin:2px '+(to?'3px':'0')+' 0 '+(from?'3px':'0')+';padding:2px 4px;height:19px;line-height:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:'+c+'38;'+(from?'border-left:3px solid '+c+';':'')+'color:var(--txt)">'+(label?(e.completed?'✅ ':x.rep?'🔄 ':'')+_ypEsc(e.title):'&nbsp;')+'</div>';
         }).join(''))
       +'</div>';
   }
@@ -23816,11 +23863,15 @@ function _savePlanAsTemplate(planId){
       return (same?showConfirm('\''+name+'\' 계획안이 이미 있어요. 덮어쓸까요?','덮어쓰기'):Promise.resolve(true)).then(function(go){
         if(!go){ok.disabled=false;return;}
         var tasks=plan.tasks.map(function(t){
-          return {stage:t.stage||'실행업무',name:t.name||'',detail:t.detail||'',offset:_tplOffset(t.date||t.dueDate,plan.dday),manager:t.manager||'',priority:t.priority||'보통',criterion:t.criterion||''};
+          var item={stage:t.stage||'실행업무',name:t.name||'',detail:t.detail||'',offset:_tplOffset(t.date||t.dueDate,plan.dday),manager:t.manager||'',priority:t.priority||'보통',criterion:t.criterion||''};
+          if(t.startDate&&t.date&&t.startDate<t.date)item.startOffset=_tplOffset(t.startDate,plan.dday);
+          return item;
         });
         return _changePlanTpls(function(cur){
           var old=cur.find(function(t){return t.name===name;});
           var item={id:old?old.id:'tpl_'+Date.now().toString(36),name:name,area:plan.area||'',tasks:tasks};
+          var docId=plan.sourceDocId||(old&&old.docId);
+          if(docId)item.docId=docId;
           return old?cur.map(function(t){return t===old?item:t;}):cur.concat([item]);
         }).then(function(){ov.remove();toast('✅ 계획안을 저장했어요');});
       });
@@ -23838,6 +23889,7 @@ function _fillPlanTplSelect(){
   }).catch(function(e){sel.innerHTML='<option value="">계획안을 불러오지 못했어요</option>';console.warn('계획안 불러오기 실패',e);});
 }
 function _clearPlanTpl(){
+  _showPlanTplDoc('');
   if(!_planTplPicked)return;
   _planTplPicked='';window._parsedPlanTasks=null;
   var pv=$('plan-tasks-preview');if(pv)pv.innerHTML='';
@@ -23848,13 +23900,17 @@ function _applyPlanTpl(){
   if(!id){_clearPlanTpl();return;}
   var dday=($('plan-dday')||{}).value||'';
   _planTplPicked=id;window._parsedPlanTasks=null;
+  _showPlanTplDoc(id);
   var pv=$('plan-tasks-preview');
   if(!dday){if(pv)pv.innerHTML='<div style="font-size:12px;color:#dc2626">기준일(D-Day)을 입력하면 업무 날짜가 만들어져요</div>';return;}
   _loadPlanTpls().then(function(list){
     var tpl=list.find(function(t){return t.id===id;});
     if(!tpl||_planTplPicked!==id||($('plan-dday')||{}).value!==dday)return;
     var tasks=tpl.tasks.map(function(t){
-      return {name:t.name,detail:t.detail||'',date:_tplDate(dday,t.offset||0),dRef:_tplDLabel(t.offset||0),manager:t.manager||'',priority:t.priority||'보통',criterion:t.criterion||'',done:false,stage:t.stage||'실행업무'};
+      var end=t.offset||0,ranged=typeof t.startOffset==='number'&&t.startOffset<end;
+      var task={name:t.name,detail:t.detail||'',date:_tplDate(dday,end),dRef:(ranged?_tplDLabel(t.startOffset)+'~':'')+_tplDLabel(end),manager:t.manager||'',priority:t.priority||'보통',criterion:t.criterion||'',done:false,stage:t.stage||'실행업무'};
+      if(ranged)task.startDate=_tplDate(dday,t.startOffset);
+      return task;
     });
     window._parsedPlanTasks=tasks;
     var nm=$('plan-name');if(nm&&!nm.value.trim())nm.value=tpl.name+' ('+dday.slice(0,7)+')';
@@ -23864,7 +23920,7 @@ function _applyPlanTpl(){
     var stage=null;
     tasks.forEach(function(t){
       if(t.stage!==stage){stage=t.stage;html+='<div style="background:var(--navy);color:#fff;padding:4px 10px;font-size:11px;font-weight:700">'+_ypEsc(stage)+'</div>';}
-      html+='<div style="display:flex;gap:8px;padding:4px 10px;font-size:11px;border-bottom:1px solid var(--border)"><span style="flex:1">'+_ypEsc(t.name)+'</span><span style="white-space:nowrap;color:var(--txt3)">'+t.dRef+' · '+t.date.slice(5)+'</span></div>';
+      html+='<div style="display:flex;gap:8px;padding:4px 10px;font-size:11px;border-bottom:1px solid var(--border)"><span style="flex:1">'+_ypEsc(t.name)+'</span><span style="white-space:nowrap;color:var(--txt3)">'+t.dRef+' · '+_planDateText(t)+'</span></div>';
     });
     pv.innerHTML=html+'</div>';
   }).catch(function(e){toast('계획안 불러오기 실패: '+e.message);});
@@ -23879,6 +23935,213 @@ function _deletePlanTpl(){
       _clearPlanTpl();_fillPlanTplSelect();toast('삭제됐어요');
     });
   }).catch(function(e){toast('삭제 실패: '+e.message);});
+}
+
+// ══ 계획서 보관함 — 원본 파일은 Storage, 목록은 config/planDocs ══
+// 자료실과 같은 저장 권한을 쓰도록 teacher-resources 아래 별도 폴더에 둡니다 (자료실 목록에는 안 보임).
+var PD_STORAGE_PATH='teacher-resources/plan-docs';
+var PD_MAX_MB=50;
+var _pdDocs=null;
+var PD_AREAS=['수업 관리','학생 관리','학부모 소통','학부모 소통 - 설명회','학부모 소통 - 간담회','학부모 소통 - 상담','홍보','경영 관리','세금','시스템'];
+
+function _plansMainTab(tab){
+  ['plans','docs'].forEach(function(k){
+    var box=$('plans-main-'+k),btn=$('pmtab-'+k);
+    if(box)box.style.display=k===tab?'':'none';
+    if(btn)btn.classList.toggle('active',k===tab);
+  });
+  if(tab==='docs')_pdRender();
+}
+function _pdLoad(){
+  return db.collection('config').doc('planDocs').get().then(function(d){
+    var list=d.exists&&d.data()&&d.data().docs;
+    _pdDocs=Array.isArray(list)?list:[];
+    return _pdDocs;
+  });
+}
+function _pdChange(fn){
+  return _pdLoad().then(function(list){
+    var next=fn(list);
+    return db.collection('config').doc('planDocs').set({docs:next}).then(function(){_pdDocs=next;return next;});
+  });
+}
+function _pdStorage(){
+  var cfg=(typeof getCfg==='function'&&getCfg())||{};
+  var bucket=cfg.storageBucket||(cfg.projectId?cfg.projectId+'.firebasestorage.app':'');
+  if(!bucket)throw new Error('Firebase Storage 설정(storageBucket)이 필요해요');
+  return firebase.app().storage('gs://'+bucket);
+}
+function _pdSize(n){return n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round((n||0)/1024))+'KB';}
+
+function _pdRender(){
+  var el=$('plans-main-docs');if(!el)return;
+  if(!el.innerHTML)el.innerHTML='<div style="font-size:12px;color:var(--txt3)">불러오는 중...</div>';
+  Promise.all([_pdLoad(),_loadPlanTpls()]).then(function(rs){
+    var docs=rs[0],tpls=rs[1];
+    var h='<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">'
+      +'<div style="font-size:12px;color:var(--txt3);flex:1;min-width:200px;line-height:1.7">제안서·계획서 원본을 보관하고, 실행업무를 계획안으로 연결해요.</div>'
+      +'<label style="cursor:pointer"><input type="file" multiple accept=".docx,.doc,.hwp,.hwpx,.pdf,.pptx,.ppt,.xlsx,.xls,.txt" style="display:none" onchange="_pdUpload(this)"><span class="btn btn-navy btn-sm" style="display:inline-block">📤 계획서 올리기</span></label></div>';
+    if(!docs.length)h+='<div style="text-align:center;padding:40px;color:var(--txt3);font-size:12px">보관한 계획서가 없어요</div>';
+    docs.forEach(function(d){
+      var linked=tpls.filter(function(t){return t.docId===d.id;}),id=_ypEsc(d.id);
+      h+='<div class="card" data-doc="'+id+'" style="padding:12px 14px;margin-bottom:10px">'
+        +'<div style="font-size:13px;font-weight:700;color:var(--navy);word-break:break-all">📄 '+_ypEsc(d.name)+'</div>'
+        +'<div style="font-size:11px;color:var(--txt3);margin:2px 0 8px">'+_ypEsc(d.uploadedAt||'')+' · '+_pdSize(d.size)+' · '+_ypEsc(d.uploadedBy||'')+'</div>'
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
+        +'<button class="btn btn-outline btn-xs" onclick="_pdDownload(\''+id+'\')">내려받기</button>'
+        +'<button class="btn btn-navy btn-xs" onclick="_pdNewTpl(\''+id+'\')">+ 계획안 만들기</button>'
+        +'<button class="btn btn-outline btn-xs" onclick="_pdLinkTpl(\''+id+'\')">저장한 계획안 연결</button>'
+        +'<button class="btn btn-outline btn-xs" style="color:#dc2626" onclick="_pdDelete(\''+id+'\')">삭제</button></div>';
+      if(linked.length)h+=linked.map(function(t){
+        return '<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:8px;padding:6px 10px;background:var(--surface2);border-radius:8px">'
+          +'<span style="flex:1">📋 '+_ypEsc(t.name)+' <span style="color:var(--txt3)">('+t.tasks.length+'개)</span></span>'
+          +'<button class="btn btn-outline btn-xs" onclick="_pdSetLink(\''+_ypEsc(t.id)+'\',\'\')">연결 해제</button></div>';
+      }).join('');
+      h+='</div>';
+    });
+    el.innerHTML=h;
+  }).catch(function(e){el.innerHTML='<div style="font-size:12px;color:#dc2626">보관함을 불러오지 못했어요: '+_ypEsc(e.message)+'</div>';});
+}
+
+function _pdUpload(input){
+  var files=Array.from(input.files||[]);input.value='';
+  if(!files.length)return;
+  var storage;
+  try{storage=_pdStorage();}catch(e){toast(e.message);return;}
+  var one=function(file,i){
+    if(file.size>PD_MAX_MB*1048576){toast(file.name+': 파일이 너무 커요 (최대 '+PD_MAX_MB+'MB)');return Promise.resolve();}
+    toast('📤 '+file.name+' 올리는 중...',10000);
+    var path=PD_STORAGE_PATH+'/'+Date.now()+'_'+i+'_'+file.name.replace(/[^a-zA-Z0-9가-힣._-]/g,'_');
+    var ref=storage.ref(path);
+    return ref.put(file,{contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)})
+      .then(function(snap){return snap.ref.getDownloadURL();})
+      .then(function(url){
+        var item={id:'pd_'+Date.now().toString(36)+i,name:file.name,path:path,url:url,size:file.size,uploadedAt:todayISO(),uploadedBy:(currentUser&&currentUser.name)||'원장'};
+        // 목록 저장에 실패하면 올린 파일도 지웁니다
+        return _pdChange(function(list){return [item].concat(list);}).catch(function(e){return ref.delete().catch(function(){}).then(function(){throw e;});});
+      })
+      .then(function(){toast('✅ '+file.name+' 보관했어요');_pdRender();})
+      .catch(function(e){console.error(e);toast('❌ 올리기 실패: '+e.message,5000);});
+  };
+  files.reduce(function(p,f,i){return p.then(function(){return one(f,i);});},Promise.resolve());
+}
+
+function _pdDownload(docId){
+  var go=function(list){
+    var d=(list||[]).find(function(x){return x.id===docId;});
+    if(!d){toast('원본 계획서를 찾을 수 없어요 (삭제됐을 수 있어요)');return;}
+    // 올릴 때 '첨부파일'로 저장해서, 화면 이동 없이 내려받아집니다
+    var a=document.createElement('a');a.href=d.url;a.download=d.name;
+    document.body.appendChild(a);a.click();a.remove();
+  };
+  return _pdLoad().then(go).catch(function(e){toast('내려받기 실패: '+e.message);});
+}
+
+function _pdDelete(docId){
+  var d=(_pdDocs||[]).find(function(x){return x.id===docId;});if(!d)return;
+  showConfirm('\''+d.name+'\' 원본을 삭제할까요?\n연결한 계획안은 남아요.','삭제','취소',true).then(function(go){
+    if(!go)return;
+    return Promise.resolve().then(function(){return _pdStorage().ref(d.path).delete();})
+      .catch(function(e){if(e&&e.code==='storage/object-not-found')return;throw e;})
+      .then(function(){return _pdChange(function(list){return list.filter(function(x){return x.id!==docId;});});})
+      .then(function(){return _loadPlanTpls();})
+      .then(function(tpls){
+        if(!tpls.some(function(t){return t.docId===docId;}))return;
+        return _changePlanTpls(function(list){list.forEach(function(t){if(t.docId===docId)delete t.docId;});return list;});
+      })
+      .then(function(){toast('삭제됐어요');_pdRender();});
+  }).catch(function(e){toast('삭제 실패: '+e.message);});
+}
+
+function _pdSetLink(tplId,docId){
+  return _changePlanTpls(function(list){
+    list.forEach(function(t){if(t.id===tplId){if(docId)t.docId=docId;else delete t.docId;}});
+    return list;
+  }).then(function(){toast(docId?'✅ 연결했어요':'연결을 해제했어요');_pdRender();}).catch(function(e){toast('저장 실패: '+e.message);});
+}
+
+function _pdModal(html){
+  var ov=document.createElement('div');ov.className='mo';ov.style.display='flex';
+  ov.innerHTML='<div class="ms" style="max-width:520px;max-height:92vh;overflow-y:auto"><div class="mh"></div>'+html+'</div>';
+  document.body.appendChild(ov);
+  ov.querySelector('[data-close]').onclick=function(){ov.remove();};
+  return ov;
+}
+
+function _pdLinkTpl(docId){
+  _loadPlanTpls().then(function(list){
+    var rest=list.filter(function(t){return t.docId!==docId;});
+    if(!rest.length){toast('연결할 계획안이 없어요. \'+ 계획안 만들기\'를 눌러 주세요');return;}
+    var ov=_pdModal('<div class="mt">저장한 계획안 연결</div><div class="field"><select class="fi" id="pd-link-sel">'
+      +rest.map(function(t){return '<option value="'+_ypEsc(t.id)+'">'+_ypEsc(t.name)+' ('+t.tasks.length+'개)'+(t.docId?' · 다른 계획서에서 옮김':'')+'</option>';}).join('')
+      +'</select></div><div class="btn-row"><button class="btn btn-navy btn-block" id="pd-link-ok">연결</button><button class="btn btn-outline btn-block" data-close>취소</button></div>');
+    ov.querySelector('#pd-link-ok').onclick=function(){var v=ov.querySelector('#pd-link-sel').value;ov.remove();_pdSetLink(v,docId);};
+  }).catch(function(e){toast('계획안을 불러오지 못했어요: '+e.message);});
+}
+
+// 붙여넣은 7열 줄 → 계획안의 업무. 일정은 D 형식만 받습니다.
+function _pdTplTasks(text){
+  var parsed=_planParseText(text,new Date(2030,0,1)),bad=[];
+  var tasks=parsed.tasks.map(function(t){
+    var o=_planDOffsets(t.dRef);
+    if(!o){bad.push(t.name+' ('+t.dRef+')');return null;}
+    var item={stage:t.stage,name:t.name,detail:t.detail,offset:o.end,manager:t.manager,priority:t.priority,criterion:t.criterion};
+    if(o.start<o.end)item.startOffset=o.start;
+    return item;
+  }).filter(Boolean);
+  return {tasks:tasks,bad:bad,stages:parsed.order.length};
+}
+
+function _pdNewTpl(docId){
+  var d=(_pdDocs||[]).find(function(x){return x.id===docId;});if(!d)return;
+  var ov=_pdModal('<div class="mt">계획안 만들기</div>'
+    +'<div style="font-size:11px;color:var(--txt3);margin-bottom:10px;word-break:break-all">원본: '+_ypEsc(d.name)+'</div>'
+    +'<div class="field"><div class="fl">계획안 이름</div><input class="fi" id="pd-tpl-name" value="'+_ypEsc(d.name.replace(/\.[^.]+$/,''))+'"></div>'
+    +'<div class="field"><div class="fl">영역</div><select class="fi" id="pd-tpl-area">'+PD_AREAS.map(function(a){return '<option>'+a+'</option>';}).join('')+'</select></div>'
+    +'<div class="field"><div class="fl">실행업무 붙여넣기</div>'
+    +'<div style="font-size:11px;color:var(--txt3);margin-bottom:6px;line-height:1.7">실행단계 | 일정 | 업무 | 세부내용 | 담당자 | 중요도 | 완료기준<br>일정은 D-14, D+7, D-65~D-60처럼 써 주세요.</div>'
+    +'<textarea class="fi" id="pd-tpl-text" rows="8" style="font-size:11px;font-family:monospace;line-height:1.6"></textarea>'
+    +'<div id="pd-tpl-count" style="font-size:12px;margin-top:6px"></div></div>'
+    +'<div class="btn-row"><button class="btn btn-navy btn-block" id="pd-tpl-ok">저장</button><button class="btn btn-outline btn-block" data-close>취소</button></div>');
+  var q=function(s){return ov.querySelector(s);};
+  q('#pd-tpl-text').oninput=function(){
+    var r=_pdTplTasks(this.value),box=q('#pd-tpl-count');
+    box.style.color=r.bad.length?'#dc2626':'var(--navy)';
+    box.textContent=!this.value.trim()?'':r.bad.length?'일정을 읽지 못한 업무 '+r.bad.length+'개: '+r.bad.slice(0,3).join(', '):'업무 '+r.tasks.length+'개 · 실행단계 '+r.stages+'개';
+  };
+  var ok=q('#pd-tpl-ok');
+  ok.onclick=function(){
+    var name=q('#pd-tpl-name').value.trim(),area=q('#pd-tpl-area').value,r=_pdTplTasks(q('#pd-tpl-text').value);
+    if(!name){toast('이름을 입력해 주세요');return;}
+    if(r.bad.length){toast('일정 칸을 D 형식으로 고쳐 주세요');return;}
+    if(!r.tasks.length){toast('실행업무를 붙여넣어 주세요');return;}
+    ok.disabled=true;
+    _loadPlanTpls().then(function(list){
+      var same=list.some(function(t){return t.name===name;});
+      return (same?showConfirm('\''+name+'\' 계획안이 이미 있어요. 덮어쓸까요?','덮어쓰기'):Promise.resolve(true)).then(function(go){
+        if(!go){ok.disabled=false;return;}
+        return _changePlanTpls(function(cur){
+          var old=cur.find(function(t){return t.name===name;});
+          var item={id:old?old.id:'tpl_'+Date.now().toString(36),name:name,area:area,tasks:r.tasks,docId:docId};
+          return old?cur.map(function(t){return t===old?item:t;}):cur.concat([item]);
+        }).then(function(){ov.remove();toast('✅ 계획안을 저장했어요');_pdRender();});
+      });
+    }).catch(function(e){ok.disabled=false;toast('계획안 저장 실패: '+e.message);});
+  };
+}
+
+// 새 실행 계획 창: 고른 계획안의 원본 계획서
+function _showPlanTplDoc(tplId){
+  var box=$('plan-tpl-doc');window._planTplDocId='';
+  if(box)box.innerHTML='';
+  if(!tplId)return;
+  Promise.all([_loadPlanTpls(),_pdLoad()]).then(function(rs){
+    var tpl=rs[0].find(function(t){return t.id===tplId;});
+    var d=tpl&&tpl.docId&&rs[1].find(function(x){return x.id===tpl.docId;});
+    if(!d||_planTplPicked!==tplId)return;
+    window._planTplDocId=d.id;
+    if(box)box.innerHTML='<div style="font-size:11px;margin-top:6px;word-break:break-all">📄 원본: '+_ypEsc(d.name)+' <button type="button" class="btn btn-outline btn-xs" onclick="_pdDownload(\''+_ypEsc(d.id)+'\')">내려받기</button></div>';
+  }).catch(function(e){console.warn('원본 계획서 확인 실패',e);});
 }
 
 var _plansFilter='전체';
@@ -24057,7 +24320,7 @@ function renderPlanDetail(planId){
     return'<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">'
       +'<input type="checkbox" data-pid="'+planId+'" data-idx="'+i+'"'+(t.done?' checked':'')+' onchange="_togglePlanTaskInline(this)" style="width:15px;height:15px;cursor:pointer;accent-color:var(--navy)">'
       +'<div style="flex:1"><div style="font-size:13px;'+(t.done?'text-decoration:line-through;color:var(--txt3)':'')+'">'+t.name+'</div>'
-      +'<div style="font-size:11px;color:var(--txt3)">'+(t.date||'').slice(5)+' · '+t.manager+' · <span style="color:'+(t.priority==='높음'?'#dc2626':'var(--txt3)')+'">'+t.priority+'</span></div></div>'
+      +'<div style="font-size:11px;color:var(--txt3)">'+_planDateText(t)+' · '+t.manager+' · <span style="color:'+(t.priority==='높음'?'#dc2626':'var(--txt3)')+'">'+t.priority+'</span></div></div>'
       +'</div>';
   }).join('');
 
@@ -24072,6 +24335,7 @@ function renderPlanDetail(planId){
     +'<select style="font-size:11px;border:1px solid var(--border);border-radius:6px;padding:3px 6px;background:var(--surface)" onchange="_changePlanStatus(\''+planId+'\',this.value)">'
     +['예정','진행 중','완료','보류'].map(function(s){return'<option value="'+s+'"'+((plan.status||'예정')===s?' selected':'')+'>'+s+'</option>';}).join('')
     +'</select>'
+    +(plan.sourceDocId?'<button class="btn btn-outline btn-xs" onclick="_pdDownload(\''+_ypEsc(plan.sourceDocId)+'\')">📄 원본 계획서</button>':'')
     +'<button class="btn btn-outline btn-xs" onclick="_savePlanAsTemplate(\''+planId+'\')">계획안으로 저장</button>'
     +'<button class="btn btn-outline btn-xs" onclick="openEditPlanModal(\''+planId+'\')">편집</button>'
     +'<button class="btn btn-outline btn-xs" style="color:#dc2626" onclick="_deletePlan(\''+planId+'\')">삭제</button>'
@@ -24184,7 +24448,7 @@ function _renderPlanGroupCards(planTasks, ctxId, filterStart, filterEnd){
       var sDone=sTasks.filter(function(t){return t.done;}).length;
       var sAllDone=sDone===sTasks.length&&sTasks.length>0;
       var sUid='pgs-'+ctxId+'-'+planId+'-'+si;
-      var firstDate=sTasks.reduce(function(a,t){return(!a||t.date<a)?t.date:a;},'');
+      var firstDate=sTasks.reduce(function(a,t){var d=t.startDate&&t.startDate<t.date?t.startDate:t.date;return(!a||d<a)?d:a;},'');
       var lastDate=sTasks.reduce(function(a,t){return(!a||t.date>a)?t.date:a;},'');
       var dateRange=firstDate?(firstDate===lastDate?firstDate.slice(5):firstDate.slice(5)+'~'+lastDate.slice(5)):'';
       h+='<div style="border-bottom:1px solid #e0f2fe">';
@@ -24236,6 +24500,7 @@ function _renderPlanTaskRow(t,planId,ctxId){
   h+='<input type="checkbox"'+(isDone?' checked':'')+' data-pid="'+(t._planId||planId)+'" data-idx="'+t._taskIdx+'" onchange="_togglePlanTask(this.dataset.pid,parseInt(this.dataset.idx),this.checked)" style="width:13px;height:13px;flex-shrink:0;cursor:pointer;accent-color:var(--navy)">';
   h+='<span style="flex:1;font-size:12px;'+(isDone?'text-decoration:line-through;color:var(--txt3)':'color:var(--txt)')+'">'+tName+'</span>';
   if(isToday)h+='<span style="font-size:9px;font-weight:700;background:#dbeafe;color:#1d4ed8;padding:1px 5px;border-radius:4px;flex-shrink:0">오늘</span>';
+  if(t.startDate&&t.startDate<t.date)h+='<span style="font-size:10px;color:#3b82f6;flex-shrink:0">'+_planDateText(t)+'</span>';
   h+='<span style="font-size:10px;color:var(--txt3);flex-shrink:0">'+t.manager+'</span>';
   if(hasDetail)h+='<span onclick="_pgcToggle(\''+detUid+'\')" style="font-size:11px;color:var(--txt3);cursor:pointer;flex-shrink:0;padding:0 2px">▾</span>';
   h+='</div>';
@@ -24579,7 +24844,7 @@ function _openNewPlanModalInner(editPlan){
     +(!isEdit?
       '<div class="field"><div class="fl">저장한 계획안 불러오기</div>'
       +'<div style="display:flex;gap:6px"><select class="fi" id="plan-tpl" style="flex:1;min-width:0" onchange="_applyPlanTpl()"><option value="">불러오는 중...</option></select>'
-      +'<button type="button" class="btn btn-outline btn-xs" onclick="_deletePlanTpl()">삭제</button></div></div>'
+      +'<button type="button" class="btn btn-outline btn-xs" onclick="_deletePlanTpl()">삭제</button></div><div id="plan-tpl-doc"></div></div>'
       +'<div class="field">'
       +'<div class="fl" style="display:flex;align-items:center;gap:6px">GPT 플랜 붙여넣기'
       +'<div style="position:relative;display:inline-block">'
@@ -24608,7 +24873,7 @@ function _openNewPlanModalInner(editPlan){
         +(p.tasks||[]).map(function(t){
           return '<tr style="border-bottom:1px solid var(--border)">'
             +'<td style="padding:5px 8px;'+(t.done?'text-decoration:line-through;color:var(--txt3)':'')+'">' +t.name+'</td>'
-            +'<td style="padding:5px;text-align:center;color:var(--txt3)">'+(t.date?t.date.slice(5):'-')+'</td>'
+            +'<td style="padding:5px;text-align:center;color:var(--txt3)">'+(_planDateText(t)||'-')+'</td>'
             +'<td style="padding:5px;text-align:center">'+(t.manager||'-')+'</td>'
             +'<td style="padding:5px;text-align:center;color:'+(t.priority==='높음'?'#dc2626':'var(--txt)')+'">'+( t.priority||'-')+'</td>'
             +'</tr>';
@@ -24652,7 +24917,7 @@ function _openNewPlanModalInner(editPlan){
   document.body.appendChild(overlay);
   document.getElementById('plan-save-btn').onclick=async function(){_savePlan(overlay,isEdit?p.id:null);};
   // 이전에 열었던 창의 미리보기가 따라오지 않게 비웁니다
-  window._parsedPlanTasks=null;_planTplPicked='';
+  window._parsedPlanTasks=null;_planTplPicked='';window._planTplDocId='';
   if(!isEdit){
     _fillPlanTplSelect();
     var tplDday=document.getElementById('plan-dday');
@@ -24675,10 +24940,8 @@ function _recalcPlanTaskDates(planId){
   if(diffDays===0){toast('기준일이 변경되지 않았습니다');return;}
   // 각 업무 날짜를 diffDays만큼 이동
   plan.tasks.forEach(function(t){
-    if(!t.date)return;
-    var d=new Date(t.date+'T00:00:00');
-    d.setDate(d.getDate()+diffDays);
-    t.date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    if(t.date)t.date=_tplDate(t.date,diffDays);
+    if(t.startDate)t.startDate=_tplDate(t.startDate,diffDays);
   });
   plan.dday=newDday;
   // Firestore 저장
@@ -24704,25 +24967,30 @@ function _recalcPlanTaskDates(planId){
   }).catch(function(){toast('재계산 실패');});
 }
 
-function _parsePlanTasks(){
-  var text=($('plan-paste')||{}).value||'';
-  var ddayEl=$('plan-dday');
-  var dday=ddayEl&&ddayEl.value?new Date(ddayEl.value+'T00:00:00'):new Date();
-  if(!text.trim()){toast('플랜 내용을 붙여넣으세요');return;}
-
-  var lines=text.trim().split('\n').map(function(l){return l.trim();}).filter(function(l){
-    return l&&!l.match(/^실행.단계/)&&!l.match(/^업무명/)&&!l.includes('---')&&!l.includes('──')&&!l.startsWith('#')&&l.length>1;
+// ── 기간 일정 (D-65~D-60) ── date는 마감일, startDate는 시작일(기간일 때만)
+function _planDOffsets(ref){
+  var r=String(ref||'').replace(/\s/g,'').replace(/D-?DAY/ig,'D+0');
+  var m=r.match(/D([+-]?\d+)(?:[~∼～〜](?:D([+-]?\d+)|([+-]\d+)))?/i);
+  if(!m)return null;
+  var a=parseInt(m[1],10)||0,e=m[2]!==undefined?m[2]:m[3];
+  var b=e!==undefined?(parseInt(e,10)||0):a;
+  return {start:Math.min(a,b),end:Math.max(a,b)};
+}
+function _planDateText(t){
+  var d=(t.date||'').slice(5);
+  return t.startDate&&t.date&&t.startDate<t.date?t.startDate.slice(5)+'~'+d:d;
+}
+function _planParseText(text,dday){
+  var iso=function(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  var shift=function(n){var d=new Date(dday);d.setDate(d.getDate()+n);return iso(d);};
+  var lines=String(text||'').trim().split('\n').map(function(l){return l.trim();}).filter(function(l){
+    return l&&!l.match(/^실행.단계/)&&!l.match(/^실행\s*단계\s*\|\s*일정/)&&!l.match(/^업무명/)&&!l.includes('---')&&!l.includes('──')&&!l.startsWith('#')&&l.length>1;
   });
-
   // 신형식만 지원: 실행단계 | 일정 | 업무 | 세부내용 | 담당자 | 중요도 | 완료기준
-  var tasks=[];
-  var stages={};
-  var stageOrder=[];
-
+  var tasks=[],stages={},order=[];
   lines.forEach(function(line){
     var parts=line.split('|').map(function(s){return s.trim();}).filter(function(s){return s;});
     if(parts.length<3)return; // 최소 실행단계|일정|업무 3열 필요
-
     var stage=parts[0]||'기타';
     var dRef=parts[1]||'D-0';
     var taskName=parts[2]||'';
@@ -24736,31 +25004,45 @@ function _parsePlanTasks(){
     }
     if(!taskName)return;
 
-    // 날짜 파싱: 9/2, 9/2~3, D-3, D+0 등 다양한 형식 지원
-    var dateStr='';
-    var mSlash=dRef.match(/(\d{1,2})\/(\d{1,2})/); // 9/2 또는 9/2~3 형식
-    var mD=dRef.match(/D([+-]?\d+)/i); // D-3, D+0 형식
+    // 날짜: 9/2, 9/2~3, 9/28~10/2, D-3, D+0, D-65~D-60
+    var dateStr='',startStr='';
+    var mSlash=dRef.match(/(\d{1,2})\/(\d{1,2})(?:\s*[~∼～〜]\s*(?:(\d{1,2})\/)?(\d{1,2}))?/);
+    var off=_planDOffsets(dRef);
     if(mSlash){
-      // 9/2 형식 — 연도는 dday 기준
-      var mo=parseInt(mSlash[1]);var dy=parseInt(mSlash[2]);
+      // 연도는 dday 기준. 월이 dday 기준 월보다 작으면 다음 해로
+      var mo=parseInt(mSlash[1],10),dy=parseInt(mSlash[2],10);
       var yr=dday.getFullYear();
-      // 월이 dday 기준 월보다 작으면 다음 해로
       if(mo<dday.getMonth()+1)yr++;
-      dateStr=yr+'-'+String(mo).padStart(2,'0')+'-'+String(dy).padStart(2,'0');
-    }else if(mD){
-      var offset=parseInt(mD[1]);
-      var td=new Date(dday);td.setDate(td.getDate()+offset);
-      dateStr=td.getFullYear()+'-'+String(td.getMonth()+1).padStart(2,'0')+'-'+String(td.getDate()).padStart(2,'0');
+      dateStr=iso(new Date(yr,mo-1,dy));
+      if(mSlash[4]){
+        var emo=mSlash[3]?parseInt(mSlash[3],10):mo;
+        var end=iso(new Date(emo<mo?yr+1:yr,emo-1,parseInt(mSlash[4],10)));
+        if(end>dateStr){startStr=dateStr;dateStr=end;}
+      }
+    }else if(off){
+      dateStr=shift(off.end);
+      if(off.start<off.end)startStr=shift(off.start);
     }else{
-      // 인식 안 되는 형식 → dday 사용
-      dateStr=dday.getFullYear()+'-'+String(dday.getMonth()+1).padStart(2,'0')+'-'+String(dday.getDate()).padStart(2,'0');
+      dateStr=iso(dday); // 인식 안 되는 형식 → dday 사용
     }
 
-    if(!stages[stage]){stages[stage]=[];stageOrder.push(stage);}
+    if(!stages[stage]){stages[stage]=[];order.push(stage);}
     var task={name:taskName,detail:detail,date:dateStr,dRef:dRef,manager:manager,priority:priority,criterion:criterion,done:false,stage:stage};
+    if(startStr)task.startDate=startStr;
     stages[stage].push(task);
     tasks.push(task);
   });
+  return {tasks:tasks,stages:stages,order:order};
+}
+
+function _parsePlanTasks(){
+  var text=($('plan-paste')||{}).value||'';
+  var ddayEl=$('plan-dday');
+  var dday=ddayEl&&ddayEl.value?new Date(ddayEl.value+'T00:00:00'):new Date();
+  if(!text.trim()){toast('플랜 내용을 붙여넣으세요');return;}
+
+  var parsed=_planParseText(text,dday);
+  var tasks=parsed.tasks,stages=parsed.stages,stageOrder=parsed.order;
 
   if(!tasks.length){
     toast('파싱된 업무가 없어요.\n형식: 실행단계 | 일정 | 업무 | 세부내용 | 담당자 | 중요도 | 완료기준');
@@ -24780,7 +25062,7 @@ function _parsePlanTasks(){
       sTasks.forEach(function(t){
         html+='<tr style="border-bottom:1px solid var(--border)">'
           +'<td style="padding:4px 8px">'+t.name+(t.detail?'<div style="font-size:10px;color:var(--txt3)">'+t.detail+'</div>':'')+'</td>'
-          +'<td style="padding:4px;text-align:center;white-space:nowrap">'+t.date.slice(5)+'</td>'
+          +'<td style="padding:4px;text-align:center;white-space:nowrap">'+_planDateText(t)+'</td>'
           +'<td style="padding:4px;text-align:center">'+t.manager+'</td>'
           +'<td style="padding:4px;text-align:center;color:'+(t.priority==='높음'?'#dc2626':'var(--txt)')+'">'+t.priority+'</td>'
           +'</tr>';
@@ -24791,6 +25073,7 @@ function _parsePlanTasks(){
   }
   window._parsedPlanTasks=tasks;
   _planTplPicked='';if($('plan-tpl'))$('plan-tpl').value='';   // 붙여넣기가 계획안 선택을 대신함
+  _showPlanTplDoc('');
   window._parsedPlanStages=stages;
   window._parsedPlanStageOrder=stageOrder;
   toast(tasks.length+'개 업무 ('+stageOrder.length+'개 실행단계) 생성 예정');
@@ -24834,6 +25117,7 @@ function _savePlan(overlay,editId){
   }else{
     // 신규 — id는 Firestore가 생성한 것만 사용
     var newPlan={name:name,area:area,dday:dday,manager:manager,status:status,acalId:acalLink,focusId:focusId,tasks:tasks||[],rawPlan:rawPlan,createdAt:new Date().toISOString()};
+    if(_planTplPicked&&window._planTplDocId)newPlan.sourceDocId=window._planTplDocId;
     db.collection('plans').add(newPlan).then(async function(ref){
       newPlan.id=ref.id;
       _plans.push(newPlan);
