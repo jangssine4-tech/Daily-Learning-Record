@@ -947,7 +947,7 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
     <button class="rev-tab active" id="pmtab-plans" onclick="_plansMainTab('plans')" style="font-size:13px">실행 계획</button>
     <button class="rev-tab" id="pmtab-docs" onclick="_plansMainTab('docs')" style="font-size:13px">계획서 보관함</button>
   </div>
-  <div id="plans-main-docs" style="display:none;height:calc(100vh - 160px);overflow-y:auto;padding:16px"></div>
+  <div id="plans-main-docs" style="display:none;height:calc(100vh - 198px);overflow:hidden"></div>
   <div id="plans-main-plans">
   <!-- 상태 필터 -->
   <div style="background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:0;overflow-x:auto;align-items:center" id="plans-filter-bar">
@@ -2114,7 +2114,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-ey";
+var APP_BUILD="1111-ez";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -23954,17 +23954,135 @@ function _plansMainTab(tab){
 }
 function _pdLoad(){
   return db.collection('config').doc('planDocs').get().then(function(d){
-    var list=d.exists&&d.data()&&d.data().docs;
-    _pdDocs=Array.isArray(list)?list:[];
+    var v=(d.exists&&d.data())||{};
+    _pdDocs=Array.isArray(v.docs)?v.docs:[];
+    _pdFolders=Array.isArray(v.folders)?v.folders:[];
     return _pdDocs;
   });
 }
+// 저장 직전에 다시 읽고, 파일 목록과 폴더를 함께 저장합니다
 function _pdChange(fn){
-  return _pdLoad().then(function(list){
-    var next=fn(list);
-    return db.collection('config').doc('planDocs').set({docs:next}).then(function(){_pdDocs=next;return next;});
+  return _pdLoad().then(function(){
+    var next=fn({docs:_pdDocs.slice(),folders:_pdFolders.slice()});
+    return db.collection('config').doc('planDocs').set(next).then(function(){_pdDocs=next.docs;_pdFolders=next.folders;return next;});
   });
 }
+// ── 보관함 폴더 (교사 자료실처럼 2단계) ──
+var _pdFolders=[];
+var _pdCur=null;          // 선택한 폴더 id (null = 전체)
+var _pdClosed={};         // 접은 폴더
+
+function _pdFolderLabel(id){
+  var f=_pdFolders.find(function(x){return x.id===id;});if(!f)return '미지정';
+  var p=f.parentId&&_pdFolders.find(function(x){return x.id===f.parentId;});
+  return (p?p.name+' / ':'')+f.name;
+}
+function _pdChildren(id){return _pdFolders.filter(function(f){return (f.parentId||null)===id;}).sort(function(a,b){return a.name.localeCompare(b.name,'ko');});}
+// 폴더와 그 하위 폴더의 파일
+function _pdInFolder(docs,id){
+  var ids=[id].concat(_pdChildren(id).map(function(f){return f.id;}));
+  return docs.filter(function(d){return ids.indexOf(d.folderId)>=0;});
+}
+function _pdSelect(id){_pdCur=id||null;_pdRender();}
+function _pdToggle(id){_pdClosed[id]=!_pdClosed[id];_pdRender();}
+
+function _pdTreeHTML(docs){
+  var row=function(f,depth){
+    var on=_pdCur===f.id,id=_ypEsc(f.id),kids=_pdChildren(f.id),n=_pdInFolder(docs,f.id).length;
+    var btn=function(label,title,call){return '<button type="button" title="'+title+'" aria-label="'+title+'" onclick="event.stopPropagation();'+call+'" style="background:none;border:none;cursor:pointer;padding:0 3px;font-size:12px;color:inherit;opacity:.7">'+label+'</button>';};
+    var h='<div data-folder="'+id+'" onclick="_pdSelect(\''+id+'\')" style="display:flex;align-items:center;padding:7px 6px 7px '+(depth?30:8)+'px;font-size:12px;cursor:pointer;'+(on?'background:var(--navy);color:#fff':'color:var(--txt)')+'">';
+    if(!depth)h+=kids.length?btn(_pdClosed[f.id]?'▶':'▼','접기/펼치기','_pdToggle(\''+id+'\')'):'<span style="width:18px;flex-shrink:0"></span>';
+    h+='<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📁 '+_ypEsc(f.name)+'</span>';
+    if(n)h+='<span style="font-size:10px;opacity:.7;margin-right:2px">'+n+'</span>';
+    if(!depth)h+=btn('+','하위 폴더 추가','_pdAddFolder(\''+id+'\')');
+    h+=btn('⋯','폴더 이름 바꾸기/삭제','_pdFolderMenu(\''+id+'\')')+'</div>';
+    if(!depth&&!_pdClosed[f.id])h+=kids.map(function(c){return row(c,1);}).join('');
+    return h;
+  };
+  return '<div style="padding:8px 10px;font-size:11px;font-weight:700;color:var(--txt3);display:flex;align-items:center">폴더'
+    +'<button type="button" title="최상위 폴더 추가" onclick="_pdAddFolder(\'\')" style="margin-left:auto;background:var(--navy);border:none;color:#fff;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:12px">+</button></div>'
+    +'<div onclick="_pdSelect(\'\')" style="padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;'+(_pdCur===null?'background:var(--navy);color:#fff':'color:var(--txt)')+'">📂 전체</div>'
+    +_pdChildren(null).map(function(f){return row(f,0);}).join('');
+}
+
+function _pdAddFolder(parentId){
+  var name=(prompt(parentId?'하위 폴더 이름을 입력하세요':'새 폴더 이름을 입력하세요')||'').trim();
+  if(!name)return;
+  var item={id:'pdf_'+Date.now().toString(36),name:name};
+  if(parentId)item.parentId=parentId;
+  return _pdChange(function(data){
+    if(data.folders.some(function(f){return f.name===name&&(f.parentId||'')===(parentId||'');}))throw new Error('같은 이름의 폴더가 있어요');
+    data.folders.push(item);return data;
+  }).then(function(){if(parentId)_pdClosed[parentId]=false;_pdCur=item.id;_pdRender();})
+    .catch(function(e){toast('폴더 생성 실패: '+e.message);});
+}
+function _pdFolderMenu(id){
+  var f=_pdFolders.find(function(x){return x.id===id;});if(!f)return;
+  var ov=_pdModal('<div class="mt">📁 '+_ypEsc(f.name)+'</div>'
+    +'<div style="display:flex;flex-direction:column;gap:8px"><button class="btn btn-outline btn-block" id="pd-f-rename">이름 바꾸기</button>'
+    +'<button class="btn btn-outline btn-block" id="pd-f-delete" style="color:#dc2626">폴더 삭제</button>'
+    +'<button class="btn btn-outline btn-block" data-close>닫기</button></div>');
+  ov.querySelector('#pd-f-rename').onclick=function(){ov.remove();_pdRenameFolder(id);};
+  ov.querySelector('#pd-f-delete').onclick=function(){ov.remove();_pdDeleteFolder(id);};
+}
+function _pdRenameFolder(id){
+  var f=_pdFolders.find(function(x){return x.id===id;});if(!f)return;
+  var name=(prompt('새 폴더 이름을 입력하세요',f.name)||'').trim();
+  if(!name||name===f.name)return;
+  return _pdChange(function(data){
+    var t=data.folders.find(function(x){return x.id===id;});
+    if(!t)throw new Error('폴더를 찾을 수 없어요');
+    if(data.folders.some(function(x){return x.id!==id&&x.name===name&&(x.parentId||'')===(t.parentId||'');}))throw new Error('같은 이름의 폴더가 있어요');
+    t.name=name;return data;
+  }).then(function(){toast('폴더 이름을 바꿨어요');_pdRender();}).catch(function(e){toast('변경 실패: '+e.message);});
+}
+// 파일이나 하위 폴더가 남아 있으면 지우지 않습니다
+function _pdDeleteCheck(data,id){
+  if(data.folders.some(function(f){return f.parentId===id;}))throw new Error('하위 폴더를 먼저 삭제해 주세요');
+  if(data.docs.some(function(d){return d.folderId===id;}))throw new Error('폴더 안의 파일을 먼저 옮기거나 삭제해 주세요');
+}
+function _pdDeleteFolder(id){
+  return _pdLoad().then(function(){
+    _pdDeleteCheck({docs:_pdDocs,folders:_pdFolders},id);
+    return showConfirm('폴더를 삭제할까요?','삭제','취소',true).then(function(go){
+      if(!go)return;
+      return _pdChange(function(data){
+        _pdDeleteCheck(data,id);
+        data.folders=data.folders.filter(function(f){return f.id!==id;});return data;
+      }).then(function(){if(_pdCur===id)_pdCur=null;toast('폴더를 삭제했어요');_pdRender();});
+    });
+  }).catch(function(e){toast(e.message);});
+}
+
+function _pdPickFolder(title,current,done){
+  var btn=function(id,label,pad){
+    return '<button type="button" class="btn btn-block '+(id===current?'btn-navy':'btn-outline')+'" data-pick="'+_ypEsc(id)+'" style="text-align:left;padding-left:'+pad+'px;margin-bottom:6px">'+label+'</button>';
+  };
+  var h='<div class="mt">'+title+'</div>';
+  _pdChildren(null).forEach(function(f){
+    h+=btn(f.id,'📁 '+_ypEsc(f.name),12)+_pdChildren(f.id).map(function(c){return btn(c.id,'📂 '+_ypEsc(c.name),32);}).join('');
+  });
+  h+=btn('','폴더 미지정',12)+'<button class="btn btn-outline btn-block" data-close>취소</button>';
+  var ov=_pdModal(h);
+  ov.querySelectorAll('[data-pick]').forEach(function(b){b.onclick=function(){ov.remove();done(b.getAttribute('data-pick'));};});
+}
+function _pdMove(docId){
+  var d=(_pdDocs||[]).find(function(x){return x.id===docId;});if(!d)return;
+  _pdPickFolder('옮길 폴더 선택',d.folderId||'',function(folderId){
+    _pdChange(function(data){
+      if(folderId&&!data.folders.some(function(f){return f.id===folderId;}))throw new Error('폴더가 삭제됐어요');
+      data.docs.forEach(function(x){if(x.id===docId)x.folderId=folderId;});return data;
+    }).then(function(){toast('옮겼어요');_pdRender();}).catch(function(e){toast('이동 실패: '+e.message);});
+  });
+}
+// 파일 이름 검색 (다시 그리지 않고 숨겨서 입력이 끊기지 않게)
+function _pdFilter(){
+  var q=(($('pd-search')||{}).value||'').trim().toLowerCase();
+  document.querySelectorAll('#plans-main-docs [data-doc]').forEach(function(c){
+    c.style.display=!q||c.getAttribute('data-name').indexOf(q)>=0?'':'none';
+  });
+}
+
 function _pdStorage(){
   var cfg=(typeof getCfg==='function'&&getCfg())||{};
   var bucket=cfg.storageBucket||(cfg.projectId?cfg.projectId+'.firebasestorage.app':'');
@@ -23975,20 +24093,29 @@ function _pdSize(n){return n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Mat
 
 function _pdRender(){
   var el=$('plans-main-docs');if(!el)return;
-  if(!el.innerHTML)el.innerHTML='<div style="font-size:12px;color:var(--txt3)">불러오는 중...</div>';
+  if(!el.innerHTML)el.innerHTML='<div style="padding:16px;font-size:12px;color:var(--txt3)">불러오는 중...</div>';
   Promise.all([_pdLoad(),_loadPlanTpls()]).then(function(rs){
-    var docs=rs[0],tpls=rs[1];
-    var h='<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">'
-      +'<div style="font-size:12px;color:var(--txt3);flex:1;min-width:200px;line-height:1.7">제안서·계획서 원본을 보관하고, 실행업무를 계획안으로 연결해요.</div>'
-      +'<label style="cursor:pointer"><input type="file" multiple accept=".docx,.doc,.hwp,.hwpx,.pdf,.pptx,.ppt,.xlsx,.xls,.txt" style="display:none" onchange="_pdUpload(this)"><span class="btn btn-navy btn-sm" style="display:inline-block">📤 계획서 올리기</span></label></div>';
-    if(!docs.length)h+='<div style="text-align:center;padding:40px;color:var(--txt3);font-size:12px">보관한 계획서가 없어요</div>';
+    var all=rs[0],tpls=rs[1];
+    if(_pdCur&&!_pdFolders.some(function(f){return f.id===_pdCur;}))_pdCur=null;
+    var docs=_pdCur?_pdInFolder(all,_pdCur):all;
+    var q=(($('pd-search')||{}).value||'');
+    var h='<div style="display:flex;height:100%">'
+      +'<div style="width:180px;flex-shrink:0;border-right:1px solid var(--border);overflow-y:auto;background:var(--surface)">'+_pdTreeHTML(all)+'</div>'
+      +'<div id="pd-main" style="flex:1;min-width:0;overflow-y:auto;padding:16px" ondragover="event.preventDefault()" ondrop="event.preventDefault();_pdUpload(event.dataTransfer)">'
+      +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">'
+      +'<div style="font-size:13px;font-weight:700;color:var(--navy);flex:1;min-width:120px">'+(_pdCur?'📁 '+_ypEsc(_pdFolderLabel(_pdCur)):'📂 전체 계획서')+' <span style="font-size:11px;font-weight:400;color:var(--txt3)">'+docs.length+'개</span></div>'
+      +'<input id="pd-search" class="fi" placeholder="파일 검색..." value="'+_ypEsc(q)+'" oninput="_pdFilter()" style="width:140px;font-size:12px;padding:4px 8px">'
+      +'<label style="cursor:pointer"><input type="file" multiple accept=".docx,.doc,.hwp,.hwpx,.pdf,.pptx,.ppt,.xlsx,.xls,.txt" style="display:none" onchange="_pdUpload(this)"><span class="btn btn-navy btn-sm" style="display:inline-block">📤 계획서 올리기</span></label></div>'
+      +'<div style="font-size:11px;color:var(--txt3);margin-bottom:12px">제안서·계획서 원본을 보관하고, 실행업무를 계획안으로 연결해요.</div>';
+    if(!docs.length)h+='<div style="text-align:center;padding:40px;color:var(--txt3);font-size:12px">'+(_pdCur?'이 폴더에 계획서가 없어요':'보관한 계획서가 없어요')+'</div>';
     docs.forEach(function(d){
       var linked=tpls.filter(function(t){return t.docId===d.id;}),id=_ypEsc(d.id);
-      h+='<div class="card" data-doc="'+id+'" style="padding:12px 14px;margin-bottom:10px">'
+      h+='<div class="card" data-doc="'+id+'" data-name="'+_ypEsc(String(d.name).toLowerCase())+'" style="padding:12px 14px;margin-bottom:10px">'
         +'<div style="font-size:13px;font-weight:700;color:var(--navy);word-break:break-all">📄 '+_ypEsc(d.name)+'</div>'
-        +'<div style="font-size:11px;color:var(--txt3);margin:2px 0 8px">'+_ypEsc(d.uploadedAt||'')+' · '+_pdSize(d.size)+' · '+_ypEsc(d.uploadedBy||'')+'</div>'
+        +'<div style="font-size:11px;color:var(--txt3);margin:2px 0 8px">'+_ypEsc(d.uploadedAt||'')+' · '+_pdSize(d.size)+' · '+_ypEsc(d.uploadedBy||'')+' · 📁 '+_ypEsc(_pdFolderLabel(d.folderId))+'</div>'
         +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
         +'<button class="btn btn-outline btn-xs" onclick="_pdDownload(\''+id+'\')">내려받기</button>'
+        +'<button class="btn btn-outline btn-xs" onclick="_pdMove(\''+id+'\')">폴더 이동</button>'
         +'<button class="btn btn-navy btn-xs" onclick="_pdNewTpl(\''+id+'\')">+ 계획안 만들기</button>'
         +'<button class="btn btn-outline btn-xs" onclick="_pdLinkTpl(\''+id+'\')">저장한 계획안 연결</button>'
         +'<button class="btn btn-outline btn-xs" style="color:#dc2626" onclick="_pdDelete(\''+id+'\')">삭제</button></div>';
@@ -23999,13 +24126,19 @@ function _pdRender(){
       }).join('');
       h+='</div>';
     });
-    el.innerHTML=h;
-  }).catch(function(e){el.innerHTML='<div style="font-size:12px;color:#dc2626">보관함을 불러오지 못했어요: '+_ypEsc(e.message)+'</div>';});
+    el.innerHTML=h+'</div></div>';
+    _pdFilter();
+  }).catch(function(e){el.innerHTML='<div style="padding:16px;font-size:12px;color:#dc2626">보관함을 불러오지 못했어요: '+_ypEsc(e.message)+'</div>';});
 }
 
 function _pdUpload(input){
-  var files=Array.from(input.files||[]);input.value='';
+  var files=Array.from(input.files||[]);
+  if(input.tagName)input.value='';   // 끌어다 놓기는 input이 아님
   if(!files.length)return;
+  if(_pdCur||!_pdFolders.length)return _pdUploadTo(files,_pdCur||'');
+  _pdPickFolder('저장할 폴더 선택',null,function(folderId){_pdUploadTo(files,folderId);});
+}
+function _pdUploadTo(files,folderId){
   var storage;
   try{storage=_pdStorage();}catch(e){toast(e.message);return;}
   var one=function(file,i){
@@ -24016,9 +24149,9 @@ function _pdUpload(input){
     return ref.put(file,{contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)})
       .then(function(snap){return snap.ref.getDownloadURL();})
       .then(function(url){
-        var item={id:'pd_'+Date.now().toString(36)+i,name:file.name,path:path,url:url,size:file.size,uploadedAt:todayISO(),uploadedBy:(currentUser&&currentUser.name)||'원장'};
+        var item={id:'pd_'+Date.now().toString(36)+i,name:file.name,path:path,url:url,size:file.size,uploadedAt:todayISO(),uploadedBy:(currentUser&&currentUser.name)||'원장',folderId:folderId};
         // 목록 저장에 실패하면 올린 파일도 지웁니다
-        return _pdChange(function(list){return [item].concat(list);}).catch(function(e){return ref.delete().catch(function(){}).then(function(){throw e;});});
+        return _pdChange(function(data){data.docs=[item].concat(data.docs);return data;}).catch(function(e){return ref.delete().catch(function(){}).then(function(){throw e;});});
       })
       .then(function(){toast('✅ '+file.name+' 보관했어요');_pdRender();})
       .catch(function(e){console.error(e);toast('❌ 올리기 실패: '+e.message,5000);});
@@ -24043,7 +24176,7 @@ function _pdDelete(docId){
     if(!go)return;
     return Promise.resolve().then(function(){return _pdStorage().ref(d.path).delete();})
       .catch(function(e){if(e&&e.code==='storage/object-not-found')return;throw e;})
-      .then(function(){return _pdChange(function(list){return list.filter(function(x){return x.id!==docId;});});})
+      .then(function(){return _pdChange(function(data){data.docs=data.docs.filter(function(x){return x.id!==docId;});return data;});})
       .then(function(){return _loadPlanTpls();})
       .then(function(tpls){
         if(!tpls.some(function(t){return t.docId===docId;}))return;
