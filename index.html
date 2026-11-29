@@ -2103,7 +2103,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-em";
+var APP_BUILD="1111-en";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -22691,6 +22691,158 @@ function _wmWeekKey(){
   return 'weekly_'+mon.getFullYear()+'-'+p(mon.getMonth()+1)+'-'+p(mon.getDate());
 }
 
+// ── 회의 타이머 (티타임 → 주간 회의) ──
+var _wmtKey='wmTimerState';
+var _wmt={tea:10,meet:40,startAt:0,elapsed:0,running:false,stage:0};  // stage 0:티타임 1:회의 2:종료
+var _wmtTick=null,_wmtAC=null;
+try{var _wmtSaved=JSON.parse(localStorage.getItem(_wmtKey));if(_wmtSaved)Object.assign(_wmt,_wmtSaved);}catch(e){}
+
+function _wmtStore(){try{localStorage.setItem(_wmtKey,JSON.stringify(_wmt));}catch(e){}}
+function _wmtTotal(){return (_wmt.tea+_wmt.meet)*60000;}
+function _wmtElapsed(){return Math.min(_wmtTotal(),_wmt.elapsed+(_wmt.running?Date.now()-_wmt.startAt:0));}
+function _wmtFmt(ms){var s=Math.ceil(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function _wmtAudio(){
+  try{
+    var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    if(!_wmtAC)_wmtAC=new C();
+    if(_wmtAC.state==='suspended')_wmtAC.resume();
+  }catch(e){}
+}
+function _wmtRing(times){
+  _wmtAudio();if(!_wmtAC)return;
+  try{
+    for(var n=0;n<times;n++){
+      [880,1175,1568].forEach(function(f,i){
+        var o=_wmtAC.createOscillator(),g=_wmtAC.createGain(),t=_wmtAC.currentTime+n*0.9+i*0.18;
+        o.type='sine';o.frequency.value=f;
+        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.3,t+0.02);g.gain.exponentialRampToValueAtTime(0.001,t+0.5);
+        o.connect(g);g.connect(_wmtAC.destination);o.start(t);o.stop(t+0.55);
+      });
+    }
+  }catch(e){}
+  if(navigator.vibrate)navigator.vibrate([300,150,300]);
+}
+function _wmtAlert(icon,title,sub,color,times){
+  var old=document.getElementById('wmt-alert');if(old)old.remove();
+  var ov=document.createElement('div');ov.id='wmt-alert';
+  ov.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.innerHTML='<div style="background:#fff;border-radius:18px;border-top:10px solid '+color+';padding:28px 32px;text-align:center;max-width:340px;width:100%">'
+    +'<div style="font-size:52px">'+icon+'</div>'
+    +'<div style="font-size:19px;font-weight:800;color:#0f172a;margin:8px 0 4px">'+title+'</div>'
+    +'<div style="font-size:13px;color:#475569;margin-bottom:18px">'+sub+'</div>'
+    +'<button type="button" class="btn btn-navy" style="padding:9px 36px">확인</button></div>';
+  ov.querySelector('button').onclick=function(){ov.remove();};
+  document.body.appendChild(ov);
+  _wmtRing(times);
+}
+function _wmtCheck(){
+  var el=_wmtElapsed();
+  if(_wmt.running&&el>=_wmtTotal()){
+    _wmt.running=false;_wmt.elapsed=_wmtTotal();_wmt.stage=2;_wmtStore();
+    _wmtAlert('⏰',(_wmt.tea+_wmt.meet)+'분이 되었습니다','회의를 마무리하고 실행 사항을 확인해 주세요.','#dc2626',3);
+  }else if(_wmt.running&&_wmt.stage===0&&el>=_wmt.tea*60000){
+    _wmt.stage=1;_wmtStore();
+    _wmtAlert('📋','티타임 종료','지금부터 주간 회의 '+_wmt.meet+'분을 시작합니다.','#2563eb',2);
+  }
+  if(!_wmt.running&&_wmtTick){clearInterval(_wmtTick);_wmtTick=null;}
+  _wmtPaint();
+}
+function _wmtRun(){if(!_wmtTick)_wmtTick=setInterval(_wmtCheck,250);}
+function wmtToggle(){
+  _wmtAudio();   // 소리는 버튼을 누를 때 켜 두어야 나중에 울립니다
+  if(_wmt.running){_wmt.elapsed=_wmtElapsed();_wmt.running=false;}
+  else{
+    if(_wmt.stage===2){_wmt.elapsed=0;_wmt.stage=0;}
+    _wmt.startAt=Date.now();_wmt.running=true;_wmtRun();
+  }
+  _wmtStore();_wmtCheck();
+}
+function wmtReset(){_wmt.running=false;_wmt.elapsed=0;_wmt.stage=0;_wmtStore();_wmtCheck();}
+function wmtSetMin(field,val){
+  var n=Math.round(+val);
+  if(n>=1&&n<=180)_wmt[field]=n;
+  _wmtStore();wmtReset();_wmtMount();
+}
+function _wmtGlass(){
+  return '<svg id="wmt-glass" viewBox="0 0 80 120" width="80" height="120" aria-hidden="true">'
+    +'<defs><clipPath id="wmt-top"><path d="M14 12H66C66 38 46 48 43 60H37C34 48 14 38 14 12Z"/></clipPath>'
+    +'<clipPath id="wmt-bot"><path d="M37 60H43C46 72 66 82 66 108H14C14 82 34 72 37 60Z"/></clipPath></defs>'
+    +'<g clip-path="url(#wmt-top)"><rect id="wmt-sand-top" x="0" y="12" width="80" height="48" fill="#f59e0b"/></g>'
+    +'<g clip-path="url(#wmt-bot)"><rect id="wmt-sand-bot" x="0" y="108" width="80" height="0" fill="#f59e0b"/></g>'
+    +'<line id="wmt-stream" x1="40" y1="58" x2="40" y2="108" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3" style="display:none"/>'
+    +'<path d="M14 12C14 38 34 48 37 60C34 72 14 82 14 108M66 12C66 38 46 48 43 60C46 72 66 82 66 108" fill="none" stroke="#1e3a8a" stroke-width="2.5"/>'
+    +'<rect x="8" y="5" width="64" height="7" rx="3" fill="#1e3a8a"/><rect x="8" y="108" width="64" height="7" rx="3" fill="#1e3a8a"/></svg>';
+}
+function _wmtMount(){
+  var box=document.getElementById('wm-timer');if(!box)return;
+  var inp=function(f){return '<input type="number" class="fi" min="1" max="180" value="'+_wmt[f]+'" style="width:64px;font-size:12px;padding:3px 6px;text-align:center" onchange="wmtSetMin(\''+f+'\',this.value)">';};
+  box.innerHTML='<div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;justify-content:center">'
+    +_wmtGlass()
+    +'<div style="flex:1;min-width:220px">'
+    +'<div id="wmt-label" style="font-size:13px;font-weight:800"></div>'
+    +'<div id="wmt-time" style="font-size:44px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums;line-height:1.15"></div>'
+    +'<div id="wmt-total" style="font-size:11px;color:var(--txt3);margin-bottom:8px"></div>'
+    +'<div style="display:flex;gap:6px;margin-bottom:8px">'
+    +'<button type="button" id="wmt-btn" class="btn btn-navy btn-sm" style="min-width:110px" onclick="wmtToggle()"></button>'
+    +'<button type="button" class="btn btn-outline btn-sm" onclick="wmtReset()">↺ 초기화</button></div>'
+    +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--txt2)">🍵 티타임 '+inp('tea')+'분 + 📋 주간 회의 '+inp('meet')+'분</div>'
+    +'</div></div>';
+  _wmtPaint();
+}
+function _wmtPaint(){
+  var time=document.getElementById('wmt-time');if(!time)return;
+  var el=_wmtElapsed(),total=_wmtTotal(),tea=_wmt.tea*60000,p=el/total;
+  var done=el>=total,inTea=el<tea;
+  var label=document.getElementById('wmt-label');
+  label.textContent=done?'⏰ 회의 종료':inTea?'🍵 티타임':'📋 주간 회의';
+  label.style.color=done?'#dc2626':inTea?'#d97706':'#2563eb';
+  time.textContent=_wmtFmt(done?0:inTea?tea-el:total-el);
+  document.getElementById('wmt-total').textContent='전체 남은 시간 '+_wmtFmt(total-el)+' / '+(_wmt.tea+_wmt.meet)+'분';
+  document.getElementById('wmt-btn').textContent=_wmt.running?'⏸ 일시정지':done?'▶ 다시 시작':el>0?'▶ 계속':'▶ 시작';
+  var top=document.getElementById('wmt-sand-top'),bot=document.getElementById('wmt-sand-bot');
+  top.setAttribute('y',12+48*p);top.setAttribute('height',48*(1-p));
+  bot.setAttribute('y',108-48*p);bot.setAttribute('height',48*p);
+  document.getElementById('wmt-stream').style.display=_wmt.running?'':'none';
+}
+if(_wmt.running)_wmtRun();
+
+// ── 이번 주 회의 주제 (주차별 저장) ──
+function _wmTopicsHtml(wk){
+  var list=(_wmData[wk]&&_wmData[wk].topics)||[];
+  var esc=function(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
+  var rows=list.length?list.map(function(t,i){
+    return '<div style="display:flex;align-items:flex-start;gap:10px;padding:12px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px">'
+      +'<span style="font-size:13px;font-weight:800;color:var(--navy);min-width:22px">'+(i+1)+'.</span>'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word">'+esc(t.text)+'</div>'
+      +(t.date?'<div style="font-size:10px;color:var(--txt3);margin-top:4px">'+esc(t.date)+'</div>':'')+'</div>'
+      +'<button type="button" onclick="wmRmTopic(\''+wk+'\','+i+')" style="background:none;border:1px solid var(--border);color:var(--txt3);border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;flex-shrink:0">삭제</button></div>';
+  }).join(''):'<div style="text-align:center;padding:20px;color:var(--txt3);font-size:13px">🎯<br>회의 주제를 입력해보세요.</div>';
+  return '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px">'
+    +'<div style="font-size:15px;font-weight:800;color:var(--navy);margin-bottom:10px">이번 주 회의 주제</div>'
+    +'<div style="display:flex;gap:8px;margin-bottom:12px">'
+    +'<input id="wm-topic-input" class="fi" style="flex:1;font-size:13px" placeholder="회의 주제를 입력하세요" onkeydown="if(event.key===\'Enter\'&&!event.isComposing)wmAddTopic(\''+wk+'\')">'
+    +'<button type="button" class="btn btn-navy btn-sm" style="white-space:nowrap;padding:8px 16px" onclick="wmAddTopic(\''+wk+'\')">+ 추가</button></div>'
+    +rows+'</div>';
+}
+function wmAddTopic(wk){
+  var inp=document.getElementById('wm-topic-input');
+  var text=(inp&&inp.value.trim())||'';
+  if(!text){toast('내용을 입력해주세요.');return;}
+  if(!_wmData[wk])_wmData[wk]={};
+  if(!_wmData[wk].topics)_wmData[wk].topics=[];
+  _wmData[wk].topics.push({text:text,date:new Date().toLocaleDateString('ko-KR')});
+  _wmSave();
+  _renderWMPanel(document.getElementById('meeting-area'));
+  var next=document.getElementById('wm-topic-input');if(next)next.focus();
+}
+async function wmRmTopic(wk,idx){
+  if(!await showConfirm('이 주제를 삭제하시겠습니까?','삭제','취소',true))return;
+  if(!_wmData[wk]||!_wmData[wk].topics)return;
+  _wmData[wk].topics.splice(idx,1);
+  _wmSave();
+  _renderWMPanel(document.getElementById('meeting-area'));
+}
+
 function _renderWMWeekly(el){
   var wk=_wmWeekKey();
   var d=_wmData[wk]||{};
@@ -22843,9 +22995,13 @@ function _renderWMWeekly(el){
     +'<div><div style="font-size:11px;opacity:.7;margin-bottom:2px">잉글리시아이위드멘토링 주간 운영 회의</div>'
     +'<div style="font-size:16px;font-weight:800">📅 '+weekRange+'</div></div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
-    +'<div style="background:rgba(255,255,255,.15);border-radius:8px;padding:6px 12px;font-size:11px;text-align:center"><div style="font-weight:700;font-size:15px">50분</div><div style="opacity:.8">회의 시간</div></div>'
+    +'<div style="background:rgba(255,255,255,.15);border-radius:8px;padding:6px 12px;font-size:11px;text-align:center"><div style="font-weight:700;font-size:15px">'+(_wmt.tea+_wmt.meet)+'분</div><div style="opacity:.8">티타임 '+_wmt.tea+' + 회의 '+_wmt.meet+'</div></div>'
     +(prevTotalCount?'<div style="background:'+(prevDoneCount===prevTotalCount?'rgba(0,184,148,.35)':'rgba(245,158,11,.35)')+';border-radius:8px;padding:6px 12px;font-size:11px;text-align:center"><div style="font-weight:700;font-size:15px">'+prevDoneCount+'/'+prevTotalCount+'</div><div style="opacity:.8">전주 실행</div></div>':'')
     +'</div></div></div>';
+
+  // ── 회의 타이머 · 이번 주 회의 주제 ──
+  html+='<div id="wm-timer" style="background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px"></div>';
+  html+=_wmTopicsHtml(wk);
 
   // ── 전주 미완료 실행사항 (최상단) ──
   var incomplete=prevActions.filter(function(a){return !a.done;});
@@ -22939,6 +23095,7 @@ function _renderWMWeekly(el){
 
   html+='</div>';
   el.innerHTML=html;
+  _wmtMount();
 }
 
 function wmAddPosTag(wk,tag){
