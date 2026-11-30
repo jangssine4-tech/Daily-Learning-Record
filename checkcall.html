@@ -332,7 +332,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-az</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-bb</div>
   </div>
 </div>
 
@@ -744,6 +744,7 @@ async function switchSess(n){
   openSession(sid,data,n);
 }
 function closeSessListeners(){
+  pcClose();
   if(unsub){unsub();unsub=null;}if(unsubLog){unsubLog();unsubLog=null;}if(unsubRoster){unsubRoster();unsubRoster=null;}
   clearInterval(tickT);stopRing();$('call').classList.remove('on');
 }
@@ -785,6 +786,7 @@ function watchLock(sid){
 document.addEventListener('visibilitychange',function(){if(!document.hidden)heartbeat();});
 // 다른 태블릿에 자리를 뺏겼을 때: 아무것도 기록하지 않고 조용히 로그인 화면으로 돌아가요
 function forceOut(msg){
+  pcClose();
   try{rwClose();RW.prev=null;}catch(e){}
   if(unsub){unsub();unsub=null;}if(unsubLog){unsubLog();unsubLog=null;}if(unsubRoster){unsubRoster();unsubRoster=null;}
   if(unsubPr){unsubPr();unsubPr=null;}clearInterval(hbT);clearInterval(tickT);
@@ -851,44 +853,50 @@ async function carryOver(){
     if(base&&!base.fin&&base.ik&&(!base.pl||base.pl===pl)){
       try{applySecs();}catch(e){}
       if(S.noPlan)return;
-      var by={};
-      (S.secs||[]).forEach(function(sec){
-        if(sec.k==='hw')return;
-        sec.items.forEach(function(it){
-          if(it.role||it.t==='call'||it.t==='dict')return;
-          if(it.link==='hwPrep'||it.link==='hwBook'||it.link==='hwVideo')return;
-          by[_ck(sec,it)]=it;
-        });
-      });
-      var ue={},uv={},ik={},ce={},now=Date.now();
-      Object.keys(base.e||{}).forEach(function(id){
-        var it=by[(base.ik||{})[id]];if(!it||it.t!=='check'||!base.e[id])return;
-        ue[it.id]=now;ik[it.id]=base.ik[id];ce[it.id]=1;n++;
-      });
-      Object.keys(base.v||{}).forEach(function(id){
-        var it=by[(base.ik||{})[id]],v=base.v[id];if(!it)return;
-        if(it.t==='number'&&v!==undefined&&v!==''&&v!=='skip'&&!isNaN(Number(v))){uv[it.id]=v;ik[it.id]=base.ik[id];n++;}
-        else if(it.t==='ox'&&(v==='O'||v==='X')){uv[it.id]=v;ik[it.id]=base.ik[id];n++;}
-      });
+      var cr=carryItems(base);n=cr.n;
+      var ue=cr.e,uv=cr.v,ik=cr.ik,ce=cr.ce;
       if(n){u.e=ue;u.v=uv;u.ik=ik;u.ce=ce;}
     }
   }catch(e){console.warn('[이어받기]',e);}
   u.co={d:bd,n:n};   // 시도했다는 표시: 오늘 다시 열어도 또 찾지 않아요
   try{await logRef().set(u,{merge:true});if(n)toast('어제 하던 것을 이어서 불러왔어요 ('+n+'개)');}catch(e){console.warn(e);}
 }
+// 지난 기록에서 오늘 화면으로 옮길 수 있는 항목 (숙제·검사 받기·받아쓰기·시작/끝 시간은 빼요)
+function carryItems(base){
+  var by={},ue={},uv={},ik={},ce={},n=0,now=Date.now();
+  (S.secs||[]).forEach(function(sec){
+    if(sec.k==='hw')return;
+    sec.items.forEach(function(it){
+      if(it.role||it.t==='call'||it.t==='dict')return;
+      if(it.link==='hwPrep'||it.link==='hwBook'||it.link==='hwVideo')return;
+      by[_ck(sec,it)]=it;
+    });
+  });
+  Object.keys(base.e||{}).forEach(function(id){
+    var it=by[(base.ik||{})[id]];if(!it||it.t!=='check'||!base.e[id])return;
+    ue[it.id]=now;ik[it.id]=base.ik[id];ce[it.id]=1;n++;
+  });
+  Object.keys(base.v||{}).forEach(function(id){
+    var it=by[(base.ik||{})[id]],v=base.v[id];if(!it)return;
+    if(it.t==='number'&&v!==undefined&&v!==''&&v!=='skip'&&!isNaN(Number(v))){uv[it.id]=v;ik[it.id]=base.ik[id];n++;}
+    else if(it.t==='ox'&&(v==='O'||v==='X')){uv[it.id]=v;ik[it.id]=base.ik[id];n++;}
+  });
+  return {e:ue,v:uv,ik:ik,ce:ce,n:n};
+}
 function rfApp(){try{toast('새로고침 중이에요…');}catch(e){}setTimeout(function(){location.reload();},250);}
 function logout(){
+  var _atPc=!!$('pcm');pcClose();
   try{rwClose();RW.prev=null;}catch(e){}
   if(S){try{
     var lu={fl:flagsDoc(true)};if(!LOG.endAt)lu.endAt=Date.now();
-    if(!LOG.fin){
+    if(!LOG.fin&&!_atPc){
       // 다 마치지 못하고 나갔어요: ① 공부 시간을 멈춤 상태로 두고(선생님 일지에도 '멈춤 중'으로 보여요) ② 다음 수업 진도를 넘기지 않게 표시해요
       // (체크한 내용은 누를 때마다 이미 저장돼 있고, 다음 수업에 '이어받기'로 다시 채워져요)
       var _now=Date.now(),_inProg=false;
       (S.secs||[]).forEach(function(sec){if(!sec.tm)return;var a=sec.items.filter(function(i){return i.role==='ts';})[0],b=sec.items.filter(function(i){return i.role==='te';})[0];if(a&&LOG.e[a.id]&&!(b&&LOG.e[b.id]))_inProg=true;});
       if(_inProg&&!_psOpen()){lu.ps=_psList().map(function(p){return p.b?{a:p.a,b:p.b}:{a:p.a};}).concat([{a:_now}]);}
       lu.ho=true;lu.hold={lv:String(LOG.lv||S.lvl||''),pg:String(LOG.pg||S.pg0||''),at:_now};
-    }else if(_psOpen())lu.ps=_psClosed();
+    }else if(LOG.fin&&_psOpen())lu.ps=_psClosed();
     logRef().set(lu,{merge:true});
   }catch(e){}}
   setPresence('out');
@@ -1012,6 +1020,95 @@ function commit(ePatch,vPatch){
   logRef().set(u,{merge:true}).catch(function(e){console.error(e);toast('저장하지 못했어요. 다시 눌러 주세요');});
 }
 
+/* ── 시작할 때 진도 확인: 오늘 진도 / 지난 수업 이어서 / 복습 / 모르겠어요(선생님 호출) ── */
+var PC_ITEM='진도 확인';
+function pcPg(){return LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:'')||'';}
+function pcWorked(){return Object.keys(LOG.e||{}).some(function(k){return !(LOG.ce&&LOG.ce[k]);});}   // 오늘 직접 체크한 것이 있는지 (이어받은 것은 제외)
+function pcNeed(){
+  if(!S||!S.gotLog||!S.gotChk||LOG.pc||LOG.fin||S.finished||pcWorked())return false;
+  return !Object.keys(checks).some(function(k){return k!==PC_ITEM&&checks[k].kind!=='ask';});
+}
+function pcPrev(){   // 선생님 앱이 명단에 넣어 준 '지난 수업 진도' (그 진도의 계획표가 있을 때만)
+  var d=S&&S.data,p=d&&((S.sess===2&&d.pv2)||d.pv);
+  if(!p||!p.pg||!S.plan)return null;
+  try{if(!normTpl(ccResolve(S.plan,p.lv||S.lvl,p.pg)).length)return null;}catch(e){return null;}
+  return p;
+}
+function pcLabel(pg){
+  var m=String(pg).match(/^(?:전체 ?)?Review(?: (\d+))?$/i);
+  if(!m)return '오늘은 '+pg+'예요';
+  var o=['','첫날','둘째 날','셋째 날','넷째 날'][+m[1]||0];
+  return o?'오늘은 전체 복습 '+o+'이에요':'오늘은 전체 복습이에요';
+}
+function pcClose(){var m=$('pcm');if(m)m.remove();}
+function pcPaint(){
+  if(!pcNeed()){pcClose();return;}
+  var pg=pcPg(),p=pcPrev(),c=checks[PC_ITEM],st=c?c.status:'none';
+  var bt=function(fn,txt,small,bg,fg,bd){return '<button onclick="'+fn+'"'+(S.pcBusy?' disabled':'')+' style="display:block;width:100%;min-height:64px;margin-top:10px;padding:10px 12px;border-radius:16px;border:2px solid '+bd+';background:'+bg+';color:'+fg+';font-size:19px;font-weight:900;line-height:1.35">'+txt+(small?'<span style="display:block;font-size:13px;font-weight:700;opacity:.8">'+small+'</span>':'')+'</button>';};
+  var h='<div style="font-size:22px;font-weight:900;color:#1F2433">진도를 선택하세요</div>'
+    +'<div style="font-size:14px;color:#6B6558;margin-top:6px">태블릿에서 오늘 펼칠 곳을 확인하고 눌러요</div>';
+  if(pg)h+=bt('pcOk()',esc(pcLabel(pg)),'','#E4572E','#fff','#E4572E');
+  if(p){
+    var sm=esc('지난 수업 '+((p.lv&&p.lv!==S.lvl)?p.lv+' ':'')+p.pg);
+    h+=bt('pcCont()','지난 시간 수업을 이어서 해요',sm+' · 하던 곳부터','#fff','#B83A14','#E4572E');
+    h+=bt('pcReview()','오늘은 복습이에요',sm+' · 처음부터 다시','#fff','#B83A14','#E4572E');
+  }
+  var w=st==='waiting'||st==='called';
+  h+=bt('pcAsk()',st==='waiting'?'선생님을 불렀어요':(st==='called'?'선생님이 곧 가요':(st==='done'?'선생님을 다시 부를게요':'진도를 모르겠어요')),'',w?'#F2B24C':'#fff',w?'#1F2433':'#4A4F5E',w?'#F2B24C':'#D9D2C3');
+  h+='<button onclick="logout()" style="margin-top:16px;background:transparent;color:#6B6558;font-size:14px;font-weight:700;text-decoration:underline">나가기</button>';
+  var m=$('pcm');
+  if(!m){m=document.createElement('div');m.id='pcm';m.setAttribute('role','dialog');m.style.cssText='position:fixed;inset:0;z-index:95;background:rgba(23,32,58,.7);display:flex;overflow-y:auto;padding:18px';document.body.appendChild(m);}
+  var html='<div style="margin:auto;background:#fff;border-radius:22px;padding:22px 18px;max-width:420px;width:100%;text-align:center">'+h+'</div>';
+  if(m._h!==html){m._h=html;m.innerHTML=html;}
+}
+// 선택 저장. to={lv,pg,d} 가 있으면 그 진도로 바꾸고, base 가 있으면 지난 체크를 옮겨 와요
+function pcSave(a,to,base){
+  var from=pcPg(),del=firebase.firestore.FieldValue.delete();
+  var u={date:S.date,studentId:S.sid,studentName:S.name,pc:{a:a,from:from,pg:to?to.pg:from,at:Date.now()}};if(S.sess===2)u.sess=2;
+  var n=0;
+  if(to){
+    var lv=to.lv||S.lvl;u.pc.lv=lv;u.pc.d=to.d||'';
+    u.lv=lv;u.pg=to.pg;u.spg=to.pg;u.pl=String(lv||'')+'|'+to.pg;
+    var old={e:LOG.e||{},v:LOG.v||{},ik:LOG.ik||{},ce:LOG.ce||{}};
+    LOG.lv=lv;LOG.pg=to.pg;LOG.e={};LOG.v={};LOG.ik={};LOG.ce={};S.ikSent={};S.secInit=false;S.secSig='';curSec=0;
+    var cr={e:{},v:{},ik:{},ce:{},n:0};
+    if(base){try{applySecs();cr=carryItems(base);}catch(e){console.warn(e);}}
+    n=cr.n;
+    ['e','v','ik','ce'].forEach(function(f){
+      var o={};Object.keys(old[f]).forEach(function(k){o[k]=del;});
+      Object.keys(cr[f]).forEach(function(k){o[k]=cr[f][k];LOG[f][k]=cr[f][k];});
+      if(Object.keys(o).length)u[f]=o;
+    });
+  }
+  LOG.pc=u.pc;S.pcBusy=false;
+  logRef().set(u,{merge:true}).catch(function(e){console.error(e);toast('저장하지 못했어요. 다시 눌러 주세요');});
+  var c=checks[PC_ITEM];if(c&&c.status==='waiting')db.collection('bookChecks').doc(c.id).delete().catch(function(){});
+  render();
+  if(a==='cont')toast(n?'지난 시간에 하던 것을 불러왔어요 ('+n+'개)':'지난 시간에 체크한 것이 없어요. 처음부터 해요');
+}
+function pcOk(){initAudio();pcSave('ok');}
+function pcReview(){initAudio();var p=pcPrev();if(p&&!S.pcBusy)pcSave('review',p);}
+async function pcCont(){
+  initAudio();var p=pcPrev();if(!p||S.pcBusy)return;
+  var sid=S.sid,base=null;S.pcBusy=true;pcPaint();
+  try{
+    var d=await db.collection('checkLogs').doc(p.d+'_'+sid+(p.s===2?'_2':'')).get();
+    if(d.exists)base=d.data();
+  }catch(e){console.warn(e);if(S&&S.sid===sid){S.pcBusy=false;pcPaint();toast('불러오지 못했어요. 다시 눌러 주세요');}return;}
+  if(!S||S.sid!==sid)return;
+  if(base&&base.pl&&base.pl!==String(p.lv||S.lvl||'')+'|'+p.pg)base=null;   // 다른 진도를 점검한 기록은 옮기지 않아요
+  if(base&&base.fin){S.pcBusy=false;pcPaint();toast('지난 시간 수업은 모두 마쳤어요. 다른 버튼을 눌러 주세요');return;}
+  pcSave('cont',p,base);
+}
+async function pcAsk(){
+  initAudio();var c=checks[PC_ITEM];
+  if(c&&(c.status==='waiting'||c.status==='called'))return;
+  var rq={date:S.date,studentId:S.sid,studentName:S.name,item:PC_ITEM,callTo:'tablet',section:'진도',status:'waiting',requestedAt:firebase.firestore.FieldValue.serverTimestamp()};
+  if(S.sess===2)rq.sess=2;
+  try{await db.collection('bookChecks').doc(sessBase()+'_'+safeId(PC_ITEM)).set(rq);toast('선생님을 불렀어요');}
+  catch(e){console.error(e);toast('보내지 못했어요. 다시 눌러 주세요');}
+}
+
 /* ── 화면 그리기 ── */
 function render(){
   if(!S)return;
@@ -1056,6 +1153,7 @@ function render(){
   }
   $('hint').textContent=(!S.secs.length&&!S.gotLog)?'계획표를 불러오는 중이에요…':'';
   paintBar();
+  pcPaint();
   // 호출 오버레이 (선생님이 호출할 때마다 한 번씩, 벨은 두 번)
   var anyCall=null,newCall=null;
   Object.keys(checks).forEach(function(k){
@@ -1655,6 +1753,7 @@ function rwOpen(){
 function rwClose(){RW.open=false;RW.busy=false;rwClearTm();var o=$('rw');if(o)o.style.display='none';}
 
 function finishAll(){
+  pcClose();
   $('dName').textContent=S.name+', 수고했어요';
   if(!LOG.endAt){LOG.endAt=Date.now();}
   try{var _fu={endAt:LOG.endAt,fin:true,ho:firebase.firestore.FieldValue.delete(),hold:firebase.firestore.FieldValue.delete()};if(_psOpen()){_fu.ps=_psClosed();LOG.ps=_fu.ps;}logRef().set(_fu,{merge:true});}catch(e){}   // fin: 이 회차 점검을 모두 마침
@@ -1761,7 +1860,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1111-az";
+var APP_BUILD="1111-bb";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
