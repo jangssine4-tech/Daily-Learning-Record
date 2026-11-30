@@ -2116,7 +2116,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-fk";
+var APP_BUILD="1111-fl";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -24109,38 +24109,47 @@ function _clearPlanTpl(){
   _showPlanTplDoc('');
   if(!_planTplPicked)return;
   _planTplPicked='';window._parsedPlanTasks=null;
+  var ta=$('plan-paste');if(ta)ta.value='';
   var pv=$('plan-tasks-preview');if(pv)pv.innerHTML='';
 }
-// 계획안과 D-Day가 정해지면 실제 날짜의 업무를 만들어 미리 보여줍니다. D-Day를 바꾸면 다시 계산해요.
+// 계획안을 고르면 붙여넣기 칸에 채웁니다. 이후 미리보기와 등록은 칸의 내용을 따릅니다.
+function _tplToText(tasks){
+  // 칸 구분자(|)와 줄바꿈, 구분선(---)은 값에 남기지 않습니다
+  var clean=function(v){return String(v||'').replace(/[|\r\n]+/g,' ').replace(/-{3,}|─{2,}/g,'-').trim();};
+  return tasks.map(function(t){
+    var end=t.offset||0,ranged=typeof t.startOffset==='number'&&t.startOffset<end;
+    return [clean(t.stage).replace(/^#+/,'')||'실행업무',(ranged?_tplDLabel(t.startOffset)+'~':'')+_tplDLabel(end),clean(t.name),clean(t.detail),clean(t.manager),clean(t.priority)||'보통',clean(t.criterion)].join(' | ');
+  }).join('\n');
+}
 function _applyPlanTpl(){
   var id=($('plan-tpl')||{}).value||'';
   if(!id){_clearPlanTpl();return;}
-  var dday=($('plan-dday')||{}).value||'';
   _planTplPicked=id;window._parsedPlanTasks=null;
   _showPlanTplDoc(id);
-  var pv=$('plan-tasks-preview');
-  if(!dday){if(pv)pv.innerHTML='<div style="font-size:12px;color:#dc2626">기준일(D-Day)을 입력하면 업무 날짜가 만들어져요</div>';return;}
   _loadPlanTpls().then(function(list){
     var tpl=list.find(function(t){return t.id===id;});
-    if(!tpl||_planTplPicked!==id||($('plan-dday')||{}).value!==dday)return;
-    var tasks=tpl.tasks.map(function(t){
-      var end=t.offset||0,ranged=typeof t.startOffset==='number'&&t.startOffset<end;
-      var task={name:t.name,detail:t.detail||'',date:_tplDate(dday,end),dRef:(ranged?_tplDLabel(t.startOffset)+'~':'')+_tplDLabel(end),manager:t.manager||'',priority:t.priority||'보통',criterion:t.criterion||'',done:false,stage:t.stage||'실행업무'};
-      if(ranged)task.startDate=_tplDate(dday,t.startOffset);
-      return task;
-    });
-    window._parsedPlanTasks=tasks;
-    var nm=$('plan-name');if(nm&&!nm.value.trim())nm.value=tpl.name+' ('+dday.slice(0,7)+')';
+    if(!tpl||_planTplPicked!==id)return;
+    var ta=$('plan-paste');if(ta)ta.value=_tplToText(tpl.tasks);
+    var dday=($('plan-dday')||{}).value||'';
+    var nm=$('plan-name');if(nm&&!nm.value.trim())nm.value=tpl.name+(dday?' ('+dday.slice(0,7)+')':'');
     var area=$('plan-area');if(area&&tpl.area&&Array.prototype.some.call(area.options,function(o){return o.value===tpl.area;}))area.value=tpl.area;
-    if(!pv)return;
-    var html='<div style="font-size:11px;font-weight:700;color:var(--navy);margin-bottom:6px">✅ '+tasks.length+'개 업무가 등록됩니다</div><div style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:8px">';
-    var stage=null;
-    tasks.forEach(function(t){
-      if(t.stage!==stage){stage=t.stage;html+='<div style="background:var(--navy);color:#fff;padding:4px 10px;font-size:11px;font-weight:700">'+_ypEsc(stage)+'</div>';}
-      html+='<div style="display:flex;gap:8px;padding:4px 10px;font-size:11px;border-bottom:1px solid var(--border)"><span style="flex:1">'+_ypEsc(t.name)+'</span><span style="white-space:nowrap;color:var(--txt3)">'+t.dRef+' · '+_planDateText(t)+'</span></div>';
-    });
-    pv.innerHTML=html+'</div>';
+    _syncPlanTplTasks();
   }).catch(function(e){toast('계획안 불러오기 실패: '+e.message);});
+}
+// 붙여넣기 칸 내용과 D-Day로 업무를 다시 만듭니다 (칸을 고치거나 D-Day를 바꿀 때)
+function _syncPlanTplTasks(){
+  var dday=($('plan-dday')||{}).value||'',pv=$('plan-tasks-preview');
+  var tasks=dday?_planParseText(($('plan-paste')||{}).value||'',new Date(dday+'T00:00:00')).tasks:[];
+  window._parsedPlanTasks=tasks.length?tasks:null;
+  if(!pv)return;
+  if(!tasks.length){pv.innerHTML='<div style="font-size:12px;color:#dc2626">'+(dday?'등록할 업무가 없어요':'기준일(D-Day)을 입력하면 업무 날짜가 만들어져요')+'</div>';return;}
+  var html='<div style="font-size:11px;font-weight:700;color:var(--navy);margin-bottom:6px">✅ '+tasks.length+'개 업무가 등록됩니다</div><div style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:8px">';
+  var stage=null;
+  tasks.forEach(function(t){
+    if(t.stage!==stage){stage=t.stage;html+='<div style="background:var(--navy);color:#fff;padding:4px 10px;font-size:11px;font-weight:700">'+_ypEsc(stage)+'</div>';}
+    html+='<div style="display:flex;gap:8px;padding:4px 10px;font-size:11px;border-bottom:1px solid var(--border)"><span style="flex:1">'+_ypEsc(t.name)+'</span><span style="white-space:nowrap;color:var(--txt3)">'+_ypEsc(t.dRef)+' · '+_planDateText(t)+'</span></div>';
+  });
+  pv.innerHTML=html+'</div>';
 }
 function _deletePlanTpl(){
   var sel=$('plan-tpl'),id=sel&&sel.value;
@@ -25379,7 +25388,8 @@ function _openNewPlanModalInner(editPlan){
     var tplDday=document.getElementById('plan-dday');
     var acalChk=document.getElementById('plan-acal'),areaSel=document.getElementById('plan-area');
     if(areaSel&&acalChk)areaSel.addEventListener('change',function(){if(/설명회|간담회/.test(areaSel.value))acalChk.checked=true;});
-    if(tplDday)tplDday.addEventListener('change',function(){if(_planTplPicked)_applyPlanTpl();});
+    if(tplDday)tplDday.addEventListener('change',function(){if(_planTplPicked)_syncPlanTplTasks();});
+    var tplText=$('plan-paste');if(tplText&&$('plan-tpl'))tplText.addEventListener('input',function(){if(_planTplPicked)_syncPlanTplTasks();});
   }
 }
 
@@ -25447,7 +25457,9 @@ function _planParseText(text,dday){
   // 신형식만 지원: 실행단계 | 일정 | 업무 | 세부내용 | 담당자 | 중요도 | 완료기준
   var tasks=[],stages={},order=[];
   lines.forEach(function(line){
-    var parts=line.split('|').map(function(s){return s.trim();}).filter(function(s){return s;});
+    var parts=line.split('|').map(function(s){return s.trim();});
+    if(parts.length===9&&!parts[0]&&!parts[8])parts=parts.slice(1,-1);
+    if(!(parts.length===7&&parts[0]))parts=parts.filter(function(s){return s;}); // 7칸이면 빈칸 위치 유지
     if(parts.length<3)return; // 최소 실행단계|일정|업무 3열 필요
     var stage=parts[0]||'기타';
     var dRef=parts[1]||'D-0';
@@ -25494,6 +25506,7 @@ function _planParseText(text,dday){
 }
 
 function _parsePlanTasks(){
+  if(_planTplPicked){_syncPlanTplTasks();return;}   // 계획안에서 불러온 경우 원본 계획서 연결 유지
   var text=($('plan-paste')||{}).value||'';
   var ddayEl=$('plan-dday');
   var dday=ddayEl&&ddayEl.value?new Date(ddayEl.value+'T00:00:00'):new Date();
@@ -25541,7 +25554,7 @@ function _parsePlanTasks(){
 function _savePlan(overlay,editId){
   var name=($('plan-name')||{}).value||'';
   if(!name.trim()){toast('플랜명을 입력하세요');return;}
-  if(!editId&&_planTplPicked&&!window._parsedPlanTasks){toast('기준일(D-Day)을 입력해야 계획안의 업무가 만들어져요');return;}
+  if(!editId&&_planTplPicked&&!window._parsedPlanTasks){toast('기준일(D-Day)과 업무 내용을 확인해 주세요');return;}
   var area=($('plan-area')||{}).value||'';
   var dday=($('plan-dday')||{}).value||'';
   var manager=($('plan-manager')||{}).value||'';
