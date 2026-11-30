@@ -2116,7 +2116,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-fj";
+var APP_BUILD="1111-fk";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -24335,7 +24335,7 @@ function _pdRender(){
       +'<div style="font-size:13px;font-weight:700;color:var(--navy);flex:1;min-width:120px">'+(_pdCur?'📁 '+_ypEsc(_pdFolderLabel(_pdCur)):'📂 전체 계획서')+' <span style="font-size:11px;font-weight:400;color:var(--txt3)">'+docs.length+'개</span></div>'
       +'<input id="pd-search" class="fi" placeholder="파일 검색..." value="'+_ypEsc(q)+'" oninput="_pdFilter()" style="width:140px;font-size:12px;padding:4px 8px">'
       +'<label style="cursor:pointer"><input type="file" multiple accept=".docx,.doc,.hwp,.hwpx,.pdf,.pptx,.ppt,.xlsx,.xls,.txt" style="display:none" onchange="_pdUpload(this)"><span class="btn btn-navy btn-sm" style="display:inline-block">📤 계획서 올리기</span></label></div>'
-      +'<div style="font-size:11px;color:var(--txt3);margin-bottom:12px">제안서·계획서 원본을 보관하고, 실행업무를 계획안으로 연결해요.</div>';
+      +'<div style="font-size:11px;color:var(--txt3);margin-bottom:12px">제안서·계획서 원본을 보관합니다. docx·txt에 7열 업무 줄이 있으면 계획안이 자동으로 만들어집니다.</div>';
     if(!docs.length)h+='<div style="text-align:center;padding:40px;color:var(--txt3);font-size:12px">'+(_pdCur?'이 폴더에 계획서가 없어요':'보관한 계획서가 없어요')+'</div>';
     docs.forEach(function(d){
       var linked=tpls.filter(function(t){return t.docId===d.id;}),id=_ypEsc(d.id);
@@ -24360,6 +24360,99 @@ function _pdRender(){
   }).catch(function(e){el.innerHTML='<div style="padding:16px;font-size:12px;color:#dc2626">보관함을 불러오지 못했어요: '+_ypEsc(e.message)+'</div>';});
 }
 
+// ── 올린 계획서에서 계획안 자동 만들기 (docx·txt) ──
+// docx는 압축 파일이라, 본문(word/document.xml)만 꺼내 풉니다.
+function _pdDocxXml(buf){
+  var v=new DataView(buf),u=new Uint8Array(buf),i=buf.byteLength-22;
+  while(i>=0&&v.getUint32(i,true)!==0x06054b50)i--;
+  if(i<0)return Promise.reject(new Error('docx 형식이 아니에요'));
+  var n=v.getUint16(i+10,true),p=v.getUint32(i+16,true),dec=new TextDecoder();
+  while(n--){
+    var method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),skip=v.getUint16(p+30,true)+v.getUint16(p+32,true),local=v.getUint32(p+42,true);
+    if(dec.decode(u.subarray(p+46,p+46+nl))==='word/document.xml'){
+      var start=local+30+v.getUint16(local+26,true)+v.getUint16(local+28,true),data=u.subarray(start,start+size);
+      if(method===0)return Promise.resolve(dec.decode(data));
+      return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    p+=46+nl+skip;
+  }
+  return Promise.reject(new Error('본문을 찾지 못했어요'));
+}
+// 문서를 줄 단위 칸 배열로 바꿉니다. 표는 한 행이 한 줄, 일반 문단은 | 로 나눕니다.
+function _pdDocxRows(xml){
+  var body=new DOMParser().parseFromString(xml,'application/xml').getElementsByTagName('w:body')[0],rows=[];
+  var paraText=function(p){
+    return Array.from(p.getElementsByTagName('*')).map(function(e){
+      return e.tagName==='w:t'?e.textContent:(e.tagName==='w:br'?'\n':(e.tagName==='w:tab'&&e.parentNode.tagName==='w:r'?' ':''));
+    }).join('');
+  };
+  var walk=function(node){
+    Array.from(node.children).forEach(function(e){
+      if(e.tagName==='w:p')paraText(e).split('\n').forEach(function(l){rows.push(_pdSplitLine(l));});
+      else if(e.tagName==='w:tbl')Array.from(e.children).forEach(function(tr){
+        if(tr.tagName!=='w:tr')return;
+        var cells=Array.from(tr.getElementsByTagName('w:tc')).map(function(tc){
+          return Array.from(tc.getElementsByTagName('w:p')).map(paraText).join(' ').trim();
+        });
+        // 한 칸짜리 표 안에 | 줄을 넣은 경우
+        if(cells.length===1)Array.from(tr.getElementsByTagName('w:p')).forEach(function(p){paraText(p).split('\n').forEach(function(l){rows.push(_pdSplitLine(l));});});
+        else rows.push(cells);
+      });
+      else walk(e);
+    });
+  };
+  if(body)walk(body);
+  return rows;
+}
+function _pdSplitLine(line){
+  return String(line).trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(s){return s.trim();});
+}
+// 7칸이고 둘째 칸이 D 일정인 줄만 업무로 봅니다. 제목 줄(실행단계 | 일정 …)이 다시 나오면 새 계획안으로 나눕니다.
+function _pdAutoBlocks(rows){
+  var blocks=[],cur=null,title='';
+  rows.forEach(function(c){
+    if(c.length===1){
+      var s=c[0];
+      if(s&&s.length<=60&&!/^[-─=]+$/.test(s))title=s;
+      return;
+    }
+    if(c.length!==7)return;
+    if(/^실행\s*단계$/.test(c[0])&&/^일정/.test(c[1])){cur=null;return;}
+    var ref=c[1].replace(/\s/g,''),o=/^D([+-]?\d|-?DAY)/i.test(ref)&&_planDOffsets(ref);
+    if(!o||!c[2])return;
+    if(!cur){cur={title:title,tasks:[]};blocks.push(cur);}
+    var item={stage:c[0]||'실행업무',name:c[2],detail:c[3],offset:o.end,manager:c[4]||'원장',priority:c[5]||'보통',criterion:c[6]};
+    if(o.start<o.end)item.startOffset=o.start;
+    cur.tasks.push(item);
+  });
+  return blocks;
+}
+function _pdReadBlocks(file){
+  if(/\.docx$/i.test(file.name))return file.arrayBuffer().then(_pdDocxXml).then(function(x){return _pdAutoBlocks(_pdDocxRows(x));});
+  if(/\.txt$/i.test(file.name))return file.text().then(function(t){return _pdAutoBlocks(t.split('\n').map(_pdSplitLine));});
+  return Promise.resolve(null);   // 읽을 수 없는 형식
+}
+// 같은 이름의 계획안은 덮어쓰지 않고 번호를 붙입니다. 안내 문구를 돌려줍니다.
+function _pdAutoTpl(file,docId){
+  return _pdReadBlocks(file).then(function(blocks){
+    if(!blocks)return '보관했습니다. 계획안 자동 생성은 docx·txt만 지원합니다.';
+    if(!blocks.length)return '보관했습니다. 7열 업무 줄이 없어 계획안은 만들지 않았습니다.';
+    var base=file.name.replace(/\.[^.]+$/,'');
+    return _changePlanTpls(function(cur){
+      var out=cur.slice();
+      blocks.forEach(function(b,i){
+        var want=blocks.length>1?base+' - '+(b.title||i+1):base,name=want,k=2;
+        while(out.some(function(t){return t.name===name;}))name=want+' ('+(k++)+')';
+        out.push({id:'tpl_'+Date.now().toString(36)+'_'+i+'_'+docId,name:name,area:'',tasks:b.tasks,docId:docId});
+      });
+      return out;
+    }).then(function(){
+      var n=blocks.reduce(function(a,b){return a+b.tasks.length;},0);
+      return '보관하고 계획안 '+blocks.length+'개(업무 '+n+'개)를 만들었습니다.';
+    });
+  }).catch(function(e){console.warn('계획안 자동 생성 실패',e);return '보관은 됐지만 계획안 자동 생성에 실패했습니다: '+e.message;});
+}
+
 function _pdUpload(input){
   var files=Array.from(input.files||[]);
   if(input.tagName)input.value='';   // 끌어다 놓기는 input이 아님
@@ -24380,9 +24473,10 @@ function _pdUploadTo(files,folderId){
       .then(function(url){
         var item={id:'pd_'+Date.now().toString(36)+i,name:file.name,path:path,url:url,size:file.size,uploadedAt:todayISO(),uploadedBy:(currentUser&&currentUser.name)||'원장',folderId:folderId};
         // 목록 저장에 실패하면 올린 파일도 지웁니다
-        return _pdChange(function(data){data.docs=[item].concat(data.docs);return data;}).catch(function(e){return ref.delete().catch(function(){}).then(function(){throw e;});});
+        return _pdChange(function(data){data.docs=[item].concat(data.docs);return data;}).catch(function(e){return ref.delete().catch(function(){}).then(function(){throw e;});}).then(function(){return item;});
       })
-      .then(function(){toast('✅ '+file.name+' 보관했어요');_pdRender();})
+      .then(function(item){return _pdAutoTpl(file,item.id);})
+      .then(function(msg){toast(file.name+': '+msg,6000);_pdRender();})
       .catch(function(e){console.error(e);toast('❌ 올리기 실패: '+e.message,5000);});
   };
   files.reduce(function(p,f,i){return p.then(function(){return one(f,i);});},Promise.resolve());
