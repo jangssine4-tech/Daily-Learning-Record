@@ -2116,7 +2116,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-fi";
+var APP_BUILD="1111-fj";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3815,6 +3815,8 @@ function _bcSubscribeToday(){
     window._ccLUnsub=db.collection('checkLogs').where('date','==',_bcDate).onSnapshot(function(snap){
       var m={};snap.forEach(function(d){var x=d.data();m[_ccKey(x.studentId,x.sess===2?2:1)]=x;});
       window._ccLogs=m;
+      try{var _ps=Object.keys(m).map(function(z){var c=m[z].pc;return c?z+':'+c.a+':'+c.pg:'';}).filter(Boolean).sort().join('|');
+        if(_ps!==(window._ccPcSig||'')){window._ccPcSig=_ps;_bcSyncSoon();_hcSyncSoon();}}catch(e){}   // 학생이 진도를 고르면 홈체크·체크콜 명단을 바로 갱신
       try{_ccFillJournal();}catch(e){}
       try{_ccFlagRender();_ccPaintPres();}catch(e){}
     },function(e){console.warn('checkLogs',e);});
@@ -4455,6 +4457,15 @@ function _pgStepInfo(info,n){
   }
   return {lvl:lv,pg:ls[pos]};
 }
+// 학생이 체크콜에서 '이어서 해요'·'복습'으로 고른 오늘 진도 (일지를 저장하기 전에도 홈체크·체크콜 명단에 반영)
+// 선생님이 오늘 그와 다른 진도를 직접 골랐으면 선생님 선택을 따라요
+function _bcStuPick(s,sess){
+  var L=(window._ccLogs||{})[_ccKey(s.id,sess)],d=todayISO(),pc=L&&L.date===d&&L.pc;
+  if(!pc||(pc.a!=='review'&&pc.a!=='cont')||!pc.pg)return null;
+  var p=s.pgPlan;
+  if(p&&p.date===d&&p.progress&&p.progress!==pc.pg&&p.progress!==pc.from)return null;
+  return {lvl:pc.lv||getStudentLevel(s),pg:pc.pg};
+}
 function _bcTodayInfo(s,sess){
   sess=sess===2?2:1;
   var d=todayISO(),best=null,two=false;
@@ -4466,6 +4477,7 @@ function _bcTodayInfo(s,sess){
     if(r.studentId!==s.id||r.date!==d||r.absent||!(r.level||r.progress)||!mine(r))return;
     if(!best||(r.progress&&!best.progress))best=r;
   });
+  if(!(best&&best.progress)&&!_rs.some(function(r){return r.studentId===s.id&&r.date===d&&r.absent&&mine(r);})){var _pk=_bcStuPick(s,sess);if(_pk)return _pk;}
   if(sess===2){
     if(_rs.some(function(r){return r.studentId===s.id&&r.date===d&&r.absent&&mine(r);}))return null;
     if(best&&best.progress)return {lvl:best.level||getStudentLevel(s),pg:best.progress};
