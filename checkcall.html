@@ -332,7 +332,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-ax</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-ay</div>
   </div>
 </div>
 
@@ -902,7 +902,11 @@ function logout(){
 }
 
 /* ── 상태 계산 ── */
+// 선생님이 학습 일지에서 '없음'으로 고른 숙제 (교재·영상·사진)
+function hwNaList(){return (LOG&&LOG.hwna)||[];}
+function _naItem(it){return (it.t==='ox'||it.t==='check')&&/^hw(Book|Video|Photo)$/.test(it.link||'')&&hwNaList().indexOf(it.link)>=0;}
 function itemDone(it){
+  if(_naItem(it))return true;
   if(it.t==='check')return !!LOG.e[it.id];
   if(it.t==='call'){var c=checks[it.l];return !!(c&&c.status==='done');}
   var v=LOG.v[it.id];
@@ -970,6 +974,7 @@ function _nextBlock(to){
 function calcJ(){
   var del=firebase.firestore.FieldValue.delete(),j={hwPrep:del,hwBook:del,hwVideo:del,quiz:del,dict:del};
   S.secs.forEach(function(sec){sec.items.forEach(function(it){
+    if(_naItem(it))return;   // 숙제 없음: 미완료로 넘기지 않아요
     if(!it.link&&!(it.t==='dict'&&!it.nl))return;   // 받아쓰기 칸은 '연동 안 함'을 고르지 않았다면 일지에 연동
     var v=LOG.v[it.id];
     if(it.link==='hwPrep'&&it.t==='check')j.hwPrep=LOG.e[it.id]?'준비':'미준비';
@@ -1210,6 +1215,7 @@ setInterval(function(){if(S)paintTmr();},1000);
 function calcTL(){var o=[];S.secs.forEach(function(sec){var x=_tmOf(sec);if(x){x.p=_secMs(sec,x.s,x.e||Date.now());o.push(x);}});return o;}
 function itemHtml(it,si,ii){
   var chk='<svg viewBox="0 0 24 24"><use href="#i-check"/></svg>',tm=LOG.e[it.id]?((LOG.ce&&LOG.ce[it.id])?'어제':hm(LOG.e[it.id])):'';
+  if(_naItem(it))return '<div class="bi"><span class="lb">'+esc(it.l)+'</span><span style="margin-left:auto;font-weight:800;color:#6B7280">없음 ✓</span></div>';
   if(it.t==='check'){
     var on=!!LOG.e[it.id];
     return '<div class="bi"><button class="bx'+(on?' on':'')+'" aria-label="'+esc(it.l)+(on?' 완료':' 미완료')+'" onclick="toggle('+si+','+ii+')">'+chk+'</button><span class="lb">'+esc(it.l)+(it.hint?'<small class="hn">'+esc(it.hint)+'</small>':'')+'</span><span class="t">'+tm+'</span></div>';
@@ -1476,9 +1482,11 @@ function rwFacts(){
     if(it.t==='dict'&&(it.link==='dict'||(!it.link&&!it.nl))){f.hasDict=true;if(v&&+v.t>0&&v.c!==undefined&&v.c!=='')f.dict=Math.round(+v.c/+v.t*100);}
   });});
   var _H0=S&&S.data&&S.data.hw,_own=!!(_H0&&_H0.cats&&_H0.cats.indexOf('hwBook')>=0&&RW.hw);   // 홈체크에 교재 숙제가 있으면 홈체크 결과가 우선
-  if(!_own)S.secs.forEach(function(sec){sec.items.forEach(function(it){if(it.link==='hwBook'){if(it.t==='check')f.hw.push(!!LOG.e[it.id]);else if(it.t==='ox')f.hw.push(LOG.v[it.id]==='O');}});});   // 체크콜 '교재 숙제' O/X
+  var na=hwNaList();f.hwNone=na.length>0;
+  if(!_own&&na.indexOf('hwBook')<0)S.secs.forEach(function(sec){sec.items.forEach(function(it){if(it.link==='hwBook'){if(it.t==='check')f.hw.push(!!LOG.e[it.id]);else if(it.t==='ox')f.hw.push(LOG.v[it.id]==='O');}});});   // 체크콜 '교재 숙제' O/X
   var H=S&&S.data&&S.data.hw;   // 지난 수업 숙제: 홈체크 기록으로 판정 (교재 숙제 완료 · 영상/사진 숙제 제출, 해당 종류가 있을 때 모두)
-  if(H&&H.cats&&H.cats.length&&RW.hw){var J=RW.hw.j||{},OK={hwBook:'완료',hwVideo:'제출',hwPhoto:'제출'};H.cats.forEach(function(c){if(OK[c])f.hw.push(J[c]===OK[c]);});}
+  if(H&&H.cats&&H.cats.length&&RW.hw){var J=RW.hw.j||{},OK={hwBook:'완료',hwVideo:'제출',hwPhoto:'제출'};H.cats.forEach(function(c){if(OK[c]&&na.indexOf(c)<0)f.hw.push(J[c]===OK[c]);});}
+  f.hwUnk=!!(H&&H.cats&&!RW.hw&&H.cats.some(function(c){return /^hw(Book|Video|Photo)$/.test(c)&&na.indexOf(c)<0;}));   // 홈체크 기록을 아직 못 읽었으면 통과시키지 않아요
   return f;
 }
 function rwLoadHw(cb){   // 홈체크 기록(homeLogs)을 한 번 읽어 와요
@@ -1511,7 +1519,7 @@ function rwEval(){
   var c=rwCfg(),f=rwFacts(),cc=rwCcOk(c),at=LOG.att||'';
   function t(ty,min){
     if(ty==='cc')return {ok:cc};
-    if(ty==='hw')return {na:!f.hw.length,ok:f.hw.length>0&&f.hw.every(Boolean)};
+    if(ty==='hw')return {na:!f.hw.length&&!f.hwNone,ok:(f.hw.length>0||f.hwNone)&&!(f.hwNone&&f.hwUnk)&&f.hw.every(Boolean)};   // 숙제가 '없음'이면 한 것으로 인정
     if(ty==='quiz')return {na:!f.hasQuiz,ok:f.quiz!==null&&f.quiz>=min};
     if(ty==='dict')return {na:!f.hasDict,ok:f.dict!==null&&f.dict>=min};
     if(ty==='att'){if(!at)return {pend:true,ok:false};var a=RW_ATT[at];return {ok:a!==undefined&&a>=RW_ATT[c.attMin||'우수']};}
@@ -1747,7 +1755,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1111-ax";
+var APP_BUILD="1111-ay";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
