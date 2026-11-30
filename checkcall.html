@@ -332,7 +332,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-aw</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-ax</div>
   </div>
 </div>
 
@@ -368,37 +368,8 @@ var S=null;               // {sid,name,items}
 var checks={};            // item -> doc data (+id)
 var unsub=null, pin='', busy=false;
 var AC=null, ringTimers=[], shownCall={}, unsubRoster=null;
-// 점검 항목 기본 템플릿 (t: check 체크 / number 숫자 / dict 받아쓰기 맞은수/전체 / call 검사 받기 호출,
+// 점검 항목 형식 (t: check 체크 / number 숫자 / dict 받아쓰기 맞은수/전체 / call 검사 받기 호출,
 //   to: tablet|book 호출 대상, link: hwPrep|hwBook|hwVideo|quiz|dict 학습일지 자동 연동, u: 숫자 단위)
-var CC_DEFAULT_TEMPLATE={sections:[
- {title:'수업 준비는 됐나요?',items:[
-  {id:'hwp',t:'ox',l:'교재 준비',link:'hwPrep'},
-  {id:'hwb',t:'ox',l:'교재 숙제',link:'hwBook'}]},
- {title:'스마트 학습 1',items:[
-  {id:'vt',t:'check',l:'어휘트레이닝'}]},
- {title:'단어장',items:[
-  {id:'w1',t:'check',l:'그림보고 영어 단어 말하기'},
-  {id:'w2',t:'check',l:'영어 단어 읽고 뜻 말하기'},
-  {id:'w3',t:'call',l:'단어장 검사 받기',to:'tablet'},
-  {id:'w4',t:'dict',l:'받아쓰기',link:'dict'}]},
- {title:'스마트 학습 2',items:[
-  {id:'ds',t:'check',l:'Daily Study'},
-  {id:'sp',t:'check',l:'스피킹 트레이닝'}]},
- {title:'스토리북',items:[
-  {id:'s1',t:'check',l:'모르는 단어 형광펜 표시하며 읽기'},
-  {id:'s2',t:'call',l:'스토리북 검사 받기 1',to:'book'},
-  {id:'s3',t:'check',l:'배웠던 부분 집중해서 읽기'},
-  {id:'s4',t:'check',l:'애니메이션 속도로 읽기'},
-  {id:'s5',t:'call',l:'스토리북 검사 받기 2',to:'book'}]},
- {title:'워크북',items:[
-  {id:'k1',t:'check',l:'문법표 외우기'},
-  {id:'k2',t:'check',l:'큰소리로 읽으며 문제 풀기'},
-  {id:'k3',t:'call',l:'워크북 검사 받기',to:'tablet'}]},
- {title:'Daily Quiz · 오답 노트',items:[
-  {id:'q1',t:'number',l:'Daily Quiz 점수',u:'점',link:'quiz'},
-  {id:'q2',t:'check',l:'오답 노트 하기'},
-  {id:'q3',t:'call',l:'오답 노트 검사 받기',to:'tablet'}]}
-]};
 var CC_DEFAULT_MINUTES=90;
 // ── Study Plan(레슨별 계획표) 해석: 단계+진도 → 체크콜 화면 항목 ──
 // 계획표 셀: c=해야 함(체크) / x=해당 없음 / s=점수 입력
@@ -777,7 +748,7 @@ function closeSessListeners(){
   clearInterval(tickT);stopRing();$('call').classList.remove('on');
 }
 function normTpl(t){
-  var src=(t&&t.sections&&t.sections.length)?t:CC_DEFAULT_TEMPLATE;
+  var src=(t&&t.sections)?t:{sections:[]};   // 맞는 계획표가 없으면 빈 화면 + 안내 (예전의 내장 기본 항목은 없앴어요)
   return src.sections.map(function(sec){return {k:sec.k||'',title:sec.title||'',grp:sec.grp||'',tmx:sec.tmx,items:(sec.items||[]).filter(function(i){return i&&i.l&&i.l!=='받아쓰기 검사 받기';})};}).filter(function(s){return s.items.length;});
 }
 /* ── 한 학생은 한 태블릿에서만 ──
@@ -829,7 +800,7 @@ async function startSession(sid,data){
   return true;
 }
 function openSession(sid,data,sess){
-  S={sid:sid,data:data,sess:sess,ses:(data.ses&&data.ses[DN[new Date().getDay()]])||null,name:data.name,plan:data.plan||null,lvl:(sess===2&&data.pg2&&data.lvl2)?data.lvl2:(data.lvl||data.level||''),pg0:(sess===2&&data.pg2&&data.lvl2)?data.pg2:(data.pg||''),fb:data.template||null,secs:normTpl(data.template),secSig:'',totalMin:data.totalMin||CC_DEFAULT_MINUTES,date:todayISO(),gotLog:false,gotChk:false,secInit:false,finished:false};
+  S={sid:sid,data:data,sess:sess,ses:(data.ses&&data.ses[DN[new Date().getDay()]])||null,name:data.name,plan:data.plan||null,lvl:(sess===2&&data.pg2&&data.lvl2)?data.lvl2:(data.lvl||data.level||''),pg0:(sess===2&&data.pg2&&data.lvl2)?data.pg2:(data.pg||''),secs:[],noPlan:false,secSig:'',totalMin:data.totalMin||CC_DEFAULT_MINUTES,date:todayISO(),gotLog:false,gotChk:false,secInit:false,finished:false};
   try{localStorage.setItem('cc_sid',sid);}catch(e){}
   shownCall={};checks={};LOG={e:{},v:{}};curSec=0;
   $('hName').textContent=S.name;$('hDate').textContent=dateLabel();
@@ -857,7 +828,7 @@ function openSession(sid,data,sess){
   if(unsubRoster){unsubRoster();unsubRoster=null;}
   unsubRoster=db.collection('checkRoster').doc(sid).onSnapshot(function(d){
     if(!S||!d.exists)return;var x=d.data();
-    S.data=x;S.plan=x.plan||null;var _s2=(S.sess===2&&x.pg2&&x.lvl2);S.lvl=_s2?x.lvl2:(x.lvl||x.level||'');S.pg0=_s2?x.pg2:(x.pg||'');S.fb=x.template||null;S.totalMin=x.totalMin||CC_DEFAULT_MINUTES;
+    S.data=x;S.plan=x.plan||null;var _s2=(S.sess===2&&x.pg2&&x.lvl2);S.lvl=_s2?x.lvl2:(x.lvl||x.level||'');S.pg0=_s2?x.pg2:(x.pg||'');S.totalMin=x.totalMin||CC_DEFAULT_MINUTES;
     render();
   },function(e){console.warn(e);});
   setPresence('in');watchLock(sid);show('sMain');render();
@@ -879,6 +850,7 @@ async function carryOver(){
     var pl=String(S.lvl||'')+'|'+String(S.pg0||'');
     if(base&&!base.fin&&base.ik&&(!base.pl||base.pl===pl)){
       try{applySecs();}catch(e){}
+      if(S.noPlan)return;
       var by={};
       (S.secs||[]).forEach(function(sec){
         if(sec.k==='hw')return;
@@ -1041,7 +1013,8 @@ function render(){
   var a=document.activeElement;
   if(a&&a.tagName==='INPUT'&&$('list').contains(a)){paintBar();return;}   // 입력 중에는 화면을 다시 그리지 않아요
   applySecs();
-  if(!S.secInit&&S.gotLog&&S.gotChk){
+  reportNoPlan();
+  if(!S.secInit&&S.gotLog&&S.gotChk&&S.secs.length){
     S.secInit=true;
     var f=S.secs.findIndex(function(s){return !secOk(s);});
     curSec=f<0?0:f;
@@ -1073,7 +1046,10 @@ function render(){
     sec.items.forEach(function(it,ii){if(it.role)return;h+=itemHtml(it,curSec,ii);});
   }
   var _y=window.pageYOffset;$('list').innerHTML=h;if(_y&&Math.abs(window.pageYOffset-_y)>1)window.scrollTo(0,_y);
-  $('hint').textContent=S.secs.length?'':'오늘 점검할 항목이 아직 없어요. 선생님께 말씀드려 주세요.';
+  if(S.noPlan&&S.gotLog){
+    $('list').innerHTML='<div role="alert" style="margin:18px 0;padding:24px 18px;border:3px solid #E0A100;border-radius:18px;background:#FFF6D6;color:#5C4200;text-align:center;line-height:1.6"><div style="font-size:40px">⚠️</div><div style="font-size:22px;font-weight:800">맞는 계획표가 없어요</div><div style="font-size:17px;font-weight:700;margin-top:6px">선생님께 말씀드려 주세요</div><div style="font-size:14px;margin-top:10px">'+esc(npLabel())+'</div></div>';
+  }
+  $('hint').textContent=(!S.secs.length&&!S.gotLog)?'계획표를 불러오는 중이에요…':'';
   paintBar();
   // 호출 오버레이 (선생님이 호출할 때마다 한 번씩, 벨은 두 번)
   var anyCall=null,newCall=null;
@@ -1089,11 +1065,27 @@ function render(){
   // 전부 완료
   if(S.secs.length&&S.gotLog&&S.gotChk&&S.secs.every(secOk)&&!S.finished){S.finished=true;finishAll();}
 }
-// 오늘 일지의 단계·진도에 맞는 점검 항목 (계획표 기준). 진도를 모르면 기본 항목을 써요
+// 지금 찾고 있는 단계·진도 (안내 문구와 선생님 화면에 같이 써요)
+function npLabel(){
+  var lv=LOG.lv||S.lvl,pg=LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:'');
+  return (String(lv||'').trim()||'단계 없음')+' · '+(String(pg||'').trim()||'진도 없음');
+}
+// 맞는 계획표가 없으면 오늘 기록(np)에 남겨 선생님 일지에 보이게 하고, 해결되면 지워요 (값이 바뀔 때만 저장)
+function reportNoPlan(){
+  if(!S.gotLog)return;
+  var v=S.noPlan?npLabel():'';
+  if((LOG.np||'')===v)return;
+  var u={date:S.date,studentId:S.sid,studentName:S.name,np:v||firebase.firestore.FieldValue.delete()};
+  if(S.sess===2)u.sess=2;
+  LOG.np=v;
+  logRef().set(u,{merge:true}).catch(function(e){console.warn(e);});
+}
+// 오늘 일지의 단계·진도에 맞는 점검 항목 (계획표 기준). 맞는 계획표가 없으면 안내를 띄워요
 function applySecs(){
   var t=null;
   try{t=ccResolve(S.plan,LOG.lv||S.lvl,LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:''));}catch(e){}
-  var secs=normTpl(t||S.fb);
+  var secs=normTpl(t);
+  S.noPlan=!secs.length;
   // 선생님이 '연습'을 누르면 해당 검사 받기 버튼 바로 아래에 연습 항목이 생겨요 (checkLogs.x)
   var xs=LOG.x||{},xk=Object.keys(xs).sort(function(a,b){return (xs[a].at||0)-(xs[b].at||0);}),last={};
   xk.forEach(function(k){
@@ -1755,7 +1747,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1111-aw";
+var APP_BUILD="1111-ax";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
