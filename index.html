@@ -746,6 +746,7 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
   <div class="cp"><div class="card" style="overflow:hidden"><div class="tw"><table class="tbl"><thead><tr><th style="text-align:center">번호</th><th style="text-align:center">상태</th><th style="text-align:center">ID</th><th style="text-align:center">이름</th><th style="text-align:center">할인</th><th style="text-align:center">학년</th><th style="text-align:center">클래스</th><th style="text-align:center">단계</th><th style="text-align:center">월 수업 시수</th><th style="text-align:center">수업 요일 및 시수</th><th style="text-align:center">연락처</th><th style="text-align:center">관리</th></tr></thead><tbody id="students-tbody"></tbody></table></div></div></div></div>
 <div class="view" id="view-special"><div class="page-top"><h2>특강</h2></div>
   <div style="background:var(--surface);border-bottom:1px solid var(--border);display:flex">
+    <button class="rev-tab" id="sptab-library" onclick="switchSpecialTab('library')">프로그램 라이브러리</button>
     <button class="rev-tab active" id="sptab-courses" onclick="switchSpecialTab('courses')">주요 강좌</button>
     <button class="rev-tab" id="sptab-target" onclick="switchSpecialTab('target')">특강 대상</button>
     <button class="rev-tab" id="sptab-promo" onclick="switchSpecialTab('promo')">홍보 일정</button>
@@ -2114,7 +2115,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-fa";
+var APP_BUILD="1111-fb";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14045,11 +14046,11 @@ function renderSpecialPage(){
     +'<button class="btn btn-green btn-sm" onclick="saveSpecialData()">💾 저장</button>'
     +'</div>'
     +'<div style="overflow-x:auto"><table class="rev-tbl" style="min-width:700px"><thead><tr>'
-    +'<th style="width:160px">프로그램</th><th style="width:100px">대상</th><th>학습 내용</th><th style="width:120px">교재</th><th style="width:120px">부교재</th><th style="width:100px">교육비</th><th style="width:110px">학습 기간</th><th style="width:50px"></th>'
+    +'<th style="width:160px">프로그램</th><th style="width:100px">대상</th><th>학습 내용</th><th style="width:120px">교재</th><th style="width:120px">부교재</th><th style="width:100px">교육비</th><th style="width:110px">학습 기간</th><th style="width:120px">과정·관리</th>'
     +'</tr></thead><tbody id="special-tbody">';
 
   rows.forEach(function(row,i){
-    var progOpts='<option value="">선택</option>'+_specialPrograms.map(function(p){return'<option value="'+p+'"'+(row.program===p?' selected':'')+'>'+p+'</option>';}).join('');
+    var progOpts='<option value="">선택</option>'+_splibOptions(row.program);
     html+='<tr>'
       +'<td><select class="fi" style="font-size:12px" onchange="updateSpecialRow('+i+',\'program\',this.value)">'+progOpts+'</select></td>'
       +'<td><input class="fi" style="font-size:12px" value="'+(row.target||'').replace(/"/g,'&quot;')+'" onblur="updateSpecialRow('+i+',\'target\',this.value)" placeholder="예: 초3~초5"></td>'
@@ -14058,7 +14059,7 @@ function renderSpecialPage(){
       +'<td><input class="fi" style="font-size:12px" value="'+(row.supplement||'').replace(/"/g,'&quot;')+'" onblur="updateSpecialRow('+i+',\'supplement\',this.value)" placeholder="부교재명"></td>'
       +'<td><input class="fi" style="font-size:12px;text-align:right" value="'+(row.fee||'').replace(/"/g,'&quot;')+'" onblur="updateSpecialRow('+i+',\'fee\',this.value)" placeholder="예: 150,000원"></td>'
       +'<td><input class="fi" style="font-size:12px" value="'+(row.period||'').replace(/"/g,'&quot;')+'" onblur="updateSpecialRow('+i+',\'period\',this.value)" placeholder="예: 2주 (10회)"></td>'
-      +'<td style="text-align:center"><button class="btn btn-outline btn-xs" style="color:#dc2626;font-size:10px" onclick="deleteSpecialRow('+i+')">🗑</button></td>'
+      +'<td style="text-align:center;white-space:nowrap"><button class="btn btn-outline btn-xs" style="font-size:10px;margin-right:4px" title="교육과정·평가 기준" onclick="_splibSeasonDetail('+i+')">📋 과정'+(row.curriculum||row.criteria?' ✓':'')+'</button><button class="btn btn-outline btn-xs" style="color:#dc2626;font-size:10px" onclick="deleteSpecialRow('+i+')">🗑</button></td>'
       +'</tr>';
   });
   html+='</tbody></table></div>';
@@ -14110,7 +14111,7 @@ function renderSpecialTarget(){
       +'<td style="font-weight:600;text-align:center;font-size:11px">'+s.name+'</td>'
       +'<td style="text-align:center;font-size:11px;color:var(--txt3)">'+grade+'</td>'
       +'<td style="font-size:11px;color:var(--txt);padding:4px 6px">'+lv+'</td>'
-      +'<td><select class="fi sp-prog" style="font-size:11px"><option value="">선택</option>'+_specialPrograms.map(function(p){return'<option value="'+p+'"'+(r.program===p?' selected':'')+'>'+p+'</option>';}).join('')+'</select></td>'
+      +'<td><select class="fi sp-prog" style="font-size:11px"><option value="">선택</option>'+_splibOptions(r.program)+'</select></td>'
       +'<td><input class="fi sp-mock" style="font-size:11px;text-align:right" value="'+(r.mockScore||'').replace(/"/g,'&quot;')+'" placeholder="예: 85점"></td>'
       +'<td><input class="fi sp-time" style="font-size:11px" value="'+(r.classTime||'').replace(/"/g,'&quot;')+'" placeholder="예: 오후 2시"></td>'
       +'<td style="text-align:center"><input type="checkbox" class="sp-notice" '+(r.noticeSent?'checked':'')+'></td>'
@@ -14365,11 +14366,19 @@ function renderSpecialPromo(){
   el.innerHTML=html;
 }
 function switchSpecialTab(tab){
-  ['courses','target','promo'].forEach(function(t){
+  ['library','courses','target','promo'].forEach(function(t){
     var btn=$('sptab-'+t);if(btn)btn.classList.toggle('active',t===tab);
   });
   window._specialTab=tab;
-  if(tab==='courses')renderSpecialPage();
+  // 강좌 선택칸이 라이브러리 목록을 쓰므로 처음 한 번은 읽은 뒤 그립니다
+  if((tab==='courses'||tab==='target')&&!_splibList&&!window._splibTried){
+    window._splibTried=true;
+    var again=function(){if(window._specialTab===tab)switchSpecialTab(tab);};
+    _splibLoad().then(again,again);
+    return;
+  }
+  if(tab==='library')renderSpecialLibrary();
+  else if(tab==='courses')renderSpecialPage();
   else if(tab==='target')renderSpecialTarget();
   else if(tab==='promo')renderSpecialPromo();
 }
@@ -14391,6 +14400,186 @@ function savePromoJson(){
     });
   }catch(e){toast('❌ JSON 형식 오류: '+e.message);}
 }
+// ══ 특강 프로그램 라이브러리 — 원본은 config/specialLibrary, 시즌 특강은 복사본(config/specialClass) ══
+var _splibList=null;   // 마지막으로 읽은 원본 목록
+var _splibSel={};      // 선택한 프로그램 id
+var _splibCat='';      // 분야 필터
+var _splibBuiltin=(function(){
+  return [['파닉스 집중반','기초'],['리딩 집중반','기초'],['VOCA 집중반','어휘'],['기초 문법반','문법'],['핵심 문법 강화반','문법'],['구문독해반','독해'],['독해력 강화반','독해'],['SPEAK POP! 집중반','표현'],['영작·서술형 특강','표현'],['중등 브릿지 클래스','진학'],['중등 영어 집중반','진학'],['TOSEL 대비반','평가'],['TOSEL VOCA 대비반','평가'],['EM-TEPS 대비반','평가']].map(function(x,i){
+    var n=(i<9?'0':'')+(i+1);
+    return {id:'vp'+n,code:'VP-'+n,name:x[0],category:x[1],sessions:8,target:'',textbook:'',supplement:'',fee:'',curriculum:'',criteria:''};
+  });
+})();
+// 저장한 적이 없을 때만 기본 목록. 읽기 실패는 그대로 알려 덮어쓰지 않게 합니다.
+function _splibLoad(){
+  return db.collection('config').doc('specialLibrary').get().then(function(d){
+    var v=d.exists&&d.data()&&d.data().programs;
+    _splibList=Array.isArray(v)?v:JSON.parse(JSON.stringify(_splibBuiltin));
+    return _splibList;
+  });
+}
+function _splibChange(fn){
+  return _splibLoad().then(function(list){
+    var next=fn(list.slice());
+    return db.collection('config').doc('specialLibrary').set({programs:next}).then(function(){_splibList=next;return next;});
+  });
+}
+// 강좌 선택칸의 목록: 라이브러리 이름 + 이미 저장돼 있는 값
+function _splibOptions(current){
+  var names=_splibList?_splibList.map(function(p){return p.name;}):_specialPrograms.slice();
+  if(current&&names.indexOf(current)<0)names.push(current);
+  return names.map(function(n){return '<option value="'+_ypEsc(n)+'"'+(n===current?' selected':'')+'>'+_ypEsc(n)+'</option>';}).join('');
+}
+
+function renderSpecialLibrary(){
+  var el=$('special-area');if(!el)return;
+  if(!_splibList)el.innerHTML='<div style="padding:20px;color:var(--txt3)">⏳ 로딩 중...</div>';
+  _splibLoad().then(_splibDraw).catch(function(e){
+    if(window._specialTab==='library')el.innerHTML='<div style="padding:20px;color:#dc2626;font-size:12px">라이브러리를 불러오지 못했어요: '+_ypEsc(e.message)+'</div>';
+  });
+}
+function _splibDraw(){
+  var el=$('special-area');if(!el||window._specialTab!=='library')return;
+  var cats=[];_splibList.forEach(function(p){if(p.category&&cats.indexOf(p.category)<0)cats.push(p.category);});
+  if(_splibCat&&cats.indexOf(_splibCat)<0)_splibCat='';
+  Object.keys(_splibSel).forEach(function(id){if(!_splibList.some(function(p){return p.id===id;}))delete _splibSel[id];});
+  var chip=function(v,label){return '<button type="button" class="btn btn-xs '+(_splibCat===v?'btn-navy':'btn-outline')+'" data-cat="'+_ypEsc(v)+'" onclick="_splibCat=this.dataset.cat;_splibDraw()">'+_ypEsc(label)+'</button>';};
+  var h='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'+chip('','전체')+cats.map(function(c){return chip(c,c);}).join('')
+    +'<button class="btn btn-green btn-sm" style="margin-left:auto" onclick="_splibEdit(\'\')">+ 프로그램 추가</button></div>';
+  var rows=_splibList.filter(function(p){return !_splibCat||p.category===_splibCat;});
+  if(!rows.length)h+='<div style="text-align:center;padding:30px;color:var(--txt3);font-size:12px">프로그램이 없어요</div>';
+  h+=rows.map(function(p){
+    var id=_ypEsc(p.id);
+    var miss=[];if(!p.curriculum)miss.push('교육과정');if(!p.criteria)miss.push('평가 기준');
+    return '<div class="card" data-lib="'+id+'" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px">'
+      +'<input type="checkbox" id="lib-ck-'+id+'"'+(_splibSel[p.id]?' checked':'')+' onchange="_splibPick(\''+id+'\',this.checked)" style="width:16px;height:16px;flex-shrink:0;accent-color:var(--navy)">'
+      +'<label for="lib-ck-'+id+'" style="flex:1;min-width:0;cursor:pointer"><div style="font-size:13px;font-weight:700;color:var(--txt)">'+_ypEsc(p.name)+'</div>'
+      +'<div style="font-size:11px;color:var(--txt3)">'+_ypEsc(p.code)+' · '+_ypEsc(p.category||'-')+' · '+(p.sessions||0)+'차시'+(p.target?' · '+_ypEsc(p.target):'')+(miss.length?' · <span style="color:#d97706">'+miss.join('·')+' 미입력</span>':'')+'</div></label>'
+      +'<button class="btn btn-outline btn-xs" onclick="_splibEdit(\''+id+'\')">보기·수정</button></div>';
+  }).join('');
+  var n=Object.keys(_splibSel).length;
+  h+='<div style="position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--border)">'
+    +'<div style="display:flex;align-items:center;margin-bottom:6px"><span id="lib-count" style="font-size:12px;color:var(--txt2);flex:1">'+n+'개 프로그램 선택</span>'
+    +'<button class="btn btn-outline btn-xs" onclick="_splibSel={};_splibDraw()">초기화</button></div>'
+    +'<button class="btn btn-navy btn-block" id="lib-plan-btn" onclick="_splibPlan()"'+(n?'':' disabled style="opacity:.45"')+'>선택한 프로그램으로 특강 기획하기</button></div>';
+  el.innerHTML=h;
+}
+function _splibPick(id,on){
+  if(on)_splibSel[id]=true;else delete _splibSel[id];
+  var n=Object.keys(_splibSel).length,btn=$('lib-plan-btn');
+  if($('lib-count'))$('lib-count').textContent=n+'개 프로그램 선택';
+  if(btn){btn.disabled=!n;btn.style.opacity=n?'':'.45';}
+}
+
+function _splibField(id,label,value,ph){
+  return '<div class="field"><div class="fl">'+label+'</div><input class="fi" id="'+id+'" value="'+_ypEsc(value)+'" placeholder="'+(ph||'')+'"></div>';
+}
+function _splibArea(id,label,value,ph,rows){
+  return '<div class="field"><div class="fl">'+label+'</div><textarea class="fi" id="'+id+'" rows="'+rows+'" placeholder="'+ph+'" style="font-size:12px;line-height:1.7">'+_ypEsc(value)+'</textarea></div>';
+}
+function _splibNextCode(list){
+  var max=list.reduce(function(m,p){var x=/^VP-(\d+)$/.exec(p.code||'');return x?Math.max(m,+x[1]):m;},0)+1;
+  return 'VP-'+(max<10?'0':'')+max;
+}
+function _splibEdit(id){
+  var p=id?(_splibList||[]).find(function(x){return x.id===id;}):null;
+  if(id&&!p)return;
+  var v=p||{code:_splibNextCode(_splibList||[]),sessions:8};
+  var ov=_pdModal('<div class="mt">'+(p?'프로그램 원본 수정':'프로그램 추가')+'</div>'
+    +(p?'<div style="font-size:11px;color:var(--txt3);margin-bottom:10px;line-height:1.7">원본을 고쳐도 이미 만든 시즌 특강은 바뀌지 않아요.</div>':'')
+    +'<div class="r2">'+_splibField('lib-code','코드',v.code||'')+_splibField('lib-cat','분야',v.category||'','예: 문법')+'</div>'
+    +_splibField('lib-name','프로그램 이름',v.name||'')
+    +'<div class="r2">'+_splibField('lib-sessions','차시 수',v.sessions||'')+_splibField('lib-target','대상',v.target||'','예: 초3~초5')+'</div>'
+    +'<div class="r2">'+_splibField('lib-book','교재',v.textbook||'')+_splibField('lib-sub','부교재',v.supplement||'')+'</div>'
+    +_splibField('lib-fee','교육비',v.fee||'','예: 150,000원')
+    +_splibArea('lib-cur','교육과정 (한 줄에 한 차시)',v.curriculum||'','1차시 내용&#10;2차시 내용',8)
+    +_splibArea('lib-cri','평가 기준',v.criteria||'','예: 출석 80% 이상, 마지막 차시 평가 80점 이상',4)
+    +'<div class="btn-row"><button class="btn btn-navy btn-block" id="lib-ok">저장</button><button class="btn btn-outline btn-block" data-close>취소</button></div>'
+    +(p?'<button class="btn btn-outline btn-block btn-xs" id="lib-del" style="color:#dc2626;margin-top:8px">이 프로그램 삭제</button>':''));
+  var val=function(k){return ov.querySelector('#'+k).value.trim();};
+  ov.querySelector('#lib-ok').onclick=function(){
+    var btn=this;
+    var item={id:p?p.id:'lib_'+Date.now().toString(36),code:val('lib-code'),name:val('lib-name'),category:val('lib-cat'),sessions:parseInt(val('lib-sessions'),10)||0,
+      target:val('lib-target'),textbook:val('lib-book'),supplement:val('lib-sub'),fee:val('lib-fee'),curriculum:val('lib-cur'),criteria:val('lib-cri')};
+    if(!item.name){toast('프로그램 이름을 입력해 주세요');return;}
+    btn.disabled=true;
+    _splibChange(function(list){
+      if(list.some(function(x){return x.id!==item.id&&(x.name===item.name||(item.code&&x.code===item.code));}))throw new Error('같은 이름이나 코드의 프로그램이 있어요');
+      if(!p)return list.concat([item]);
+      if(!list.some(function(x){return x.id===item.id;}))throw new Error('삭제된 프로그램이에요');
+      return list.map(function(x){return x.id===item.id?item:x;});
+    }).then(function(){ov.remove();toast('✅ 저장했어요');_splibDraw();})
+      .catch(function(e){btn.disabled=false;toast('저장 실패: '+e.message);});
+  };
+  var del=ov.querySelector('#lib-del');
+  if(del)del.onclick=function(){
+    showConfirm('\''+p.name+'\' 원본을 삭제할까요?\n이미 만든 시즌 특강은 남아요.','삭제','취소',true).then(function(go){
+      if(!go)return;
+      return _splibChange(function(list){return list.filter(function(x){return x.id!==p.id;});}).then(function(){ov.remove();toast('삭제했어요');_splibDraw();});
+    }).catch(function(e){toast('삭제 실패: '+e.message);});
+  };
+}
+
+// 원본을 복사해 시즌 특강(주요 강좌의 한 줄)을 만듭니다
+function _splibRow(p,startDate){
+  return {program:p.name,target:p.target||'',content:'',textbook:p.textbook||'',supplement:p.supplement||'',fee:p.fee||'',
+    period:(p.sessions||0)+'차시'+(startDate?' · '+startDate.slice(5)+' 개강':''),
+    libId:p.id,code:p.code||'',sessions:p.sessions||0,curriculum:p.curriculum||'',criteria:p.criteria||'',startDate:startDate||''};
+}
+function _splibRowEmpty(r){return !r||!['program','target','content','textbook','supplement','fee','period'].some(function(k){return r[k];});}
+function _splibPlan(){
+  var picked=(_splibList||[]).filter(function(p){return _splibSel[p.id];});
+  if(!picked.length)return;
+  var now=new Date(),m=now.getMonth()+1,season=(m>=9||m<=2)?'겨울':'여름',yrs='';
+  for(var y=2024;y<=2030;y++)yrs+='<option value="'+y+'"'+(y===now.getFullYear()?' selected':'')+'>'+y+'년</option>';
+  var ov=_pdModal('<div class="mt">특강 기획하기</div>'
+    +'<div style="font-size:12px;color:var(--txt2);margin-bottom:10px;line-height:1.8">'+picked.map(function(p){return '• '+_ypEsc(p.name)+' ('+(p.sessions||0)+'차시)';}).join('<br>')+'</div>'
+    +'<div class="r2"><div class="field"><div class="fl">연도</div><select class="fi" id="lib-yr">'+yrs+'</select></div>'
+    +'<div class="field"><div class="fl">시즌</div><select class="fi" id="lib-season">'+['여름','겨울'].map(function(s){return '<option'+(s===season?' selected':'')+'>'+s+'</option>';}).join('')+'</select></div></div>'
+    +'<div class="field"><div class="fl">개강일 (선택)</div><input type="date" class="fi" id="lib-start"></div>'
+    +'<div class="btn-row"><button class="btn btn-navy btn-block" id="lib-go">시즌 특강 만들기</button><button class="btn btn-outline btn-block" data-close>취소</button></div>');
+  ov.querySelector('#lib-go').onclick=function(){
+    var btn=this,yr=parseInt(ov.querySelector('#lib-yr').value,10),sn=ov.querySelector('#lib-season').value,start=ov.querySelector('#lib-start').value;
+    var key='special_'+yr+'_'+sn,ref=db.collection('config').doc('specialClass');
+    btn.disabled=true;
+    ref.get().then(function(d){
+      var server=((d.exists&&d.data()&&d.data()[key])||[]).filter(function(r){return !_splibRowEmpty(r);});
+      var dup=picked.filter(function(p){return server.some(function(r){return r.libId===p.id;});});
+      return (dup.length?showConfirm(yr+'년 '+sn+'에 이미 있는 프로그램이 있어요: '+dup.map(function(p){return p.name;}).join(', ')+'\n한 번 더 추가할까요?','추가'):Promise.resolve(true)).then(function(go){
+        if(!go){btn.disabled=false;return;}
+        var added=picked.map(function(p){return _splibRow(p,start);}),data={};
+        data[key]=server.concat(added);
+        return ref.set(data,{merge:true}).then(function(){
+          // 화면에서 고치고 아직 저장하지 않은 내용은 남깁니다
+          if(!window._specialData)window._specialData={};
+          var local=window._specialData[key];
+          window._specialData[key]=local?local.filter(function(r){return !_splibRowEmpty(r);}).concat(JSON.parse(JSON.stringify(added))):data[key];
+          ov.remove();_splibSel={};
+          window._specialYr=yr;window._specialSeason=sn;
+          toast('✅ '+yr+'년 '+sn+' 특강에 '+added.length+'개를 만들었어요');
+          switchSpecialTab('courses');
+        });
+      });
+    }).catch(function(e){btn.disabled=false;toast('저장 실패: '+e.message);});
+  };
+}
+
+// 시즌 특강 한 줄의 교육과정·평가 기준 (원본과 따로 저장)
+function _splibSeasonDetail(idx){
+  var key='special_'+window._specialYr+'_'+window._specialSeason;
+  var row=((window._specialData||{})[key]||[])[idx]||{};
+  var ov=_pdModal('<div class="mt">'+_ypEsc(row.program||'특강')+' · 교육과정과 평가</div>'
+    +'<div style="font-size:11px;color:var(--txt3);margin-bottom:10px;line-height:1.7">'+window._specialYr+'년 '+window._specialSeason+' 특강에만 적용돼요. 라이브러리 원본은 바뀌지 않아요.</div>'
+    +_splibArea('lib-s-cur','교육과정 (한 줄에 한 차시)',row.curriculum||'','1차시 내용&#10;2차시 내용',10)
+    +_splibArea('lib-s-cri','평가 기준',row.criteria||'','평가 방법과 통과 기준',5)
+    +'<div class="btn-row"><button class="btn btn-navy btn-block" id="lib-s-ok">저장</button><button class="btn btn-outline btn-block" data-close>취소</button></div>');
+  ov.querySelector('#lib-s-ok').onclick=function(){
+    updateSpecialRow(idx,'curriculum',ov.querySelector('#lib-s-cur').value.trim());
+    updateSpecialRow(idx,'criteria',ov.querySelector('#lib-s-cri').value.trim());
+    ov.remove();saveSpecialData();
+  };
+}
+
 function deleteSpecialRow(idx){
   var key='special_'+window._specialYr+'_'+window._specialSeason;
   if(!window._specialData[key])return;
