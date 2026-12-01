@@ -136,6 +136,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .bi.tm .lb{flex:1 1 140px}
 .bx.wait{border-color:#D9D2C3;background:#F2EEE4}
 .itm-r{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}
+.itm-l{font-size:13px;font-weight:800;color:#6B6558;margin-right:-2px}
 .itm-v{font-size:26px;font-weight:900;line-height:1.1;min-width:76px;text-align:right;color:#1F2433;font-variant-numeric:tabular-nums}
 .itm-r button{min-height:40px;padding:0 12px;background:transparent;border:2px solid #A59E8E;color:#1F2433;border-radius:10px;font-size:14px;font-weight:800;white-space:nowrap}
 /* ── 호출 알림 ── */
@@ -340,7 +341,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-bj</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-bl</div>
   </div>
 </div>
 
@@ -1425,7 +1426,7 @@ function itemHtml(it,si,ii){
     var tr=_itmOf(it.id),on2=!!LOG.e[it.id],fin=on2||!!tr.f,run=!!tr.s,sec_=Math.floor(_itmMs(tr)/1000);
     var bt=function(fn,txt){return '<button type="button" onclick="'+fn+'('+si+','+ii+')">'+txt+'</button>';};
     var bts=fin?bt('itmReset','↺ 다시 재기'):(run?bt('itmToggle','⏸ 멈춤')+bt('itmDone','✓ 완료'):bt('itmToggle',sec_||tr.a?'▶ 계속':'▶ 시작')+(tr.a?bt('itmDone','✓ 완료'):''))+bt('itmReset','↺ 다시 재기');
-    return '<div class="bi tm'+(on2?' ok':(run?' run':(fin?' fin':'')))+'"><button class="bx'+(on2?' on':(fin?'':' wait'))+'" aria-label="'+esc(it.l)+(on2?' 완료':' 미완료')+'" onclick="toggle('+si+','+ii+')">'+chk+'</button><span class="lb">'+esc(it.l)+(it.hint?'<small class="hn">'+esc(it.hint)+'</small>':'')+'</span><span class="itm-r"><span class="itm-v" data-itm="'+esc(it.id)+'">'+_itmFmt(_itmMs(tr))+'</span>'+bts+'</span></div>';
+    return '<div class="bi tm'+(on2?' ok':(run?' run':(fin?' fin':'')))+'"><button class="bx'+(on2?' on':(fin?'':' wait'))+'" aria-label="'+esc(it.l)+(on2?' 완료':' 미완료')+'" onclick="toggle('+si+','+ii+')">'+chk+'</button><span class="lb">'+esc(it.l)+(it.hint?'<small class="hn">'+esc(it.hint)+'</small>':'')+'</span><span class="itm-r"><span class="itm-l">타이머</span><span class="itm-v" data-itm="'+esc(it.id)+'">'+_itmFmt(_itmMs(tr))+'</span>'+bts+'</span></div>';
   }
   // call: 검사 받기
   var c=checks[it.l],st=c?c.status:'none',cls='cbtn',small='',cancel='',dis='';
@@ -1684,7 +1685,7 @@ function sbCredit(total){
   var ref=sbRef(),date=S.date,dr=db.collection('stampBook').doc(S.sid);
   if(SB.busy[ref]){SB.q[ref]=total;return;}
   SB.busy[ref]=1;delete SB.q[ref];
-  db.runTransaction(function(tx){return tx.get(dr).then(function(d){
+  _sbCurSty().then(function(sty){return db.runTransaction(function(tx){return tx.get(dr).then(function(d){
     if(!d.exists)return null;var b=d.data();if(!b.since||date<b.since)return null;
     var bal=b.bal||0,got=Object.assign({},b.got||{}),prev=got[ref]||0,delta=total-prev;
     if(delta===0)return {bal:bal,add:0};
@@ -1694,19 +1695,29 @@ function sbCredit(total){
     bal+=delta;
     var log=sbMonth(b.log).concat([{t:Date.now(),d:date,k:'cc',n:delta,r:ref}]);if(log.length>30)log=log.slice(-30);
     var mo=Object.assign({},b.mo||{}),mk=date.slice(0,7),m=Object.assign({in:0,out:0},mo[mk]||{});m.in+=delta;mo[mk]=m;
-    tx.set(dr,{bal:bal,log:log,got:got,mo:mo,upd:Date.now()},{mergeFields:['bal','log','got','mo','upd']});
+    tx.set(dr,{bal:bal,log:log,got:got,mo:mo,sl:_slFix(b.sl,bal-delta,bal,sty),upd:Date.now()},{mergeFields:['bal','log','got','mo','sl','upd']});
     return {bal:bal,add:delta};
-  });}).then(function(r){
+  });});}).then(function(r){
     SB.busy[ref]=0;if(r){SB.ok[ref]=total;SB.res=r;sbPaint();}
     if(SB.q[ref]!==undefined&&SB.q[ref]!==SB.ok[ref])sbCredit(SB.q[ref]);
   }).catch(function(e){SB.busy[ref]=0;console.warn('[stamp]',e);});
+}
+var _sbStyCache={t:0,n:0};
+function _sbCurSty(){   // 선생님이 정한 '지금 스탬프 모양' 번호 (그림·색을 바꾼 횟수)
+  if(Date.now()-_sbStyCache.t<30000)return Promise.resolve(_sbStyCache.n);
+  return db.collection('config').doc('stampBook').get().then(function(d){var s=d.exists&&d.data().styles;_sbStyCache={t:Date.now(),n:Array.isArray(s)&&s.length?Math.min(8,s.length-1):0};return _sbStyCache.n;}).catch(function(){return _sbStyCache.n||0;});
+}
+function _slFix(sl,oldBal,newBal,sty){
+  var s=String(sl||'').slice(0,oldBal),k;while(s.length<oldBal)s+='0';
+  if(newBal>oldBal){for(k=oldBal;k<newBal;k++)s+=String(sty);}else s=s.slice(0,Math.max(0,newBal));
+  return s;
 }
 function sbEnsure(total){if(!(total>=0)||!S)return;if(SB.ok[sbRef()]===total)return;sbCredit(total);}
 function sbHtml(){var r=SB.res;if(!r)return '';return '<span style="display:flex;align-items:center;gap:6px"><img src="'+SB_ST+'" style="width:22px;height:22px" alt="">내 스탬프북</span><b>'+(r.add>0?'+'+r.add+' → ':(r.add<0?r.add+' → ':''))+r.bal+'개</b>';}
 function sbStrip(){return '<div id="sbStrip" class="sbs">'+sbHtml()+'</div>';}
 function sbPaint(){var e=$('sbStrip');if(e)e.innerHTML=sbHtml();}
 function rwTotal(st){var a=(st.picks&&st.picks.length)?st.picks:[st.pick],b=st.base||0;a.forEach(function(i){var c=st.cards&&st.cards[i];if(c&&c.t==='stamp')b+=(c.bonus||0);});return b;}
-function rwCfg(){var c=S&&S.data&&S.data.rw;return (c&&c.enabled!==0&&Array.isArray(c.conds)&&c.conds.length&&Array.isArray(c.prizes)&&c.prizes.length)?c:null;}
+function rwCfg(){var c=S&&S.data&&S.data.rw;return (c&&c.enabled!==0&&Array.isArray(c.conds)&&c.conds.length&&Array.isArray(c.prizes)&&c.prizes.some(function(p){return p.on!==0;}))?c:null;}
 function rwOn(){var c=rwCfg();if(!c||!S)return false;var last=!(S.ses&&S.ses.length>=2)||S.sess===S.ses.length;return last&&(c.days||[]).indexOf(new Date().getDay())>=0;}
 function rwClearTm(){RW.tm.forEach(clearTimeout);RW.tm=[];}
 function rwStd(c){
@@ -1817,17 +1828,17 @@ function rwIc(c){var n=c.n||'';if(c.t==='special')return '🏆';if(c.t==='stamp'
 function rwLab(c){return c.t==='stamp'?'스탬프 +'+c.bonus:esc(c.n);}
 function rwConfetti(){var st=$('rwStage');if(!st)return;var cs=['#ffe14d','#ff5ea8','#5ee0ff','#7cff6b','#fff'];for(var i=0;i<46;i++){var d=document.createElement('i');d.className='cf';d.style.left=Math.random()*100+'%';d.style.background=cs[i%5];d.style.animationDelay=Math.random()*.5+'s';st.appendChild(d);}setTimeout(function(){document.querySelectorAll('#rwStage .cf').forEach(function(x){x.remove();});},2800);}
 function rwRoll(){
-  var c=rwCfg(),tot=0;c.prizes.forEach(function(p){tot+=Math.max(0,p.w);});
+  var c=rwCfg(),tot=0,PZ=c.prizes.filter(function(p){return p.on!==0;});PZ.forEach(function(p){tot+=Math.max(0,p.w);});
   if(!tot)return {n:'스탬프',t:'stamp',bonus:1};
-  var r=Math.random()*tot,p=c.prizes[0];
-  for(var i=0;i<c.prizes.length;i++){r-=Math.max(0,c.prizes[i].w);if(r<0){p=c.prizes[i];break;}}
-  var o={n:p.n,t:p.t};if(p.t==='stamp'){var a=Math.max(1,c.bmin||1),b=Math.max(a,c.bmax||5);o.bonus=a+Math.floor(Math.random()*(b-a+1));}
+  var r=Math.random()*tot,p=PZ[0];
+  for(var i=0;i<PZ.length;i++){r-=Math.max(0,PZ[i].w);if(r<0){p=PZ[i];break;}}
+  var o={n:p.n,t:p.t};if(p.t==='stamp'){if(p.cnt>0)o.bonus=Math.min(9,p.cnt|0);else{var a=Math.max(1,c.bmin||1),b=Math.max(a,c.bmax||5);o.bonus=a+Math.floor(Math.random()*(b-a+1));}}   // 정한 개수 그대로 (옛 설정만 범위에서 무작위)
   return o;
 }
 function rwFront(){return '<div class="face front"><span class="qm">?</span></div>';}
 function rwBack(c){
   var cf=rwCfg(),th=c.t==='special'?'special':(c.t==='stamp'?'stamp':(c.t==='coupon'?'coupon':'snack'));
-  var tot=cf.prizes.reduce(function(x,p){return x+Math.max(0,p.w);},0)||1,pr=cf.prizes.filter(function(p){return p.n===c.n;})[0],sh=pr?pr.w/tot:1;
+  var tot=cf.prizes.reduce(function(x,p){return x+(p.on!==0?Math.max(0,p.w):0);},0)||1,pr=cf.prizes.filter(function(p){return p.n===c.n&&p.on!==0;})[0],sh=pr?pr.w/tot:1;
   var rar=c.t==='special'?'<div class="rar leg">★ LEGEND ★</div>':(sh<0.1?'<div class="rar rare">★ RARE ★</div>':'');
   return '<div class="face back th-'+th+'"><div class="bk-top">✦ GOLD CARD ✦</div><div class="gem"><span>'+rwIc(c)+'</span></div><div class="rb">'+rwLab(c)+'</div>'+rar+'</div>';
 }
@@ -2021,7 +2032,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1111-bj";
+var APP_BUILD="1111-bl";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
