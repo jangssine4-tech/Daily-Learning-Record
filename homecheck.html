@@ -67,6 +67,13 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
 .spn{text-align:center;color:var(--ink2);font-size:13px;font-weight:700;margin:2px 0 12px}
 .spb.sdn{margin-bottom:12px}
 .spf{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#fff}
+.rbx{background:#fff;border:2px solid #CFE3DB;border-radius:16px;padding:10px;margin-bottom:8px}
+.rbh{font-size:13px;color:#51675F;margin:0 4px 8px}
+.rbo{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin-top:6px;padding:8px 12px;border-radius:12px;border:2px solid #D5DEDA;background:#fff;color:#1F2433;font:800 15px inherit;font-family:inherit;text-align:left;cursor:pointer}
+.rbo i{width:18px;height:18px;border-radius:50%;border:2px solid #8A9C95;flex:none}
+.rbo.on{border-color:#16795F;background:#E3F3EC}.rbo.on i{border:6px solid #16795F;background:#fff}
+.rbo:disabled{cursor:default}.rbo:disabled:not(.on){background:#EFF1F0;color:#5B6662}
+.rbo small{display:block;font-size:12px;font-weight:600;margin-top:2px}
 .sec{background:#fff;border-radius:20px;margin-bottom:12px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.03)}
 .sh{flex-wrap:wrap;padding:9px 16px;min-height:46px;background:var(--g2);color:#fff;font-weight:800;font-size:16px;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .sh{justify-content:flex-start}.sh .st{flex:0 1 auto;min-width:0}.sh .sr{font-size:13px;font-weight:700;color:#CFEFE2;line-height:1.3;min-width:0}.sh .st small{display:block;margin-top:2px}
@@ -399,7 +406,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
   <div class="lvrow"><span class="lv" id="hLv" style="display:none"></span></div>
   <div class="net" id="net" role="status"></div>
   <div id="body"></div>
-<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1111-zzm</div>
+<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1111-zzn</div>
 </div></div>
 
 <div class="vr" id="vr"><div class="vt" id="vrT"></div><video id="vrV" playsinline muted></video><div class="vs" id="vrS"></div><div class="vb" id="vrB"></div></div>
@@ -727,13 +734,79 @@ function watchLog(){
   if(!k)return;
   unsubL=db.collection('homeLogs').doc(k).onSnapshot(function(d){
     if(logKey!==k)return;
-    var data=d.exists?d.data():{};var pe=(pendingE&&pendingE.k===k)?pendingE:null;LOG={e:pe?pe.e:(data.e||{}),tm:pe?pe.tm:(data.tm||{}),nr:pe?pe.nr:(data.nr||0),sp:pe?pe.sp:(data.sp||null)};render();
+    var data=d.exists?d.data():{};var pe=(pendingE&&pendingE.k===k)?pendingE:null;LOG={e:pe?pe.e:(data.e||{}),tm:pe?pe.tm:(data.tm||{}),nr:pe?pe.nr:(data.nr||0),sp:pe?pe.sp:(data.sp||null),ld:!d.metadata.fromCache};render();
   },function(){});
 }
 function logout(){
   if(unsubR){unsubR();unsubR=null;}if(unsubL){unsubL();unsubL=null;}if(unsubU){unsubU();unsubU=null;}UPL={};if(unsubK){unsubK();unsubK=null;}
   try{localStorage.removeItem('hc_sid');}catch(e){}
   S=null;R=null;pkClose();SBK.d=null;SBK.sid=null;SBK.t=0;try{sbClose();}catch(e){}LOG={e:{},tm:{}};logKey='';pin='';paintDots();$('err').textContent='';show('sLogin');
+}
+/* ── Reader's Bank: '본문 내용 영어로 말해보기'와 '요약한 내용 말해보기'는 둘 중 하나만 해요 ──
+   고르지 않은 항목은 R.secs 에서 빼서 숙제 수·순서·일지 연동에 포함하지 않아요.
+   지난번 숙제에서 요약을 했으면 이번에는 요약을 고를 수 없어요. 기록: homeLogs/{학생ID__rbpick}.h[레슨] = {p:'main'|'sum', at} */
+var RB={sid:null,h:{},ready:false,sel:{}};
+function rbLocal(){return 'hc_rb_'+S;}
+function rbLoad(){
+  if(!S||RB.sid===S)return;
+  var sid=S;RB={sid:sid,h:{},ready:false,sel:{}};
+  var loc={};try{loc=JSON.parse(localStorage.getItem(rbLocal()))||{};}catch(e){}
+  var done=function(h){if(RB.sid!==sid||RB.ready)return;RB.h=h;RB.ready=true;render();};
+  var t=setTimeout(function(){done(loc);},5000);
+  db.collection('homeLogs').doc(sid+'__rbpick').get().then(function(d){clearTimeout(t);done((d.exists&&d.data().h)||{});})
+    .catch(function(e){console.warn('[말하기 선택 기록]',e);clearTimeout(t);done(loc);});
+}
+function rbPair(secs){
+  if(!R||R.key!=="Reader's Bank")return null;
+  var m=null,s=null;
+  secs.forEach(function(sec){(sec.items||[]).forEach(function(it){var l=String(it.l||'').replace(/\s+/g,'');if(/요약.*말해/.test(l)){if(!s)s=it;}else if(/본문내용영어로말해/.test(l)){if(!m)m=it;}});});
+  return m&&s?{main:m,sum:s}:null;
+}
+function rbHas(id){return !!(LOG.e[id]||(UPL[id]||[]).length||UPB[id]);}
+function rbPrev(){   // 이번 레슨을 뺀, 가장 최근에 한 말하기
+  var cur=safe(R.les),best=null;
+  Object.keys(RB.h).forEach(function(k){if(k!==cur&&RB.h[k]&&(!best||RB.h[k].at>best.at))best=RB.h[k];});
+  return best?best.p:'';
+}
+function rbState(p){
+  var done=rbHas(p.sum.id)?'sum':(rbHas(p.main.id)?'main':'');
+  var blocked=!done&&rbPrev()==='sum';
+  var sel='';try{sel=RB.sel[logKey]||localStorage.getItem('hc_rbsel_'+logKey)||'';}catch(e){sel=RB.sel[logKey]||'';}
+  return {done:done,blocked:blocked,pick:done||(blocked?'main':(RB.ready?sel:''))};
+}
+function rbApply(){
+  if(!R)return;
+  if(!R._raw)R._raw=R.secs||[];
+  var p=rbPair(R._raw);if(!p){R.secs=R._raw;R._rb=null;return;}
+  rbLoad();
+  var st=rbState(p),use=st.pick==='sum'?p.sum:p.main;
+  R._rb={p:p,st:st,id:use.id};
+  R.secs=R._raw.map(function(sec){
+    var o=Object.assign({},sec);o.items=[];
+    (sec.items||[]).forEach(function(it){if(it.id===p.main.id)o.items.push(use);else if(it.id!==p.sum.id)o.items.push(it);});
+    return o;
+  }).filter(function(sec){return sec.items.length;});
+}
+function rbPick(which){
+  var b=R&&R._rb;if(!b||b.st.done||!RB.ready||(which==='sum'&&b.st.blocked))return;
+  RB.sel[logKey]=which;try{localStorage.setItem('hc_rbsel_'+logKey,which);}catch(e){}
+  render();
+}
+function rbHtml(){
+  var b=R._rb,st=b.st;
+  var op=function(k,it){
+    var on=st.pick===k,off=(k==='sum'&&st.blocked)||(!!st.done&&st.done!==k);
+    return '<button type="button" class="rbo'+(on?' on':'')+'"'+(off||st.done||!RB.ready?' disabled':'')+' aria-pressed="'+on+'" onclick="rbPick(\''+k+'\')"><i></i><span>'+esc(it.l)+(k==='sum'&&st.blocked?'<small>지난번에 골라서 이번엔 쉬어요</small>':'')+'</span></button>';
+  };
+  return '<div class="rbx"><div class="rbh">둘 중 <b>하나만</b> 하면 돼요'+(st.pick?'':' · 먼저 골라 주세요')+'</div>'+op('main',b.p.main)+op('sum',b.p.sum)+'</div>';
+}
+function rbSync(){   // 실제로 한 것을 기록해요 (체크를 풀면 기록도 지워요)
+  var b=R&&R._rb;if(!b||!RB.ready||!LOG.ld||!R.les)return;
+  var k=safe(R.les),p=LOG.e[b.p.sum.id]?'sum':(LOG.e[b.p.main.id]?'main':''),old=RB.h[k];
+  if((old?old.p:'')===p)return;
+  if(p)RB.h[k]={p:p,at:Date.now()};else delete RB.h[k];
+  try{localStorage.setItem(rbLocal(),JSON.stringify(RB.h));}catch(e){}
+  db.collection('homeLogs').doc(S+'__rbpick').set({sid:S,key:R.key,h:RB.h,upd:Date.now()}).catch(function(e){console.warn('[말하기 선택 저장]',e);});
 }
 function counts(){
   var n=0,d=0,L={hwBook:{n:0,d:0},hwVideo:{n:0,d:0},hwPhoto:{n:0,d:0}};
@@ -982,6 +1055,7 @@ window.addEventListener('message',function(ev){
 });
 function render(){
   if(!R)return;
+  rbApply();rbSync();
   $('hName').textContent=R.name+' 학생';
   var dd=new Date(),wk=['일','월','화','수','목','금','토'][dd.getDay()];
   $('hDate').textContent=(dd.getMonth()+1)+'월 '+dd.getDate()+'일 ('+wk+')';
@@ -1008,6 +1082,7 @@ function render(){
   var sl=secLock(s);
   s.items.forEach(function(it){
     var done=!!LOG.e[it.id],open=done||(it.id===G.cur&&!sl),cls=done?'':(open?' cur':' lk');
+    if(R._rb&&it.id===R._rb.id){h+=rbHtml();if(!R._rb.st.pick)return;}   // 고르기 전에는 체크·녹화 칸이 나오지 않아요
     if(it.link==='hwPhoto'||it.link==='hwVideo'){h+=photoHtml(it,cls,open);return;}
     h+='<button class="it'+(done?' on':'')+cls+'"'+(open?' onclick="tog(\''+esc(it.id)+'\')"':' disabled')+'><span class="cb"><svg><use href="#i-check"/></svg></span><span class="tx">'+esc(it.l)+(it.hint?'<em>'+esc(it.hint)+'</em>':'')+'</span>'+(it.link==='hwVideo'?'<span class="vd">영상</span>':(it.link==='hwPhoto'?'<span class="vd" style="background:#EEE8FA;color:#6B4FB5">사진</span>':''))+'</button>';
   });
@@ -1405,7 +1480,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1111-zzm";
+var APP_BUILD="1111-zzn";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}

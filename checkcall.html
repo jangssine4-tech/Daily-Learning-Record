@@ -130,6 +130,17 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 @keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(14,159,110,.5)}50%{box-shadow:0 0 0 10px rgba(14,159,110,0)}}
 .hint{margin-top:18px;color:#4A4F5E;font-size:15px;text-align:center}
 
+/* ── 타이머 항목 (작은 남색 막대) ── */
+.itm{background:#fff;border:2px solid #fff;border-radius:18px;padding:10px 12px;margin-bottom:10px}
+.itm.run{background:#FFF1D6;border-color:#E9B04A}.itm.ok{background:#E3F1EE;border-color:#BFE0D9}
+.itm-lb{font-size:clamp(15px,3.1vw,19px);font-weight:700;color:#1F2433;margin:0 2px 8px;line-height:1.25}
+.itm-lb .hn{display:block;margin-top:3px;font-size:13px;font-weight:500;color:#6B6458}
+.itm-bar{display:flex;align-items:center;gap:10px;background:#0b2c5c;color:#fff;border-radius:10px;padding:6px 10px}
+.itm-t{min-width:92px;text-align:center}.itm-c{font-size:11px;font-weight:800;color:#93c5fd}
+.itm-v{font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+.itm-b{display:flex;gap:6px;flex-wrap:wrap;flex:1;justify-content:flex-end}
+.itm-b button{min-height:40px;padding:0 12px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;font-size:14px;font-weight:800;white-space:nowrap}
+
 /* ── 호출 알림 ── */
 #call{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:clamp(18px,5vw,40px);color:#fff;background:radial-gradient(120% 90% at 50% 0%,#24336A 0%,var(--ink) 60%)}
 #call.on{display:flex;animation:fadein .25s ease-out}
@@ -332,7 +343,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-bf</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-bg</div>
   </div>
 </div>
 
@@ -541,6 +552,8 @@ function ccResolve0(plan,level,progress){
       var _dit={id:id,t:'dict',l:lab};var _dlk=r.lk!==undefined?r.lk:'dict';if(_dlk)_dit.link=_dlk;sec.items.push(_dit);
     }else if(ty==='test'){
       sec.items.push({id:id,t:'test',l:lab+note});
+    }else if(ty==='timer'){
+      sec.items.push({id:id,t:'timer',l:lab+note,hint:r.h||''});
     }else if(ty==='call'){
       sec.items.push({id:id,t:'call',l:lab+note,to:r.to==='book'?'book':'tablet',hint:r.h||''});
     }else{
@@ -740,6 +753,7 @@ async function switchSess(n){
   try{localStorage.setItem('cc_sess',JSON.stringify({d:S.date,s:S.sid,n:n}));}catch(e){}
   if(!LOG.endAt||_psOpen()){try{var _su={endAt:LOG.endAt||Date.now()};if(_psOpen())_su.ps=_psClosed();await logRef().set(_su,{merge:true});}catch(e){}}
   var sid=S.sid,data=S.data;
+  try{itmStopAll();}catch(e){}
   closeSessListeners();
   openSession(sid,data,n);
 }
@@ -867,7 +881,7 @@ function carryItems(base){
   (S.secs||[]).forEach(function(sec){
     if(sec.k==='hw')return;
     sec.items.forEach(function(it){
-      if(it.role||it.t==='call'||it.t==='dict')return;
+      if(it.role||it.t==='call'||it.t==='dict'||it.t==='timer')return;   // 타이머는 오늘 새로 재요
       if(it.link==='hwPrep'||it.link==='hwBook'||it.link==='hwVideo')return;
       by[_ck(sec,it)]=it;
     });
@@ -886,6 +900,7 @@ function carryItems(base){
 function rfApp(){try{toast('새로고침 중이에요…');}catch(e){}setTimeout(function(){location.reload();},250);}
 function logout(){
   var _atPc=!!$('pcm');pcClose();
+  try{itmStopAll();}catch(e){}
   try{rwClose();RW.prev=null;}catch(e){}
   if(S){try{
     var lu={fl:flagsDoc(true)};if(!LOG.endAt)lu.endAt=Date.now();
@@ -915,7 +930,7 @@ function hwNaList(){return (LOG&&LOG.hwna)||[];}
 function _naItem(it){return (it.t==='ox'||it.t==='check')&&/^hw(Book|Video|Photo)$/.test(it.link||'')&&hwNaList().indexOf(it.link)>=0;}
 function itemDone(it){
   if(_naItem(it))return true;
-  if(it.t==='check')return !!LOG.e[it.id];
+  if(it.t==='check'||it.t==='timer')return !!LOG.e[it.id];
   if(it.t==='call'){var c=checks[it.l];return !!(c&&c.status==='done');}
   var v=LOG.v[it.id];
   if(it.t==='number')return v!==undefined&&v!=='';
@@ -924,7 +939,7 @@ function itemDone(it){
   return false;
 }
 function secProg(sec){
-  var cnt=sec.items.filter(function(i){return !i.role&&(i.t==='check'||i.t==='call');});   // 시작·끝은 제목 옆 버튼이라 세지 않아요
+  var cnt=sec.items.filter(function(i){return !i.role&&(i.t==='check'||i.t==='call'||i.t==='timer');});   // 시작·끝은 제목 옆 버튼이라 세지 않아요
   if(!cnt.length)cnt=sec.items;
   return {d:cnt.filter(itemDone).length,n:cnt.length};
 }
@@ -934,7 +949,7 @@ function _skipped(sec){return !!(LOG.sk&&LOG.sk[String(sec.title||'').trim()]);}
 function _optTest(i){return !i.role&&i.t==='check'&&/시험|test/i.test(String(i.l||''));}
 function secOk(sec){
   if(_skipped(sec))return true;
-  var cnt=sec.items.filter(function(i){return !i.role&&(i.t==='check'||i.t==='call')&&!_optTest(i);});
+  var cnt=sec.items.filter(function(i){return !i.role&&(i.t==='check'||i.t==='call'||i.t==='timer')&&!_optTest(i);});
   if(!cnt.length){var p=secProg(sec);return p.n>0&&p.d===p.n;}
   return cnt.every(itemDone);
 }
@@ -1074,6 +1089,7 @@ function pcSave(a,to,base){
     var cr={e:{},v:{},ik:{},ce:{},n:0};
     if(base){try{applySecs();cr=carryItems(base);}catch(e){console.warn(e);}}
     n=cr.n;
+    if(LOG.tmr&&Object.keys(LOG.tmr).length){var _td={};Object.keys(LOG.tmr).forEach(function(k){_td[k]=del;});u.tmr=_td;LOG.tmr={};}
     ['e','v','ik','ce'].forEach(function(f){
       var o={};Object.keys(old[f]).forEach(function(k){o[k]=del;});
       Object.keys(cr[f]).forEach(function(k){o[k]=cr[f][k];LOG[f][k]=cr[f][k];});
@@ -1233,7 +1249,7 @@ function applySecs(){
 // 항목 번호(id)는 계획표 위치에 따라 달라질 수 있어서, 구역 제목+항목 이름이 같은 옛 항목의 번호를 그대로 빌려 써요. (checkLogs.ik 에 번호↔이름을 기억해요)
 function _ck(sec,it){return String(sec.title||'').replace(/\s+/g,' ').trim()+'|'+String(it.l||'').replace(/\s+/g,' ').trim();}
 function _aliasIds(secs){
-  var ik=LOG.ik||{},byCk={},used={},has=function(id){return LOG.e[id]!==undefined||LOG.v[id]!==undefined;};
+  var ik=LOG.ik||{},byCk={},used={},has=function(id){return LOG.e[id]!==undefined||LOG.v[id]!==undefined||!!(LOG.tmr&&LOG.tmr[id]);};
   Object.keys(ik).forEach(function(id){if(has(id)){(byCk[ik[id]]=byCk[ik[id]]||[]).push(id);}});
   secs.forEach(function(sec){sec.items.forEach(function(it){if(it.t!=='call')used[it.id]=1;});});
   var seen={},rec={};
@@ -1334,6 +1350,12 @@ function itemHtml(it,si,ii){
     var d=LOG.v[it.id]||{},lastT='';try{lastT=localStorage.getItem('cc_dt')||'';}catch(e){}
     return '<div class="bi sc"><span class="lb">'+esc(it.l)+'</span><span class="nu"><input class="nn pl" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-id="'+esc(it.id)+'" data-k="c"'+(_startLocked(S.secs[si],it,true)?' readonly onfocus="_lockedById(this.dataset.id)" onclick="_lockedById(this.dataset.id)"':'')+' value="'+(d.c===undefined?'':esc(d.c))+'" placeholder="맞은 개수" oninput="dictIn(this)" onchange="dictIn(this,1)" aria-label="맞은 개수"> / <input class="nn pl" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-id="'+esc(it.id)+'" data-k="t"'+(_startLocked(S.secs[si],it,true)?' readonly onfocus="_lockedById(this.dataset.id)" onclick="_lockedById(this.dataset.id)"':'')+' value="'+(d.t===undefined?esc(lastT):esc(d.t))+'" placeholder="전체 개수" oninput="dictIn(this)" onchange="dictIn(this,1)" aria-label="전체 개수">개</span><button class="skb" onclick="numSkip(\''+esc(it.id)+'\')">시험이 없어요</button><span class="t">'+tm+'</span></div>';
   }
+  if(it.t==='timer'){
+    var tr=_itmOf(it.id),done=!!LOG.e[it.id],run=!!tr.s,sec_=Math.floor(_itmMs(tr)/1000);
+    var bt=function(fn,txt){return '<button type="button" onclick="'+fn+'('+si+','+ii+')">'+txt+'</button>';};
+    var bts=done?bt('itmReset','↺ 다시 재기'):(run?bt('itmToggle','⏸ 멈춤')+bt('itmDone','✓ 완료'):bt('itmToggle',sec_||tr.a?'▶ 계속':'▶ 시작')+(tr.a?bt('itmDone','✓ 완료'):''))+bt('itmReset','↺ 초기화');
+    return '<div class="itm'+(done?' ok':(run?' run':''))+'"><div class="itm-lb">'+esc(it.l)+(it.hint?'<small class="hn">'+esc(it.hint)+'</small>':'')+'</div><div class="itm-bar"><div class="itm-t"><div class="itm-c">'+(done?'완료 ✓':'타이머')+'</div><div class="itm-v" data-itm="'+esc(it.id)+'">'+_itmFmt(_itmMs(tr))+'</div></div><div class="itm-b">'+bts+'</div></div></div>';
+  }
   // call: 검사 받기
   var c=checks[it.l],st=c?c.status:'none',cls='cbtn',small='',cancel='',dis='';
   if(st==='waiting'){cls+=' wait';small='선생님을 호출 중';cancel='<span class="cx" role="button" onclick="event.stopPropagation();cancelReq('+si+','+ii+')">취소</span>';}
@@ -1392,6 +1414,51 @@ function goSec(i){
   if(i>curSec){var bl=_nextBlock(i);if(bl){var wy=_whyBlock(bl);_nmodal((/[A-Za-z0-9\uAC00-\uD7A3]$/.test(String(bl.title).trim())?bl.title:'“'+bl.title+'”')+_eul(bl.title)+' 먼저 끝내요',wy.m,wy.d);return;}}
   curSec=i;render();var l=$('list');if(l)window.scrollTo({top:0,behavior:'smooth'});}
 document.addEventListener('focusout',function(e){if(e.target&&e.target.tagName==='INPUT'&&S){setTimeout(render,80);}});
+
+/* ── 타이머 항목: checkLogs.tmr[항목] = {l:이름, s:재기 시작한 때, a:쌓인 시간, p:멈춤 횟수, h:지난 시도, f:완료한 때} ──
+   초기화·다시 재기를 해도 지난 시도는 h 에 남아 선생님 학습 일지에 보여요 */
+function _itmOf(id){var r=(LOG.tmr&&LOG.tmr[id])||{};return {l:r.l||'',s:r.s||0,a:r.a||0,p:r.p||0,h:r.h||[],f:r.f||0};}
+function _itmMs(r){return Math.max(0,r.a+(r.s?Date.now()-r.s:0));}
+function _itmFmt(ms){var s=Math.floor(ms/1000);return ('0'+Math.floor(s/60)).slice(-2)+':'+('0'+s%60).slice(-2);}
+function _itmSave(map){
+  var u={date:S.date,studentId:S.sid,studentName:S.name,tmr:map};if(S.sess===2)u.sess=2;
+  LOG.tmr=Object.assign({},LOG.tmr||{},map);
+  var ik={};(S.secs||[]).forEach(function(sec){sec.items.forEach(function(it){if(map[it.id])ik[it.id]=_ck(sec,it);});});
+  if(Object.keys(ik).length){u.ik=ik;LOG.ik=Object.assign({},LOG.ik||{},ik);}
+  logRef().set(u,{merge:true}).catch(function(e){console.error(e);toast('저장하지 못했어요. 다시 눌러 주세요');});
+}
+function itmToggle(si,ii){
+  initAudio();var sec=S.secs[si],it=sec.items[ii],r=_itmOf(it.id);if(LOG.e[it.id])return;
+  if(r.s){r.a=_itmMs(r);r.s=0;r.p++;}
+  else{if(_startLocked(sec,it))return;r.s=Date.now();if(_psOpen())commit(null,null);}   // 전체 멈춤 중이었으면 다시 시작
+  r.l=it.l;var m={};m[it.id]=r;_itmSave(m);render();
+}
+function itmDone(si,ii){
+  initAudio();var sec=S.secs[si],it=sec.items[ii],r=_itmOf(it.id);if(LOG.e[it.id]||_startLocked(sec,it))return;
+  var ms=_itmMs(r);if(ms<1000){toast('먼저 ▶ 시작을 눌러 시간을 재 주세요');return;}
+  r.a=ms;r.s=0;r.f=Date.now();r.l=it.l;var m={};m[it.id]=r;_itmSave(m);
+  var o={};o[it.id]=r.f;commit(o,null);
+  var o2={},v2={};_syncEnd(sec,o2,v2);if(Object.keys(o2).length||Object.keys(v2).length)commit(o2,v2);
+  render();
+}
+function itmReset(si,ii){
+  initAudio();var sec=S.secs[si],it=sec.items[ii],r=_itmOf(it.id),done=!!LOG.e[it.id],ms=_itmMs(r);
+  if(ms<1000&&!done&&!r.s)return;
+  if(!confirm(done?'다시 잴까요? 지금 기록은 선생님께 남아요.':'0초부터 다시 잴까요? 지금 기록은 선생님께 남아요.'))return;
+  if(ms>=1000)r.h=r.h.concat([{ms:ms,p:r.p,at:Date.now(),k:done?'redo':'reset'}]).slice(-20);
+  r.a=0;r.s=0;r.p=0;r.f=0;r.l=it.l;var m={};m[it.id]=r;_itmSave(m);
+  if(done){var o={};o[it.id]=0;commit(o,null);var o2={},v2={};_syncEnd(sec,o2,v2);if(Object.keys(o2).length||Object.keys(v2).length)commit(o2,v2);}
+  render();
+}
+function itmStopAll(){   // 나가기·회차 바꾸기: 재고 있던 타이머는 멈춰 둬요
+  if(!S)return;var m={},now=Date.now();
+  Object.keys(LOG.tmr||{}).forEach(function(id){var r=_itmOf(id);if(r.s){r.a=_itmMs(r);r.s=0;r.p++;m[id]=r;}});
+  if(Object.keys(m).length)_itmSave(m);
+}
+setInterval(function(){
+  if(!S)return;
+  [].forEach.call(document.querySelectorAll('[data-itm]'),function(el){var v=_itmFmt(_itmMs(_itmOf(el.getAttribute('data-itm'))));if(el.textContent!==v)el.textContent=v;});
+},500);
 
 /* ── 입력 ── */
 // 구역 항목을 모두 체크하면 그 시각을 '끝'으로 기록해요 (직접 누른 끝이 있으면 그대로 두고, 체크를 풀면 자동 끝은 지워요)
@@ -1860,7 +1927,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1111-bf";
+var APP_BUILD="1111-bg";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
