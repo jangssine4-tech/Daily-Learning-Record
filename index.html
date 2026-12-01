@@ -2131,7 +2131,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1111-fo";
+var APP_BUILD="1111-fp";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3829,6 +3829,12 @@ function _bcSubscribeToday(){
       var _old=window._ccHold;window._ccHold=m;
       try{if(_old&&JSON.stringify(_old)!==JSON.stringify(m))_bcSyncSoon();}catch(e){}   // 이어하기 표시가 바뀌면 체크콜 명단의 진도도 다시 계산
     },function(e){console.warn('hold',e);});
+    // 다 못 마친 것 (checkLogs/left_학생ID): 학생 카드 '메모'에 보여 줘요
+    if(window._ccLeftU){try{window._ccLeftU();}catch(e){}}
+    window._ccLeftU=db.collection('checkLogs').where('left','==',true).onSnapshot(function(snap){
+      var m={};snap.forEach(function(d){var x=d.data();if(!x.studentId)return;x.id=d.id;(m[x.studentId]=m[x.studentId]||[]).push(x);});
+      window._ccLeft=m;try{_memoRepaint();if(window._mm)_mmList();}catch(e){console.warn(e);}
+    },function(e){console.warn('left',e);});
     window._ccLUnsub=db.collection('checkLogs').where('date','==',_bcDate).onSnapshot(function(snap){
       var m={};snap.forEach(function(d){var x=d.data();m[_ccKey(x.studentId,x.sess===2?2:1)]=x;});
       window._ccLogs=m;
@@ -4137,6 +4143,7 @@ function _bcCall(id){
     .then(function(){toast('📢 호출했어요');}).catch(function(e){toast('⚠️ 호출 실패');console.warn(e);});
 }
 function _bcDone(id){
+  try{_ccLeftDone((window._bcChecks||[]).find(function(z){return z.id===id;}));}catch(e){console.warn(e);}
   _bcRef(id).update({status:'done',doneBy:_bcTeacher(),doneAt:firebase.firestore.FieldValue.serverTimestamp()})
     .then(function(){toast('✅ 검사 완료');}).catch(function(e){toast('⚠️ 처리 실패');});
 }
@@ -6842,7 +6849,7 @@ function _wlPaint(){
     npw='<div role="alert" style="margin-top:7px;padding:8px 10px;border:1.5px solid #f59e0b;border-radius:8px;background:#fef3c7;color:#92400e;font-size:12px;line-height:1.5"><b>⚠️ 맞는 계획표가 없어요</b> · '+_bcEsc(L.np||((lvl||'단계 없음')+' · '+(pg||'진도 없음')))+(L.np?' (학생 화면에 안내가 떴어요)':'')+'<br>'+_why+'</div>';
   }
   if(L.pc)npw='<div style="margin-top:7px;padding:6px 10px;border-radius:8px;background:#e0e7ff;color:#3730a3;font-size:12px;font-weight:700">'+(L.pc.a==='review'||L.pc.a==='cont'?(L.pc.a==='review'?'🔁 학생 선택: 복습(':'⏯ 학생 선택: 지난 수업 이어하기(')+_bcEsc(L.pc.pg||'')+') · 자동 진도는 '+_bcEsc(L.pc.from||'없음'):'📘 학생 확인: '+_bcEsc(L.pc.pg||'')+' 맞아요')+'</div>'+npw;
-  el.innerHTML=head+npw+meta+_wlRwHtml(L)+(_wl.open?'<div style="margin-top:8px">'+h+'</div>':'');
+  el.innerHTML=head+npw+meta+_wlRwHtml(L)+_wlCcqHtml(L)+(_wl.open?'<div style="margin-top:8px">'+h+'</div>':'');
 }
 (function(){
   var st=document.createElement('style');
@@ -17989,10 +17996,52 @@ function _memoDue(m){   // 정해 둔 날이 결석·휴원이 되면 그다음 
   return _nextClass(m.studentId,base)||m.dueDate||'';
 }
 function _dueLabel(iso){if(!iso)return '수업일 미정';return (+iso.slice(5,7))+'/'+(+iso.slice(8,10))+'('+['일','월','화','수','목','금','토'][new Date(iso+'T12:00:00').getDay()]+')';}
+/* ── 체크콜에서 다 못 마친 것 ── 지난 수업 기록이 있으면 그것, 오늘 기록은 학생이 나간 뒤에 보여요 */
+function _ccLeftList(sid){
+  var t=todayISO(),min=_isoAdd(t,-21),out=[];
+  (((window._ccLeft||{})[sid])||[]).forEach(function(x){
+    var c=x.cur,p=x.prev,e=null;
+    if(c&&(c.d<t||c.out))e=c;else if(p)e=p;
+    if(e&&e.d>=min&&((e.todo||[]).length||(e.book||[]).length))out.push({sess:x.sess===2?2:1,e:e});
+  });
+  return out.sort(function(a,b){return a.sess-b.sess;});
+}
+function _ccLeftHtml(sid){
+  var esc=_bcEsc;
+  return _ccLeftList(sid).map(function(z){
+    var e=z.e,row=function(k,v){return '<div style="display:flex;gap:8px;margin-top:4px"><span style="flex:none;width:92px;font-weight:800;color:#9a3412">'+k+'</span><span style="flex:1;min-width:0">'+v+'</span></div>';};
+    var names=function(a){return a.map(function(b){return esc(b.l)+' <small style="color:var(--txt3)">('+esc(b.s)+(b.w?' · 호출함':'')+')</small>';}).join('<br>');};
+    var bk=(e.book||[]).filter(function(b){return b.to==='book';}),tb=(e.book||[]).filter(function(b){return b.to!=='book';});
+    var h='<div style="font-weight:800;font-size:13px">📋 '+_dueLabel(e.d)+' 체크콜에서 못 마친 것'+(z.sess===2?' (2회차)':'')+'<span style="font-weight:600;color:var(--txt2)"> · '+esc((e.lv+' '+e.pg).trim())+'</span></div>';
+    if(bk.length)h+=row('교재 검사 전',names(bk));
+    if(tb.length)h+=row('선생님 검사 전',names(tb));
+    h+=row('태블릿 완료',(e.done||[]).length?e.done.map(esc).join(', '):'끝낸 구역 없음');
+    if((e.todo||[]).length)h+=row('남은 구역',e.todo.map(function(s){return '<b>'+esc(s.s)+'</b> '+s.d+'/'+s.n+' <small style="color:var(--txt3)">다음: '+esc(s.items[0]||'')+'</small>';}).join('<br>'));
+    return '<div class="cc-left" style="background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:9px 11px;margin-bottom:10px;font-size:12px;line-height:1.5">'+h+'</div>';
+  }).join('');
+}
+// 학생이 나간 뒤에 선생님이 '완료'를 누르면 남은 목록에서도 빼요
+function _ccLeftDone(x){
+  if(!x||x.kind==='ask')return;
+  (((window._ccLeft||{})[x.studentId])||[]).forEach(function(l){
+    if((l.sess===2?2:1)!==(x.sess===2?2:1))return;
+    var u={};['cur','prev'].forEach(function(k){
+      var e=l[k];if(!e||e.d!==x.date||!(e.book||[]).some(function(b){return b.l===x.item;}))return;
+      u[k]={book:e.book.filter(function(b){return b.l!==x.item;})};
+    });
+    if(Object.keys(u).length)db.collection('checkLogs').doc(l.id).set(u,{merge:true}).catch(function(e){console.warn(e);});
+  });
+}
 function _memoChip(sid,acts,pins,day){   // 관찰 버튼 오른쪽 '메모 N' (할 날짜가 되면 주황색)
-  var n=acts.length+pins.length;
-  var due=acts.some(function(m){return _memoIsDue(m,day);});
-  return '<button type="button" class="s-memo-chip'+(due?' due':(n?' has':''))+'" title="'+(n?'수업 전 할 일 '+acts.length+' · 메모 '+pins.length:'메모 쓰기')+'" onclick="event.stopPropagation();openMemoModal(\''+sid+'\')">메모'+(n?' '+n:'')+'</button>';
+  var lf=_ccLeftList(sid).length,n=acts.length+pins.length+lf;
+  var due=lf>0||acts.some(function(m){return _memoIsDue(m,day);});
+  return '<button type="button" data-sid="'+sid+'" data-day="'+(day||'')+'" class="s-memo-chip'+(due?' due':(n?' has':''))+'" title="'+(n?(lf?'체크콜에서 못 마친 것이 있어요 · ':'')+'수업 전 할 일 '+acts.length+' · 메모 '+pins.length:'메모 쓰기')+'" onclick="event.stopPropagation();openMemoModal(\''+sid+'\')">메모'+(n?' '+n:'')+'</button>';
+}
+function _memoRepaint(){
+  [].forEach.call(document.querySelectorAll('.s-memo-chip[data-sid]'),function(el){
+    var sid=el.dataset.sid,l=_memosOf(sid);
+    el.outerHTML=_memoChip(sid,l.filter(function(m){return !_memoIsPin(m);}),l.filter(_memoIsPin),el.dataset.day||undefined);
+  });
 }
 function _memoIsDue(m,day){if(_memoIsPin(m))return false;var d=_memoDue(m);return !!d&&d<=(day||todayISO());}
 
@@ -18024,7 +18073,7 @@ function _mmList(){
   var el=$('mm-list'),mm=window._mm;if(!el||!mm)return;
   var list=_memosOf(mm.sid);
   var part=function(title,arr){return arr.length?'<div class="mm-sec">'+title+'</div>'+arr.map(function(m){return _memoRow(m,true);}).join(''):'';};
-  el.innerHTML=part('수업 전 할 일',list.filter(function(m){return !_memoIsPin(m);}).sort(function(a,b){return _memoDue(a).localeCompare(_memoDue(b));}))+part('메모',list.filter(_memoIsPin))
+  el.innerHTML=_ccLeftHtml(mm.sid)+part('수업 전 할 일',list.filter(function(m){return !_memoIsPin(m);}).sort(function(a,b){return _memoDue(a).localeCompare(_memoDue(b));}))+part('메모',list.filter(_memoIsPin))
     ||'<div style="padding:18px 0;text-align:center;color:var(--txt3);font-size:13px">아직 메모가 없어요.</div>';
   var a=$('mm-hl-actions');if(a)a.style.display=Object.keys(mm.pending).length?'':'none';
 }
@@ -33749,6 +33798,17 @@ function _wlUnpBadge(L){   // 이미 읽고 있는 오늘 기록만 써요 (추�
   var R=L&&L.rw,t='';if(R&&R.pick!==undefined&&R.cards&&R.cards[R.pick]&&!R.given)t=_wlUnpText(R);
   if(!t)return '';
   return '<span style="font-size:11px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:8px;padding:1px 7px;white-space:nowrap">🎁 미지급 · '+_bcEsc(t)+'</span>';
+}
+// 태블릿이 남긴 '꼼꼼히' 판정 이유 (checkLogs.ccq)
+function _wlCcqHtml(L){
+  var c=window._rwCfg,q=L&&L.ccq;
+  if(!c||c.enabled===0||!_wl.log||!q||!(c.conds||[]).some(function(x){return x.on&&x.t==='cc';}))return '';
+  var why=q.why||[],note=[];
+  if(!L.fin)note.push('아직 다 마치지 않아 점수는 모두 마친 뒤에 판정해요');
+  if(q.on===false)note.push('오늘(이 회차)은 보상을 주는 날이 아니에요');
+  var box=function(bg,bd,col,t){return '<div class="wl-ccq" style="margin-top:7px;padding:7px 10px;border-radius:8px;border:1px solid '+bd+';background:'+bg+';color:'+col+';font-size:12px;line-height:1.6">'+t+(note.length?'<div style="color:var(--txt2);margin-top:2px">ℹ️ '+note.join(' · ')+'</div>':'')+'</div>';};
+  if(why.length)return box('#fef2f2','#fca5a5','#991b1b','<b>🔎 체크콜 꼼꼼히 점수를 못 받는 이유</b><ul style="margin:3px 0 0;padding-left:18px">'+why.map(function(w){return '<li>'+_bcEsc(w)+'</li>';}).join('')+'</ul>');
+  return box('#ecfdf5','#6ee7b7','#065f46','<b>✅ '+(L.fin?'체크콜 꼼꼼히 기준을 지켰어요':'지금까지는 꼼꼼히 기준에 걸린 것이 없어요')+'</b>');
 }
 function _wlRwHtml(L){
   var c=window._rwCfg;if(!c||c.enabled===0||!_wl.log)return '';
