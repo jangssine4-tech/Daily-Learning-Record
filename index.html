@@ -2130,7 +2130,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1202-a";
+var APP_BUILD="1202-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -29288,7 +29288,11 @@ if(document.readyState==='loading'){
 
 <div class="view" id="view-hwreview">
   <div class="page-top"><h2>📋 숙제 현황·확인<button type="button" onclick="event.stopPropagation();_showHelp(this,'hwr')" style="width:20px;height:20px;border-radius:50%;background:var(--surface2);border:1px solid var(--border);color:var(--txt2);font-size:11px;font-weight:800;cursor:pointer;line-height:1;vertical-align:middle;margin-left:6px" aria-label="안내">?</button></h2></div>
-  <div id="hwr-root" style="padding:0 4px 28px;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
+  <div style="background:var(--surface);border-bottom:2px solid var(--border);display:flex;overflow-x:auto;flex-shrink:0">
+    <button class="rev-tab active" id="hwrtab-board" onclick="hwrTab('board')">📋 현황판</button>
+    <button class="rev-tab" id="hwrtab-gallery" onclick="hwrTab('gallery')">🖼 사진·영상 확인</button>
+  </div>
+  <div id="hwr-root" style="padding:0 0 28px;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
 </div>
 <script>
 /* ═══════ 숙제 사진 확인 (학생이 홈체크에 올린 사진) ═══════
@@ -29353,8 +29357,10 @@ function hwrRender(){if(_hwr.tab==='gallery')hwrRenderGallery();else hwrRenderBo
 function hwrTab(t){_hwr.tab=t;_hwr.sel=null;hwrRender();}
 function hwrTabs(){
   var np=_hwr.list.filter(function(u){return _hwrStat(u)==='new';}).length;
-  var t=function(k,lb){var on=_hwr.tab===k;return '<button type="button" onclick="hwrTab(\''+k+'\')" style="flex:1;padding:10px 6px;border:0;border-bottom:3px solid '+(on?'var(--navy)':'transparent')+';background:transparent;color:'+(on?'var(--navy)':'var(--txt3)')+';font-size:14px;font-weight:800;cursor:pointer">'+lb+'</button>';};
-  return '<div style="display:flex;border-bottom:1px solid var(--border);margin:0 -4px 10px">'+t('board','📋 현황판')+t('gallery','🖼 사진·영상 확인'+(np?' ('+np+')':''))+'</div>';
+  var a=document.getElementById('hwrtab-board'),b=document.getElementById('hwrtab-gallery');
+  if(a)a.className='rev-tab'+(_hwr.tab==='board'?' active':'');
+  if(b){b.className='rev-tab'+(_hwr.tab==='gallery'?' active':'');b.textContent='🖼 사진·영상 확인'+(np?' ('+np+')':'');}
+  return '';
 }
 function _hwrKindOf(u){return u.kind==='video'?'video':(u.kind==='audio'?'audio':'photo');}
 function _hwrKindOk(u){var k=_hwr.kind||'photo';return k==='all'||_hwrKindOf(u)===k;}
@@ -29364,11 +29370,6 @@ function _hwrNavVis(){
   return _hwr.list.filter(_hwrPass);
 }
 function hwrKind(k){_hwr.kind=k;_hwr.sel=null;hwrRender();}
-function hwrKindChips(){
-  var c={photo:0,video:0,audio:0};_hwr.list.forEach(function(u){c[_hwrKindOf(u)]++;});
-  var k=function(v,lb,n){var on=_hwr.kind===v;return '<button type="button" onclick="hwrKind(\''+v+'\')" style="padding:6px 12px;border-radius:8px;border:1px solid '+(on?'#0f766e':'var(--border)')+';background:'+(on?'#0f766e':'var(--surface)')+';color:'+(on?'#fff':'var(--txt2)')+';font-size:12px;font-weight:800;cursor:pointer">'+lb+' '+n+'</button>';};
-  return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px">'+k('photo','🖼 사진',c.photo)+k('video','🎬 영상 숙제',c.video)+k('audio','🎤 말하기',c.audio)+k('all','전체',_hwr.list.length)+'</div>';
-}
 function hwrFmt(t){var d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
 /* 학생마다 이번 수업 숙제의 항목별 완료 수와 올린 파일을 모읍니다 */
 function hwrBoardData(){
@@ -29395,14 +29396,15 @@ function hwrBoardData(){
   return rows;
 }
 function hwrBf(f){_hwr.bf=f;hwrRender();}
-function hwrBs(){_hwr.bs=_hwr.bs==='name'?'bad':'name';hwrRender();}
+function hwrBsSet(v){_hwr.bs=v;hwrRender();}
 function hwrRenderBoard(){
   var root=document.getElementById('hwr-root');if(!root)return;
-  if(!(students||[]).length){root.innerHTML=hwrTabs()+'<div style="padding:30px;text-align:center;color:var(--txt3)">⏳ 학생 정보를 불러오는 중입니다.</div>';return;}
-  if(!_hwr.logsOk||!_hwr.loaded){root.innerHTML=hwrTabs()+'<div style="padding:30px;text-align:center;color:var(--txt3)">⏳ 숙제 현황을 불러오는 중입니다.</div>';return;}
+  var msg=function(t){root.innerHTML=hwrTabs()+'<div style="padding:30px;text-align:center;color:var(--txt3);font-size:12px">'+t+'</div>';};
+  if(!(students||[]).length){msg('⏳ 학생 정보를 불러오는 중입니다.');return;}
+  if(!_hwr.logsOk||!_hwr.loaded){msg('⏳ 숙제 현황을 불러오는 중입니다.');return;}
   var rows=hwrBoardData();_hwr.rows=rows;
   var cnt={done:0,part:0,none:0,nohw:0,pend:0};
-  rows.forEach(function(r){cnt[r.st]++;cnt.pend+=r.pend;});
+  rows.forEach(function(r){cnt[r.st]++;if(r.pend>0)cnt.pend++;});
   var f=_hwr.bf;
   var vis=rows.filter(function(r){return f==='all'?true:(f==='pend'?r.pend>0:r.st===f);});
   var od={none:0,part:1,done:2,nohw:3};
@@ -29410,39 +29412,45 @@ function hwrRenderBoard(){
     if(_hwr.bs==='bad'&&od[a.st]!==od[b.st])return od[a.st]-od[b.st];
     return a.name.localeCompare(b.name,'ko');
   });
-  var chip=function(k,lb,n,col){var on=f===k;return '<button type="button" onclick="hwrBf(\''+k+'\')" style="padding:6px 12px;border-radius:999px;border:1px solid '+(on?col:'var(--border)')+';background:'+(on?col:'var(--surface)')+';color:'+(on?'#fff':'var(--txt2)')+';font-size:12px;font-weight:800;cursor:pointer">'+lb+' '+n+'</button>';};
-  var h='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 10px">'
-    +chip('all','전체',rows.length,'#1e3a5f')+chip('none','❌ 미제출',cnt.none,'#dc2626')+chip('part','🟡 일부 완료',cnt.part,'#d97706')+chip('done','✅ 완료',cnt.done,'#16a34a')+chip('pend','⏳ 확인 전',cnt.pend?rows.filter(function(r){return r.pend>0;}).length:0,'#ea580c')
-    +'<button type="button" class="btn btn-outline btn-sm" style="margin-left:auto" onclick="hwrBs()">'+(_hwr.bs==='name'?'↕ 이름순':'↕ 미제출 먼저')+'</button>'
-    +'<button type="button" class="btn btn-outline btn-sm" onclick="hwrCopyNone()">📋 미제출 명단 복사</button>'
-    +'<button type="button" class="btn btn-outline btn-sm" onclick="hwrLoad(true)">🔄</button><span style="font-size:11px;color:#16a34a;font-weight:700">● 실시간</span></div>'
-    +'<div style="font-size:11px;color:var(--txt3);margin:-4px 0 10px">이번 수업의 숙제 기준입니다. 초록은 완료, 노랑은 일부 완료, 빨강은 미제출이며, 사진·영상 버튼을 누르면 올린 파일이 열립니다. 체크 기록은 최근 10일분만 반영됩니다.</div>';
-  if(!vis.length)h+='<div style="padding:30px;text-align:center;color:var(--txt3);font-size:13px">해당하는 학생이 없습니다.</div>';
+  var sx='class="fi" style="width:auto;font-size:12px;padding:6px 24px 6px 9px"';
+  var fo=function(v,lb,n){return '<option value="'+v+'"'+(f===v?' selected':'')+'>'+lb+' '+n+'</option>';};
+  var h='<div class="toolbar" style="flex-wrap:wrap;gap:6px">'
+    +'<select '+sx+' onchange="hwrBf(this.value)">'+fo('all','전체 학생',rows.length)+fo('none','❌ 미제출',cnt.none)+fo('part','🟡 일부 완료',cnt.part)+fo('done','✅ 완료',cnt.done)+fo('pend','⏳ 확인 전',cnt.pend)+'</select>'
+    +'<select '+sx+' onchange="hwrBsSet(this.value)"><option value="name"'+(_hwr.bs==='name'?' selected':'')+'>이름순</option><option value="bad"'+(_hwr.bs==='bad'?' selected':'')+'>미제출 먼저</option></select>'
+    +'<button type="button" class="btn btn-outline btn-sm" style="margin-left:auto" onclick="hwrCopyNone()">📋 미제출 명단 복사</button>'
+    +'<button type="button" class="btn btn-outline btn-sm" onclick="hwrLoad(true)">🔄 다시 연결</button><span style="font-size:11px;color:#16a34a;font-weight:700">● 실시간</span></div>'
+    +'<div class="cp" style="flex:none;overflow:visible;padding:12px 16px">';
+  if(!vis.length)h+='<div style="text-align:center;padding:40px;color:var(--txt3)">📋<br><br>해당하는 학생이 없습니다</div>';
   else{
-    var C={done:['#dcfce7','#166534','#86efac'],part:['#fef3c7','#92400e','#fcd34d'],none:['#fee2e2','#991b1b','#fca5a5']};
-    h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px">';
+    /* 색은 Reading 기록 탭과 같은 계열: 초록(완료)·노랑(일부)·빨강(미제출) */
+    var BT={done:['#f0fdf4','#16a34a','#86efac'],part:['#fffbeb','#92400e','#fcd34d'],none:['#fef2f2','#dc2626','#fca5a5']};
+    var BG={done:['#dcfce7','#16a34a','완료'],part:['#fef3c7','#92400e','일부 완료'],none:['#fee2e2','#dc2626','미제출'],nohw:['var(--surface2)','var(--txt3)','숙제 없음']};
+    var bs=function(c){return 'background:'+c[0]+';color:'+c[1]+';border:1px solid '+c[2]+';border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;font-weight:700;white-space:nowrap';};
+    h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px">';
     vis.forEach(function(r){
-      var edge={done:'#86efac',part:'#fcd34d',none:'#fca5a5',nohw:'var(--border)'}[r.st];
-      h+='<div style="border:1.5px solid '+edge+';background:var(--surface);border-radius:10px;padding:8px 9px;'+(r.st==='nohw'?'opacity:.6':'')+'">'
-        +'<button type="button" onclick="hwrStu(\''+_bcEsc(r.sid)+'\')" style="all:unset;cursor:pointer;display:block;width:100%"><div style="font-size:14px;font-weight:800;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_bcEsc(r.name)+(r.pend?' <span style="font-size:10px;font-weight:800;color:#ea580c">⏳'+r.pend+'</span>':'')+'</div>'
-        +'<div style="font-size:10px;color:var(--txt3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:5px">'+_bcEsc(r.les||'수업 정보 없음')+'</div></button>';
-      if(r.st==='nohw')h+='<div style="font-size:11px;color:var(--txt3)">이번 숙제 없음</div>';
-      else{
-        h+='<div style="display:flex;gap:4px;flex-wrap:wrap">';
+      var g=BG[r.st],sid=_bcEsc(r.sid);
+      h+='<div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--surface)'+(r.st==='nohw'?';opacity:.65':'')+'">'
+        +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">'
+        +'<button type="button" onclick="hwrStu(\''+sid+'\')" style="all:unset;cursor:pointer;font-size:13px;font-weight:800;color:var(--navy)">'+_bcEsc(r.name)+'</button>'
+        +'<span style="background:'+g[0]+';color:'+g[1]+';border-radius:10px;padding:2px 7px;font-size:10px;font-weight:700">'+g[2]+'</span>'
+        +(r.pend?'<span style="background:#ffedd5;color:#c2410c;border-radius:10px;padding:2px 7px;font-size:10px;font-weight:700">⏳ 확인 전 '+r.pend+'</span>':'')
+        +'<span style="font-size:11px;color:var(--txt3);margin-left:auto">'+_bcEsc(r.les||'수업 정보 없음')+'</span></div>';
+      if(r.st!=='nohw'){
+        h+='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">';
         HWR_CATS.forEach(function(ct){
           var c=r.cats[ct[0]];if(!c)return;
-          var s2=c.d>=c.n?'done':(c.d>0?'part':'none'),pk=ct[0]==='hwPhoto'?'photo':(ct[0]==='hwVideo'?'video':''),np=pk?r.up[pk].filter(function(u){return _hwrStat(u)==='new';}).length:0;
-          h+='<button type="button" onclick="hwrBtn(\''+_bcEsc(r.sid)+'\',\''+ct[0]+'\')" style="padding:4px 8px;border-radius:7px;border:1px solid '+C[s2][2]+';background:'+C[s2][0]+';color:'+C[s2][1]+';font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap">'+ct[1]+' '+ct[2]+' '+c.d+'/'+c.n+(np?' ⏳':'')+'</button>';
+          var s2=c.d>=c.n?'done':(c.d>0?'part':'none');
+          h+='<button type="button" onclick="hwrBtn(\''+sid+'\',\''+ct[0]+'\')" style="'+bs(BT[s2])+'">'+ct[1]+' '+ct[2]+' '+c.d+'/'+c.n+'</button>';
         });
-        if(r.up.audio.length||r.sp){var na=r.up.audio.length,sa=na?'done':'none',npa=r.up.audio.filter(function(u){return _hwrStat(u)==='new';}).length;
-          h+='<button type="button" onclick="hwrBtn(\''+_bcEsc(r.sid)+'\',\'audio\')" style="padding:4px 8px;border-radius:7px;border:1px solid '+C[sa][2]+';background:'+C[sa][0]+';color:'+C[sa][1]+';font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap">🎤 말하기 '+na+'건'+(npa?' ⏳':'')+'</button>';}
+        if(r.up.audio.length||r.sp){var na=r.up.audio.length;
+          h+='<button type="button" onclick="hwrBtn(\''+sid+'\',\'audio\')" style="'+bs(BT[na?'done':'none'])+'">🎤 말하기 '+na+'건</button>';}
         h+='</div>';
       }
       h+='</div>';
     });
     h+='</div>';
   }
-  root.innerHTML=hwrTabs()+h;
+  root.innerHTML=hwrTabs()+h+'</div>';
 }
 /* 버튼 누르기: 사진·영상·녹음은 그 학생이 올린 파일을 열고, 교재 등은 항목별 체크 상세를 보여 줍니다 */
 function hwrBtn(sid,k){
@@ -29524,11 +29532,14 @@ function hwrRenderGallery(){
     if(f==='keep')return !!u.keep;
     return _hwrStat(u)===f;
   });
-  var chip=function(k,lb,n){var on=f===k;return '<button type="button" onclick="hwrFilter(\''+k+'\')" style="padding:6px 12px;border-radius:999px;border:1px solid '+(on?'var(--navy)':'var(--border)')+';background:'+(on?'var(--navy)':'var(--surface)')+';color:'+(on?'#fff':'var(--txt2)')+';font-size:12px;font-weight:700;cursor:pointer">'+lb+' '+n+'</button>';};
-  var h=hwrKindChips()+'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 12px">'
-    +chip('new','확인 전',cnt.new)+chip('re','재제출 요청',cnt.re)+chip('ok','확인함',cnt.ok)+chip('keep','⭐ 영구 보관',cnt.keep)+chip('all','전체',L.length)
-    +(_hwr.sel?'<button type="button" class="btn btn-outline btn-sm" style="margin-left:auto" onclick="hwrSelAll()">전체 선택</button><button type="button" class="btn btn-sm" style="background:#dc2626;color:#fff" onclick="hwrSelDel()">🗑 선택 삭제 ('+Object.keys(_hwr.sel).length+')</button><button type="button" class="btn btn-outline btn-sm" onclick="hwrSelMode(false)">취소</button>'
-      :'<button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;color:#dc2626" onclick="hwrSelMode(true)">🗑 삭제</button><button type="button" class="btn btn-outline btn-sm" onclick="hwrLoad(true)">'+(_hwr.loading?'불러오는 중…':'🔄 다시 연결')+'</button><span style="font-size:11px;color:#16a34a;font-weight:700">● 실시간</span>')+'</div>';
+  var sx='class="fi" style="width:auto;font-size:12px;padding:6px 24px 6px 9px"',kc={photo:0,video:0,audio:0};
+  _hwr.list.forEach(function(u){kc[_hwrKindOf(u)]++;});
+  var ko=function(v,lb,n){return '<option value="'+v+'"'+(_hwr.kind===v?' selected':'')+'>'+lb+' '+n+'</option>';};
+  var so=function(v,lb,n){return '<option value="'+v+'"'+(f===v?' selected':'')+'>'+lb+' '+n+'</option>';};
+  var h='<div class="toolbar" style="flex-wrap:wrap;gap:6px"><select '+sx+' onchange="hwrKind(this.value)">'+ko('photo','🖼 사진',kc.photo)+ko('video','🎬 영상 숙제',kc.video)+ko('audio','🎤 말하기',kc.audio)+ko('all','전체 종류',_hwr.list.length)+'</select>'
+    +'<select '+sx+' onchange="hwrFilter(this.value)">'+so('new','확인 전',cnt.new)+so('re','재제출 요청',cnt.re)+so('ok','확인함',cnt.ok)+so('keep','⭐ 영구 보관',cnt.keep)+so('all','전체',L.length)+'</select>'
+    +(_hwr.sel?'<button type="button" class="btn btn-outline btn-sm" style="margin-left:auto" onclick="hwrSelAll()">전체 선택</button><button type="button" class="btn btn-red btn-sm" onclick="hwrSelDel()">🗑 선택 삭제 ('+Object.keys(_hwr.sel).length+')</button><button type="button" class="btn btn-outline btn-sm" onclick="hwrSelMode(false)">취소</button>'
+      :'<button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;color:#dc2626" onclick="hwrSelMode(true)">🗑 삭제</button><button type="button" class="btn btn-outline btn-sm" onclick="hwrLoad(true)">'+(_hwr.loading?'불러오는 중…':'🔄 다시 연결')+'</button><span style="font-size:11px;color:#16a34a;font-weight:700">● 실시간</span>')+'</div><div style="padding:12px 16px">';
   var _tot=0,_nos=0;vis.forEach(function(u){if(u.size)_tot+=+u.size;else _nos++;});
   if(vis.length)h+='<div style="font-size:12px;font-weight:700;color:var(--txt2);margin:-4px 0 8px">📦 지금 보이는 '+vis.length+'개 합계 '+(_hwrSz(_tot)||'0KB')+(_nos?' <span style="font-weight:500;color:var(--txt3)">(크기 정보 없는 '+_nos+'개 제외)</span>':'')+'</div>';
   if(_hwr.loading&&!L.length)h+='<div style="padding:30px;text-align:center;color:var(--txt3)">⏳ 불러오는 중...</div>';
@@ -29552,7 +29563,7 @@ function hwrRenderGallery(){
       h+='</div>';
     });
   }
-  root.innerHTML=hwrTabs()+h;
+  root.innerHTML=hwrTabs()+h+'</div>';
   /* 섬네일은 화면에 나온 것만 불러옵니다 */
   vis.forEach(function(u){hwrThumb(u);});
 }
