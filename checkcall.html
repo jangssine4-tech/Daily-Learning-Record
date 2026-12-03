@@ -1007,7 +1007,7 @@ function _nextBlock(to){
 }
 // 학습 일지로 넘길 값 (교재/영상 숙제, Daily Quiz, 받아쓰기)
 function calcJ(){
-  var del=firebase.firestore.FieldValue.delete(),j={hwPrep:del,hwBook:del,hwVideo:del,quiz:del,dict:del};
+  var del=firebase.firestore.FieldValue.delete(),j={hwPrep:del,hwBook:del,hwVideo:del,quiz:del,dict:del,dict2:del,dict3:del},_dn=0;   // 받아쓰기 칸이 여러 개면 계획표 순서대로 1차(dict)·2차(dict2)·3차(dict3)로 넘겨요 (이름에 '1차'·'2차'·'재시험'이 있으면 그 번호가 우선)
   S.secs.forEach(function(sec){sec.items.forEach(function(it){
     if(_naItem(it))return;   // 숙제 없음: 미완료로 넘기지 않아요
     if(!it.link&&!(it.t==='dict'&&!it.nl))return;   // 받아쓰기 칸은 '연동 안 함'을 고르지 않았다면 일지에 연동
@@ -1020,7 +1020,10 @@ function calcJ(){
         if(it.link==='hwPrep')j.hwPrep=on?'준비':'미준비';else if(it.link==='hwBook')j.hwBook=on?'완료':'미완료';else j.hwVideo=on?'제출':'미제출';}
     }
     else if(it.link==='quiz'&&it.t==='number'&&v!==undefined&&v!==''&&v!=='skip')j.quiz=String(v);   // '시험이 없어요'는 일지에 점수로 넘기지 않아요
-    else if(it.t==='dict'&&(it.link==='dict'||!it.link)&&v&&v.c!==undefined&&v.c!==''&&v.t!==undefined&&v.t!=='')j.dict=v.c+'/'+v.t;
+    else if(it.t==='dict'&&(it.link==='dict'||!it.link)){
+      var _ln=String(it.l||''),_sl=/2차|재시험/.test(_ln)?2:(/3차/.test(_ln)?3:(/1차/.test(_ln)?1:_dn+1));_dn++;
+      if(v&&v.c!==undefined&&v.c!==''&&v.t!==undefined&&v.t!=='')j[_sl===1?'dict':'dict'+_sl]=v.c+'/'+v.t;
+    }
   });});
   return j;
 }
@@ -2034,7 +2037,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1111-bm";
+var APP_BUILD="1203-e";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}

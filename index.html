@@ -236,6 +236,10 @@ mark.hl{color:inherit;padding:0;border-radius:2px;-webkit-print-color-adjust:exa
 .s-card-name{font-size:13px;font-weight:700;color:var(--navy);margin-bottom:4px;display:flex;align-items:center;flex-wrap:wrap;gap:3px}
 .s-card-sub{font-size:11px;color:var(--txt3);margin-bottom:8px}
 .s-card-btns{display:flex;gap:5px}
+.cv-2col{display:flex;gap:14px;align-items:flex-start}.cv-left{flex:1 1 50%;min-width:0}.cv-right{flex:1 1 50%;min-width:0;position:sticky;top:48px;max-height:calc(100vh - 150px);overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px}@media(max-width:900px){.cv-2col{flex-direction:column}.cv-right{position:static;max-height:none;width:100%}}
+.att-btn.kr{font-size:12px;font-weight:700;padding:7px 2px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--txt2);line-height:1.1;white-space:nowrap;margin:0 2px;filter:none;opacity:1}.att-btn.kr:hover{transform:none;background:var(--surface2)}
+.att-btn.kr.done-btn{color:#15803d}.att-btn.kr.late-btn{color:#b45309}.att-btn.kr.abs-btn{color:#b91c1c}.att-btn.kr.rep-btn{color:#1e3a8a}
+.att-btn.kr.done-btn.active{background:#dcfce7;border-color:#16a34a;color:#166534}.att-btn.kr.late-btn.active{background:#fef3c7;border-color:#d97706;color:#92400e}.att-btn.kr.abs-btn.active{background:#fee2e2;border-color:#dc2626;color:#991b1b}
 .att-btn{flex:1;padding:3px 2px;border-radius:5px;font-size:15px;border:none;background:transparent;transition:all .12s;line-height:1}
 .att-btn:hover{transform:scale(1.15);background:var(--surface2)}
 .att-btn.done-btn{color:#86efac}.att-btn.done-btn.active{background:#dcfce7;color:#16a34a}
@@ -2133,7 +2137,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1203-d";
+var APP_BUILD="1203-e";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6045,6 +6049,21 @@ function _ccFillJournal(){
       if(typeof updateDictationValue==='function')updateDictationValue();
       hid.dataset.ccv=hid.value;n++;
     }
+    // 체크콜 받아쓰기 2차 → 재시험 1차, 3차 → 재시험 2차 (맞은 개수/전체)
+    try{
+      _rtInit();
+      [['dict2',1],['dict3',2]].forEach(function(q){
+        var m=j[q[0]]&&String(j[q[0]]).match(/^(\d+)\/(\d+)$/),n2=q[1],hid2=g('r-rt'+n2);
+        if(!m||!hid2||(hid2.value&&hid2.dataset.ccv!==hid2.value))return;
+        [['r-rt'+n2+'-correct',m[1]],['r-rt'+n2+'-total',m[2]]].forEach(function(x){
+          var el=g(x[0]);if(!el)return;
+          if(!Array.prototype.some.call(el.options,function(o){return o.value===x[1];})){var o=document.createElement('option');o.value=x[1];o.textContent=x[1];el.appendChild(o);}
+          el.value=x[1];el.classList.add('cc-linked');el.title='체크콜 받아쓰기 '+(n2+1)+'차 점수가 자동으로 들어온 칸이에요';
+        });
+        _rtVal(n2);hid2.dataset.ccv=hid2.value;if(n2===2)window._rt2Open=true;n++;
+      });
+      _rtShow();
+    }catch(e){console.warn(e);}
     if(n&&!window._ccToasted){window._ccToasted=1;toast('📲 체크콜 기록을 일지에 불러왔어요');setTimeout(function(){window._ccToasted=0;},3000);}
   };
   // 열려 있는 일지가 몇 회차 수업인지(수업 시간 기준)에 맞는 체크콜 기록을 불러와요
@@ -6898,8 +6917,8 @@ function _flowReports(sid){
     seen[r.id]=1;return true;
   }).sort(function(a,b){return a.date>b.date?-1:1;});
 }
-function renderWriteFlowPanel(studentId){
-  try{_wlShow(studentId);}catch(e){console.warn(e);}
+function renderWriteFlowPanel(studentId,into){   // into: 코멘트 모아보기 오른쪽 칸처럼 다른 곳에 '최근 수업 흐름·가정 학습 시간'만 그릴 때
+  if(!into){try{_wlShow(studentId);}catch(e){console.warn(e);}}
   function hwIcon(val,absent){
     if(absent)return '<span style="color:var(--txt3)">-</span>';
     if(!val||val===''||val==='-')return '<span style="color:var(--txt3)">-</span>';
@@ -6909,11 +6928,13 @@ function renderWriteFlowPanel(studentId){
     return '<span style="color:#d97706">△</span>';
   }
   var panel=$('write-flow-panel');var content=$('write-flow-content');
-  if(!panel||!content)return;
-  if(!studentId){panel.style.display='none';return;}
+  if(!into){
+    if(!panel||!content)return;
+    if(!studentId){panel.style.display='none';return;}
+  }
   var s=students.find(function(x){return x.id===studentId;});
-  if(!s){panel.style.display='none';return;}
-  panel.style.display='';
+  if(!s){if(!into)panel.style.display='none';return;}
+  if(!into)panel.style.display='';
 
   var _jd=(($('r-date')||{}).value)||todayISO(),ym=_jd.slice(0,7),monthNo=parseInt(_jd.slice(5,7),10);   // 일지 날짜가 속한 달만 보여줌
   var sReps=reports.filter(function(r){return r.studentId===studentId&&!r.makeupId&&String(r.date||'').slice(0,7)===ym;}).sort(function(a,b){return a.date>b.date?-1:1;});
@@ -7058,7 +7079,7 @@ function renderWriteFlowPanel(studentId){
   }
 
   // ⑤ 수업 흐름 (오늘부터 30일 전까지, 날짜별 근거)
-  var flowReps=_flowReports(studentId);
+  var flowReps=_flowReports(studentId),_flowStart=html.length;
   if(flowReps.length){
     var _td='padding:4px 1px;border-bottom:1px solid var(--border);vertical-align:middle;text-align:center';
     var _th='padding:3px 1px;font-weight:400;color:var(--txt3);vertical-align:middle;text-align:center';
@@ -7120,6 +7141,7 @@ function renderWriteFlowPanel(studentId){
     html+='<div style="font-size:11px;color:var(--txt3);text-align:center;padding:10px">최근 30일 수업 기록 없음</div>';
   }
 
+  if(into){into.innerHTML=html.slice(_flowStart);_hcHomeTimes(s,flowReps,into);return;}
   // Praise
   var praiseList=sReps.filter(function(r){return (r.memo||r.memoBook)&&!r.absent;}).slice(0,2);
   if(praiseList.length){
@@ -7153,8 +7175,8 @@ function _hcRevLast(s,date){   // 바로 전 수업(결석 제외)이 복습 수
   if(last.reviewYN==='Review'||/review|복습/i.test(String(last.progress||'')))return '복습 수업';
   return last.progress?'':'진도 안 적음';
 }
-async function _hcHomeTimes(s,list){
-  var seq=++_hcTmSeq,box=document.getElementById('wf-home');if(!box||!db||!s)return;
+async function _hcHomeTimes(s,list,root){
+  var seq=++_hcTmSeq,box=(root&&root.querySelector('#wf-home'))||document.getElementById('wf-home');if(!box||!db||!s)return;
   try{
     var rows=await Promise.all(list.map(async function(r){
       var row={date:r.date,les:'',v:null,why:''};
@@ -7177,7 +7199,7 @@ async function _hcHomeTimes(s,list){
       }
       return row;
     }));
-    if(seq!==_hcTmSeq||document.getElementById('wf-home')!==box)return;   // 그사이 다른 학생·날짜로 바뀌었으면 버려요
+    if(seq!==_hcTmSeq||!box.isConnected)return;   // 그사이 다른 학생·날짜로 바뀌었으면 버려요
     var td='padding:4px 1px;border-bottom:1px solid var(--border);vertical-align:middle;text-align:center',th='padding:3px 1px;font-weight:400;color:var(--txt3);text-align:center';
     var mt=function(v){return v===null||v===undefined?'-':v+'분';},etc=false;
     var body=rows.map(function(x){
@@ -11009,10 +11031,10 @@ function _renderScheduleCore(){
         html+='<div class="s-card-sub">'+((rep&&rep.level)?rep.level:getStudentLevel(s))+'</div>';
         html+='<div class="s-card-btns">';
         var _mkId=s._isMakeup?s._makeupId:'';var _st=encodeURIComponent(pTime2||'');
-        html+='<button class="att-btn done-btn'+(done&&!late?' active':'')+'" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';markAttendance(\''+s.id+'\',\'present\',\''+_mkId+'\')"><span style="font-size:17px;font-weight:700">✔</span></button>';
-        html+='<button class="att-btn abs-btn'+(absent?' active':'')+'" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';markAttendance(\''+s.id+'\',\'absent\',\''+_mkId+'\')"><span style="font-size:17px;font-weight:700">✕</span></button>';
-        html+='<button class="att-btn late-btn'+(late?' active':'')+'" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';markAttendance(\''+s.id+'\',\'late\',\''+_mkId+'\')" title="지각"><span style="font-size:14px;font-weight:700">⏰</span></button>';
-        if(done||absent||early)html+='<button class="att-btn" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';startReport(\''+s.id+'\',\''+_mkId+'\',\''+pTime2+'\')" title="일지 작성">📝</button>';
+        html+='<button class="att-btn kr done-btn'+(done&&!late?' active':'')+'" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';markAttendance(\''+s.id+'\',\'present\',\''+_mkId+'\')">등원</button>';
+        html+='<button class="att-btn kr late-btn'+(late?' active':'')+'" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';markAttendance(\''+s.id+'\',\'late\',\''+_mkId+'\')" title="지각">지각</button>';
+        html+='<button class="att-btn kr abs-btn'+(absent?' active':'')+'" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';markAttendance(\''+s.id+'\',\'absent\',\''+_mkId+'\')">결석</button>';
+        if(done||absent||early)html+='<button class="att-btn kr rep-btn" onclick="_setSessionTime(\''+pTime2+'\');window._currentSessionIsSpecial='+(s._isSpecialClass?'true':'false')+';startReport(\''+s.id+'\',\''+_mkId+'\',\''+pTime2+'\')" title="일지 작성">일지</button>';
 
         html+='</div>';
         html+='</div>';
@@ -12782,6 +12804,7 @@ function renderCommentView(){
   var html='<div id="cv-root" style="position:sticky;top:0;z-index:5;background:var(--bg,#f1f5f9);padding:6px 0;margin-bottom:8px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">'
     +'<div style="font-size:16px;font-weight:800;color:var(--navy)">💬 '+(s?.name||'')+' 코멘트 모아보기 <span style="font-size:13px;font-weight:500;color:var(--txt3)">('+list.length+'건)</span></div>'
     +_hlTools('cvPaint($c)','<span id="cv-actions" style="display:none"><button type="button" class="hl-btn" onclick="cvCancel()">취소</button><button type="button" class="hl-btn hl-save" onclick="cvSave()">저장</button></span>')+'</div>';
+  html+='<div class="cv-2col"><div class="cv-left">';
   html+=list.map(function(r){
     var _hwS2=splitHw(r.homework||'');
     var hwText='';if(_hwS2.video||_hwS2.book){var hp=[];if(_hwS2.video)hp.push('영상 '+_hwS2.video);if(_hwS2.book)hp.push('교재 '+_hwS2.book);hwText=hp.join(' / ');}else{hwText=r.homework||'-';}
@@ -12800,7 +12823,9 @@ function renderCommentView(){
       +(r.memo?'<div style="display:flex;gap:4px;font-size:12px;color:var(--blue);margin-top:6px;padding-top:6px;border-top:1px solid var(--border)"><span>📢</span>'+_cvDiv(r,'memo','flex:1;min-width:0')+'</div>':'')
       +'</div>';
   }).join('');
+  html+='</div><div class="cv-right"><div style="font-size:13px;font-weight:800;color:var(--navy);margin-bottom:8px">📊 '+_bcEsc(s?.name||'')+' 학습 현황</div><div id="cv-flow"></div></div></div>';
   $('history-scroll-wrap').innerHTML=html;
+  try{renderWriteFlowPanel(sId,$('cv-flow'));}catch(e){console.warn(e);}
   _cvBar(true,true);   // 선택할 일지가 없는 화면이라 선택 삭제는 숨겨요
   var del=$('h-bulk-delete-btn');if(del)del.style.display='none';
   _cvButtons();
