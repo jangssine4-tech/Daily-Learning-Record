@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 선생님과 말하기 샘플</title>
+<style>
+:root{--g:#16845b;--gd:#0f6444;--soft:#e8f5ee;--bg:#f4f8f5;--ink:#17231d;--sub:#617068;--line:#dbe6df;--red:#d83a4a;--ok:#13935a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.app{max-width:460px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#fff}
+header{background:var(--g);color:#fff;padding:12px 16px}
+header b{font-size:17px}
+header small{float:right;opacity:.85;font-size:11px;margin-top:4px}
+.bar{height:6px;background:rgba(255,255,255,.3);border-radius:3px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#ffe27a;transition:width .3s}
+#log{flex:1;overflow:auto;padding:14px}
+.msg{margin:0 0 12px;max-width:88%;padding:11px 13px;border-radius:16px;line-height:1.45;word-break:keep-all}
+.ai{background:var(--soft);border-bottom-left-radius:4px}
+.me{background:var(--g);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+.en{font-size:18px;font-weight:600}
+.w{cursor:pointer;border-bottom:1px dotted #8bb7a2}
+.ko{font-size:13px;color:var(--sub);margin-top:5px}
+.mini{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 11px;font-size:13px;margin:8px 6px 0 0;cursor:pointer;color:var(--ink)}
+.fix{border:2px solid #f2b84b;background:#fffaf0;border-radius:14px;padding:12px;margin:0 0 12px}
+.fix .en{color:var(--gd);margin:4px 0}
+.ok{color:var(--ok);font-size:12px;text-align:right;margin:-6px 4px 12px 0;font-weight:700}
+.pic{font-size:44px;line-height:1;margin-bottom:6px}
+footer{border-top:1px solid var(--line);padding:10px 12px 14px}
+#choices{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chip{border:1.5px solid var(--g);color:var(--gd);background:#fff;border-radius:20px;padding:8px 13px;font-size:15px;cursor:pointer}
+.row{display:flex;gap:8px;align-items:center}
+input{flex:1;min-width:0;font-size:16px;padding:12px;border:1.5px solid var(--line);border-radius:24px;outline:none}
+input:focus{border-color:var(--g)}
+.round{width:48px;height:48px;border-radius:50%;border:0;font-size:20px;cursor:pointer;flex:none}
+#mic{background:var(--red);color:#fff}
+#mic.on{animation:p 1s infinite}
+@keyframes p{50%{box-shadow:0 0 0 8px rgba(216,58,74,.2)}}
+#send{background:var(--g);color:#fff}
+#note{font-size:12px;color:var(--sub);margin:7px 4px 0;min-height:15px}
+#dict{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:14px;padding:12px 18px;display:none;text-align:center;min-width:180px;z-index:9}
+.big{width:100%;border:0;background:var(--g);color:#fff;border-radius:14px;padding:14px;font-size:16px;font-weight:700;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 14px}
+td{border-bottom:1px solid var(--line);padding:7px 4px;vertical-align:top}
+</style>
+</head>
+<body>
+<div class="app">
+<header><b>AI 선생님과 말하기</b><small>샘플 v0.1 · build 20261204-1</small><div class="bar"><i id="prog"></i></div></header>
+<div id="log" aria-live="polite"></div>
+<footer id="foot">
+  <div id="choices"></div>
+  <div class="row">
+    <button class="round" id="mic" aria-label="누르고 말하기">🎤</button>
+    <input id="text" placeholder="영어로 말하거나 입력하세요" autocomplete="off" autocapitalize="off">
+    <button class="round" id="send" aria-label="보내기">↑</button>
+  </div>
+  <div id="note"></div>
+</footer>
+</div>
+<div id="dict"></div>
+<script>
+/* ===== 레슨 데이터: 이 부분만 바꾸면 다른 레슨이 됩니다 ===== */
+const TURNS = [
+ {type:"time",pic:"🍚 🕛",q:"It is 12:00. Is it time to eat or sing?",ko:"12시야. 먹을 시간일까, 노래할 시간일까?",ans:"eat",full:"It is time to eat.",choices:["eat","sing"],re:"Yummy! Let's eat."},
+ {type:"time",pic:"🎤",q:"I have a microphone. What is it time to do?",ko:"나 마이크가 있어. 무엇을 할 시간일까?",ans:"sing",full:"It is time to sing.",choices:["sing","listen"],re:"Great! I love songs."},
+ {type:"time",pic:"🎧",q:"Put on your headphones. What is it time to do?",ko:"헤드폰을 써 봐. 무엇을 할 시간일까?",ans:"listen",full:"It is time to listen.",choices:["listen","eat"],re:"Good! Listen carefully."},
+ {type:"thing",pic:"🕛 🥪",q:"Look at the clock. What time is it?",ko:"시계를 봐. 무슨 시간이야?",ans:"lunchtime",full:"It is lunchtime.",choices:["lunchtime","white"],re:"Yes! I am hungry."},
+ {type:"thing",pic:"🥛",q:"Look at the milk. What color is it?",ko:"우유를 봐. 무슨 색이야?",ans:"white",full:"It is white.",choices:["white","hers"],re:"Right! The milk is white."},
+ {type:"thing",pic:"👧 🎒",q:"This is Amy's bag. Whose is it?",ko:"이건 Amy의 가방이야. 누구 거야?",ans:"hers",full:"It is hers.",choices:["hers","lunchtime"],re:"Yes! It is Amy's."},
+ {type:"place",pic:"🪞",q:"Look! Where are you?",ko:"봐! 너는 어디에 있어?",subj:["i"],ans:"in the mirror",full:"I am in the mirror.",choices:["in the mirror","on the bus"],re:"Wow! I see you."},
+ {type:"place",pic:"👦 🏫",q:"This is Tom. Where is he?",ko:"얘는 Tom이야. 그는 어디에 있어?",subj:["he","tom"],ans:"in my classroom",full:"He is in my classroom.",choices:["in my classroom","in the mirror"],re:"Good! Tom likes school."},
+ {type:"place",pic:"👧👦 🚌",q:"Look at Amy and Ben. Where are they?",ko:"Amy와 Ben을 봐. 그들은 어디에 있어?",subj:["they","amy and ben"],ans:"on the bus",full:"They are on the bus.",choices:["on the bus","in my classroom"],re:"Yes! The bus goes fast."}
+];
+const DICT = {"it":"그것 (시간·날씨를 말할 때는 해석 안 함)","is":"~이다, 있다","are":"~이다, 있다","am":"~이다, 있다","time":"시간","to":"~할","eat":"먹다","sing":"노래하다","listen":"듣다","or":"또는","i":"나","have":"가지고 있다","a":"하나의","microphone":"마이크","what":"무엇, 무슨","do":"하다","put":"put on: 쓰다, 입다","on":"~ 위에","your":"너의","headphones":"헤드폰","look":"보다","at":"~을","the":"그","clock":"시계","milk":"우유","color":"색","this":"이것, 이 사람","amy's":"Amy의","bag":"가방","whose":"누구의 것","where":"어디에","you":"너","tom":"Tom (이름)","he":"그","amy":"Amy (이름)","and":"~와","ben":"Ben (이름)","they":"그들","yummy":"맛있겠다","let's":"~하자","great":"아주 좋아","love":"아주 좋아하다","songs":"노래들","good":"좋아","carefully":"주의 깊게","yes":"응","hungry":"배고픈","right":"맞아","wow":"우와","see":"보다","likes":"좋아하다","school":"학교","bus":"버스","goes":"가다","fast":"빠르게","12:00":"12시","lunchtime":"점심시간","white":"하얀색","hers":"그녀의 것","in":"~ 안에","mirror":"거울","my":"나의","classroom":"교실"};
+
+/* ===== 규칙 검사 (샘플용. 실제 앱에서는 AI가 판단) ===== */
+const norm = s => s.toLowerCase().replace(/[’‘]/g,"'")
+  .replace(/\bit's\b/g,"it is").replace(/\bi'm\b/g,"i am").replace(/\bhe's\b/g,"he is")
+  .replace(/\bshe's\b/g,"she is").replace(/\bthey're\b/g,"they are").replace(/\blunch time\b/g,"lunchtime")
+  .replace(/[^a-z' ]/g," ").replace(/\s+/g," ").trim().replace(/^((yes|um|uh|oh) )+/,"");
+const BE = {i:"am",he:"is",tom:"is",they:"are","amy and ben":"are"};
+
+function check(t, raw){
+  const s = norm(raw), a = t.ans;
+  const no = why => ({ok:false, why});
+  if(!s) return no("영어로 말해 보세요.");
+  if(!new RegExp("\\b"+a+(t.type==="time"?"(ing)?":"")+"\\b").test(s))
+    return no("그림을 다시 보고 '"+a+"'(을)를 넣어 말해 보세요.");
+  if(/\bnot\b/.test(s)) return no("이번에는 'not' 없이 말해 보세요.");
+  if(t.type==="time"){
+    if(s==="it is time to "+a) return {ok:true};
+    if(s===a) return no("단어는 맞았어요! 'It is time to ~'를 붙여 문장으로 말해요.");
+    if(s.includes("to "+a+"ing")||s.includes(a+"ing")) return no("'to' 다음에는 동사원형을 써요.");
+    if(!/\bis\b/.test(s)) return no("'It' 다음에 'is'가 필요해요.");
+    if(!s.includes("to "+a)) return no("'time' 다음에 'to'를 넣고 동사원형을 써요.");
+    return no("'It is time to + 동사원형' 순서로 말해 보세요.");
+  }
+  if(t.type==="thing"){
+    if(s==="it is "+a) return {ok:true};
+    if(s===a) return no("맞았어요! 'It is ~'를 붙여 문장으로 말해요.");
+    if(!/\bis\b/.test(s)) return no("'~이다'는 be동사예요. 'is'를 넣어요.");
+    return no("'It is + 사람·사물' 순서로 말해 보세요.");
+  }
+  const subj = t.subj.find(x => s===x || s.startsWith(x+" "));
+  if(!subj) return no(s.startsWith(a) ? "누가 있는지부터 말해요. 예: "+t.full.split(" ")[0]+" ..." : "주어를 '"+t.full.split(" ")[0]+"'로 시작해 보세요.");
+  const be = BE[subj];
+  if(s===subj+" "+be+" "+a) return {ok:true};
+  if(!/\b(am|is|are)\b/.test(s)) return no("'~에 있다'는 be동사예요. '"+be+"'"+(be==="am"?"을":"를")+" 넣어요.");
+  if(!new RegExp("^"+subj+" "+be+"\\b").test(s)) return no("'"+(subj==="i"?"I":subj)+"' 다음에는 '"+be+"'"+(be==="am"?"을":"를")+" 써요.");
+  return no("'주어 + be동사 + 장소' 순서로 말해 보세요.");
+}
+
+/* ===== 화면 ===== */
+const $ = id => document.getElementById(id);
+let i = 0, tries = 0, repeat = false, done = false, record = [], busy = false;
+
+function add(cls, html){ const d=document.createElement("div"); d.className=cls; d.innerHTML=html; $("log").appendChild(d); $("log").scrollTop=$("log").scrollHeight; return d; }
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const words = s => s.split(" ").map(w=>`<span class="w">${esc(w)}</span>`).join(" ");
+function speak(text){ try{ if(!window.speechSynthesis) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="en-US"; u.rate=.85; speechSynthesis.speak(u);}catch(e){} }
+
+function aiSay(en, ko, pic){
+  const d = add("msg ai", (pic?`<div class="pic">${pic}</div>`:"")+`<div class="en">${words(en)}</div><div class="ko" hidden>${esc(ko||"")}</div>`+
+    `<button class="mini play">🔊 다시 듣기</button>`+(ko?`<button class="mini kb">해석 보기</button>`:""));
+  d.querySelector(".play").onclick=()=>speak(en);
+  const k=d.querySelector(".kb"); if(k) k.onclick=()=>{const x=d.querySelector(".ko"); x.hidden=!x.hidden; k.textContent=x.hidden?"해석 보기":"해석 숨기기";};
+  speak(en);
+}
+function ask(){
+  const t=TURNS[i]; tries=0; repeat=false;
+  $("prog").style.width=(i/TURNS.length*100)+"%";
+  aiSay(t.q,t.ko,t.pic);
+  $("choices").innerHTML="";
+  t.choices.slice().sort().forEach(c=>{const b=document.createElement("button"); b.className="chip"; b.textContent="💡 "+c; b.onclick=()=>{$("note").textContent="힌트 단어 '"+c+"'를 넣어 문장으로 말해 보세요."; speak(c);}; $("choices").appendChild(b);});
+}
+function next(){
+  busy=true;
+  const t=TURNS[i];
+  setTimeout(()=>{ aiSay(t.re,""); i++; setTimeout(()=>{ busy=false; i<TURNS.length ? ask() : finish(); }, 1900); }, 500);
+}
+function fixCard(t, why){
+  const d=add("fix", `<b>✏️ 이렇게 다시 말해 봐요</b><div class="en">${words(t.full)}</div><div class="ko">${esc(why)}</div>
+   <button class="mini a">🔊 듣기</button><button class="mini b">다음 질문으로</button>`);
+  d.querySelector(".a").onclick=()=>speak(t.full);
+  const b=d.querySelector(".b");
+  b.hidden = tries<2;
+  b.onclick=()=>{ if(busy||TURNS[i]!==t) return; b.hidden=true; next(); };
+}
+function submit(){
+  const raw=$("text").value.trim(); if(!raw||done||busy) return;
+  $("text").value=""; $("note").textContent="";
+  const t=TURNS[i];
+  add("msg me", esc(raw));
+  const r=check(t,raw); tries++;
+  record.push({n:i, said:raw, ok:r.ok, full:t.full});
+  if(r.ok){ add("ok", repeat?"✓ 따라 말하기 성공!":"✓ 패턴 성공!"); next(); }
+  else { repeat=true; fixCard(t, r.why); }
+}
+function finish(){
+  done=true; $("prog").style.width="100%"; $("foot").hidden=true;
+  const first = TURNS.filter((t,n)=>{const f=record.find(r=>r.n===n); return f&&f.ok;}).length;
+  try{ localStorage.setItem("talkSample.last", JSON.stringify(record)); }catch(e){}
+  add("fix", `<b>🎉 오늘의 대화 기록</b><div class="ko">첫 번에 성공: ${first} / ${TURNS.length}문장</div>
+   <table>${record.map(r=>`<tr><td>${r.ok?"✅":"✏️"}</td><td>${esc(r.said)}${r.ok?"":`<div class="ko">→ ${esc(r.full)}</div>`}</td></tr>`).join("")}</table>
+   <button class="big" id="again">다시 하기</button>`);
+  $("again").onclick=()=>{ i=0; record=[]; done=false; $("log").innerHTML=""; $("foot").hidden=false; ask(); };
+}
+
+/* 터치 사전 */
+let hide;
+document.addEventListener("click", e=>{
+  const w=e.target.closest(".w"); if(!w) return;
+  const key=w.textContent.toLowerCase().replace(/[^a-z0-9':]/g,"");
+  const box=$("dict");
+  box.innerHTML=`<b style="font-size:19px">${esc(key)}</b><br>${esc(DICT[key]||"뜻 준비 중")}`;
+  box.style.display="block"; speak(key);
+  clearTimeout(hide); hide=setTimeout(()=>box.style.display="none",2600);
+});
+
+/* 마이크 */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec=null;
+$("mic").onclick=()=>{
+  if(!SR){ $("note").textContent="이 화면에서는 마이크를 쓸 수 없어요. 글자로 입력해 주세요."; return; }
+  if(rec){ rec.stop(); return; }
+  try{
+    speechSynthesis && speechSynthesis.cancel();
+    rec=new SR(); rec.lang="en-US"; rec.interimResults=true;
+    rec.onresult=e=>{ $("text").value=Array.from(e.results).map(r=>r[0].transcript).join(""); };
+    rec.onerror=()=>{ $("note").textContent="마이크를 사용할 수 없어요. 글자로 입력해 주세요."; };
+    rec.onend=()=>{ rec=null; $("mic").classList.remove("on"); if($("text").value) $("note").textContent="들은 말을 확인하고 ↑ 를 누르세요."; };
+    rec.start(); $("mic").classList.add("on"); $("note").textContent="듣고 있어요...";
+  }catch(e){ rec=null; $("note").textContent="마이크를 사용할 수 없어요. 글자로 입력해 주세요."; }
+};
+$("send").onclick=submit;
+$("text").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.isComposing) submit(); });
+ask();
+</script>
+</body>
+</html>
