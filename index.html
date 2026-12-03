@@ -2133,7 +2133,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1203-c";
+var APP_BUILD="1203-d";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3964,6 +3964,18 @@ function _ccPaintPres(){
 // ── 2회차(특강) 지원: 하루에 수업이 두 번인 학생은 늦은 시간 수업을 2회차로 구분해요 ──
 var _CC_DN=['일','월','화','수','목','금','토'];
 function _ccTM(t){var m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?parseInt(m[1])*60+parseInt(m[2]):-1;}
+function _ccHoldOf(sid){   // 수업 요일이거나 그날 일지가 있을 때만 '다 못 끝냄'을 인정해요 (수업 없는 날 체크콜을 열어 본 기록은 무시)
+  var H=(window._ccHold||{})[sid];if(!H||!H.date)return null;
+  try{
+    var st=(students||[]).find(function(z){return z.id===sid;});
+    if(!st)return H;   // 학생 정보를 아직 못 읽었으면 판단을 미뤄요
+    if((reports||[]).some(function(r){return r.studentId===sid&&r.date===H.date;}))return H;
+    var dn=_CC_DN[new Date(H.date+'T00:00:00').getDay()];
+    if(_ccTimesDn(st,dn).length)return H;
+    if((typeof makeups!=='undefined'?makeups:[]).some(function(m){return m.studentId===sid&&(m.makeupDate===H.date||m.date===H.date);}))return H;
+    return null;
+  }catch(e){return H;}
+}
 function _ccTimesDn(s,dn){
   var a=[],seen={},p=(s.periods||{})[dn],sp=(s.specialPeriods||{})[dn];
   if(p&&typeof p==='object'&&p.time)a.push(p.time);
@@ -3997,7 +4009,7 @@ function _bcPrevProg(s,sess){
     var k=r.date+' '+(r.sessionTime||'');
     if(!last||k>last.k)last={k:k,lv:r.level||getStudentLevel(s),pg:String(r.progress),d:r.date,s:rs};
   });
-  var H=(window._ccHold||{})[s.id];
+  var H=_ccHoldOf(s.id);
   if(H&&H.pg&&H.date<d&&(!last||H.date>last.d))last={lv:H.lv||getStudentLevel(s),pg:H.pg,d:H.date,s:H.sess};
   return last?{lv:last.lv,pg:last.pg,d:last.d,s:last.s===2?2:1}:null;
 }
@@ -5989,7 +6001,7 @@ function _ccHoldPanel(){
     var _lg=(window._ccLogs||{})[_ccKey(sid,_ccSess(_st,dt,window._currentSessionTime||''))],pc=_lg&&_lg.date===dt&&_lg.pc;
     if(pc&&pc.a==='review')return;   // 복습은 새로 시작하므로 지난 기록을 보여 주지 않아요
     var cont=pc&&pc.a==='cont'&&pc.d;
-    var H=cont?{date:pc.d,lv:pc.lv,pg:pc.pg}:(window._ccHold||{})[sid];if(!H||!H.date||(!cont&&H.date>=dt))return;
+    var H=cont?{date:pc.d,lv:pc.lv,pg:pc.pg}:_ccHoldOf(sid);if(!H||!H.date||(!cont&&H.date>=dt))return;
     if(!cont&&reports.some(function(r){return r.studentId===sid&&!r.absent&&r.progress&&r.date>H.date&&r.date<dt;}))return;   // 그 뒤에 수업 기록이 있으면 지난 일이에요
     var anchor=g('r-review-items');anchor=anchor&&anchor.parentNode&&anchor.parentNode.parentNode;if(!anchor||!anchor.parentNode)return;
     var rs=reports.filter(function(r){return r.studentId===sid&&r.date===H.date&&!r.absent;}),r=rs.filter(function(x){return x.progress===H.pg;})[0]||rs[0];
@@ -12120,11 +12132,11 @@ function _autoNextProgress0(sId,level,dt,sessTime,depth){
     }
   }catch(e){}
   try{   // 일지를 아직 안 쓴 날이라도, 체크콜을 다 마치지 못하고 나간 진도가 마지막 일지보다 최근이면 그 진도를 기준으로 삼아요
-    var _H0=(window._ccHold||{})[sId];
+    var _H0=_ccHoldOf(sId);
     if(_H0&&!prevLv&&_H0.lv===level&&_H0.date<dt&&(!last||_H0.date>last.date)&&lessons.indexOf(_H0.pg)>=0){last={date:_H0.date,progress:_H0.pg,level:level};planNotDone=true;heldCc=true;}
   }catch(e){}
   try{   // 체크콜을 다 마치지 못하고 나간 날의 진도라면, 다음 시간에도 같은 진도를 이어서 해요
-    var _H=(window._ccHold||{})[sId];
+    var _H=_ccHoldOf(sId);
     if(_H&&last&&!prevLv&&_H.date===last.date&&_H.lv===last.level&&_H.pg===last.progress&&lessons.indexOf(last.progress)>=0)planNotDone=true,heldCc=true;
   }catch(e){}
   if(!last){   // 이 단계 기록이 없으면: 바로 앞 단계를 마친(마지막 레슨·Level Test·Review) 기록이 있을 때 이 단계 첫 레슨부터 시작
