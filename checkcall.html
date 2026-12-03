@@ -948,8 +948,64 @@ function logout(){
 // 선생님이 학습 일지에서 '없음'으로 고른 숙제 (교재·영상·사진)
 function hwNaList(){return (LOG&&LOG.hwna)||[];}
 function _naItem(it){return (it.t==='ox'||it.t==='check')&&/^hw(Book|Video|Photo)$/.test(it.link||'')&&hwNaList().indexOf(it.link)>=0;}
+// ── 재시험 자동 통과: 앞 차수 받아쓰기를 다 맞았거나 '시험이 없어요'를 눌렀으면 2차·3차 시험(받아쓰기 칸·시험 보기)은 자동으로 넘어가요 ──
+function _lblSlot(it){var l=String(it.l||'');return /2차|재시험/.test(l)?2:(/3차/.test(l)?3:(/1차/.test(l)?1:0));}
+function _dictSlots(){
+  var m={},by={},dn=0;
+  ((S&&S.secs)||[]).forEach(function(sec){sec.items.forEach(function(it){
+    if(it.t!=='dict'||it.nl||_naItem(it))return;
+    var n=_lblSlot(it)||dn+1;dn++;m[it.id]=n;if(!by[n])by[n]=it;});});
+  return {m:m,by:by};
+}
+function _prevFull(by,n){
+  var p=by[n-1];if(!p)return false;var v=LOG.v[p.id];
+  if(v==='skip')return true;
+  if(v&&typeof v==='object'){var c=Number(v.c),t=Number(v.t);return v.c!==undefined&&v.c!==''&&t>0&&c>=t;}
+  return false;
+}
+function _retestN(it,ds){
+  if(!it||it.role)return 0;
+  if(it.t==='dict'){var n=_lblSlot(it);return (n>=2&&!it.nl&&ds.m[it.id])?ds.m[it.id]:0;}
+  if((it.t==='check'||it.t==='call')&&/시험|test/i.test(String(it.l||''))){var n2=_lblSlot(it);return n2>=2?n2:0;}
+  return 0;
+}
+function _retestAuto(it){
+  try{if(!S||!S.secs||!it||it.role)return false;
+    if(!(it.t==='dict'||it.t==='check'||it.t==='call'))return false;
+    var l=String(it.l||'');if(!/2차|3차|재시험/.test(l))return false;
+    var ds=_dictSlots(),n=_retestN(it,ds);return n>=2&&_prevFull(ds.by,n);
+  }catch(e){return false;}
+}
+function _autoRetest(){   // 자동 통과를 기록해 두면 관리앱 패널에도 완료로 보여요 (앞 시험이 만점이 아니게 되면 되돌려요)
+  try{
+    if(!S||!S.gotLog||LOG.fin||!S.secs)return;
+    var ds=_dictSlots(),eP={},vP={},au={},auDel={},cur=LOG.au||{},now=Date.now();
+    S.secs.forEach(function(sec){sec.items.forEach(function(it){
+      var n=_retestN(it,ds);if(n<2)return;
+      var ok=_prevFull(ds.by,n);
+      if(ok&&!cur[it.id]){
+        if(it.t==='dict'){var v=LOG.v[it.id];if((v!==undefined&&v!=='')||LOG.e[it.id])return;eP[it.id]=now;vP[it.id]='skip';}
+        else if(it.t==='check'){if(LOG.e[it.id])return;eP[it.id]=now;}
+        else{var c=checks[it.l];if(c&&c.status&&c.status!=='none')return;}
+        au[it.id]=1;
+      }else if(!ok&&cur[it.id]){
+        if(it.t==='dict'&&LOG.v[it.id]==='skip'){eP[it.id]=0;vP[it.id]=null;}
+        else if(it.t==='check'&&LOG.e[it.id]){eP[it.id]=0;}
+        auDel[it.id]=1;
+      }
+    });});
+    if(!Object.keys(au).length&&!Object.keys(auDel).length)return;
+    var del=firebase.firestore.FieldValue.delete(),u={date:S.date,studentId:S.sid,studentName:S.name,au:{}},na=Object.assign({},cur);
+    if(S.sess===2)u.sess=2;
+    Object.keys(au).forEach(function(k){u.au[k]=1;na[k]=1;});Object.keys(auDel).forEach(function(k){u.au[k]=del;delete na[k];});
+    LOG.au=na;
+    if(Object.keys(eP).length||Object.keys(vP).length)commit(eP,vP);
+    logRef().set(u,{merge:true}).catch(function(e){console.warn(e);});
+  }catch(e){console.warn(e);}
+}
 function itemDone(it){
   if(_naItem(it))return true;
+  if(_retestAuto(it))return true;
   if(it.t==='check'||it.t==='timer')return !!LOG.e[it.id];
   if(it.t==='call'){var c=checks[it.l];return !!(c&&c.status==='done');}
   var v=LOG.v[it.id];
@@ -984,7 +1040,7 @@ function secOk(sec){
 function _passed(sec){
   if(_skipped(sec))return true;
   return sec.items.every(function(i){
-    if(i.role||_opt(i))return true;
+    if(i.role||_opt(i)||_retestAuto(i))return true;
     if(i.t==='call'){var c=checks[i.l];return !!(c&&c.status&&c.status!=='none');}
     return itemDone(i);
   });
@@ -1000,7 +1056,7 @@ function _eul(w){
 function _whyBlock(sec){
   var undone=null,call=null,score=null;
   sec.items.forEach(function(i){
-    if(i.role||_opt(i))return;
+    if(i.role||_opt(i)||_retestAuto(i))return;
     if(i.t==='call'){var c=checks[i.l];if(!(c&&c.status&&c.status!=='none')&&!call)call=i;return;}
     if(itemDone(i))return;
     if(i.t==='number'&&(i.link==='quiz'||/quiz|퀴즈|점수/i.test(String(i.l||'')))){if(!score)score=i;return;}
@@ -1235,6 +1291,7 @@ function render(){
   var sec=S.secs[curSec],h='';
   if(sec){
     try{_autoTs();}catch(e){}
+    try{_autoRetest();}catch(e){}
     var _ti=-1,_ei=-1;sec.items.forEach(function(it,ii){if(it.role==='ts')_ti=ii;if(it.role==='te')_ei=ii;});
     var _tb='';
     // 구역의 '끝'은 마지막 항목을 하면 자동으로 기록돼요 (끝 버튼은 없어요)
@@ -1317,7 +1374,7 @@ function applySecs(){
   // 점수 칸(숫자 입력 + 일지 연동 '퀴즈 점수')이 다른 구역에 있어도 적용하고, Quiz·오답 구역에만 적용해요 (Main Book 등의 오답 항목은 그대로)
   var _q100=false;
   secs.forEach(function(sec){sec.items.forEach(function(i){
-    if(_isQz(i)){var v=LOG.v[i.id];if(v!==undefined&&v!==''&&Number(v)>=100)_q100=true;}
+    if(_isQz(i)){var v=LOG.v[i.id];if(v==='skip'||(v!==undefined&&v!==''&&Number(v)>=100))_q100=true;}
   });});
   if(_q100)secs.forEach(function(sec){
     var hasQ=sec.items.some(_isQz);
@@ -1364,6 +1421,7 @@ function _aliasIds(secs){
 var TM_RE=/^(?:(?:교재 학습|스마트 학습|복습)\s+)?(daily study|daily quiz|study|quiz|voca|student ?book|workbook|main ?book|storybook|guide ?book)(?:\s*\(.*\))?$/i;
 function _addTimers(secs){secs.forEach(function(sec){
   var _on=sec.tmx===1||(sec.tmx!==0&&(TM_RE.test(String(sec.title||'').trim())||(/^Reader/i.test(String((S&&S.lvl)||'').trim())&&String(sec.grp||'').trim()==='교재 학습')));   // 선생님이 정한 값이 우선, 없으면 이름으로 자동
+  if(sec.k==='hw'||/수업\s*준비|숙제\s*했나요/.test(String(sec.title||'')))return;   // '수업 준비는 됐나요?'는 공부 시간을 재지 않아요
   if(!_on||!sec.items.length||sec.items.some(function(i){return i.role;}))return;
   var sl=String((sec.grp||'')+'_'+sec.title).replace(/[^\w가-힣]/g,'_');
   var nm=String(sec.title||'').trim(),ci=-1;
@@ -1446,6 +1504,7 @@ function calcTL(){var o=[];S.secs.forEach(function(sec){var x=_tmOf(sec);if(x){x
 function itemHtml(it,si,ii){
   var chk='<svg viewBox="0 0 24 24"><use href="#i-check"/></svg>',tm=LOG.e[it.id]?((LOG.ce&&LOG.ce[it.id])?'어제':hm(LOG.e[it.id])):'';
   if(_naItem(it))return '<div class="bi"><span class="lb">'+esc(it.l)+'</span><span style="margin-left:auto;font-weight:800;color:#6B7280">숙제 없음 ✓</span></div>';
+  if((it.t==='check'||it.t==='call')&&_retestAuto(it))return '<div class="bi"><span class="lb">'+esc(it.l)+'</span><span style="margin-left:auto;font-weight:800;color:#6B7280">앞 시험 통과 · 자동 ✓</span></div>';
   if(it.t==='check'){
     var on=!!LOG.e[it.id];
     return '<div class="bi"><button class="bx'+(on?' on':'')+'" aria-label="'+esc(it.l)+(on?' 완료':' 미완료')+'" onclick="toggle('+si+','+ii+')">'+chk+'</button><span class="lb">'+esc(it.l)+(it.hint?'<small class="hn">'+esc(it.hint)+'</small>':'')+'</span><span class="t">'+tm+'</span></div>';
@@ -2109,7 +2168,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1203-j";
+var APP_BUILD="1203-l";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
