@@ -360,6 +360,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <h2 id="dName"></h2>
   <p>오늘 점검을 모두 마쳤어요.</p>
   <button id="rwBtn" style="display:none;margin-bottom:10px;background:#F5B301;color:#2a1a00" onclick="rwOpen()">🏆 오늘의 약속 보기</button>
+  <button id="nxBtn" style="display:none;margin-bottom:10px;background:#0F766E;color:#fff" onclick="goNewPg()">➡ 새 진도 체크콜 이어서 하기</button>
   <button onclick="logout()">확인</button>
 </div>
 
@@ -746,12 +747,14 @@ function tmin(t){var m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?parseIn
 // 하루에 수업이 두 번(특강)인 학생은 몇 회차인지 정해요: 직접 고른 값 > 1회차를 모두 마쳤으면 2회차 > 2회차 수업 30분 전부터 2회차
 async function pickSess(sid,data){
   var ses=data.ses&&data.ses[DN[new Date().getDay()]];
+  if((!ses||ses.length<2)&&data.sx&&data.pg2&&data.lvl2)ses=['지난 진도','새 진도'];   // 선생님이 ② 새 진도를 적어 둔 날
   if(!ses||ses.length<2)return 1;
   try{var sv=JSON.parse(localStorage.getItem('cc_sess'));if(sv&&sv.d===todayISO()&&sv.s===sid&&(sv.n===1||sv.n===2))return sv.n;}catch(e){}
   try{var l1=await db.collection('checkLogs').doc(todayISO()+'_'+sid).get();if(l1.exists&&l1.data().fin)return 2;}catch(e){}
   var n=new Date(),nm=n.getHours()*60+n.getMinutes(),t2=tmin(ses[1]);
   return (t2>=0&&nm>=t2-30)?2:1;
 }
+function goNewPg(){switchSess(2);show('sMain');}   // ① 점검을 마치면 이어서 ② 새 진도 체크콜로 가요
 async function switchSess(n){
   if(!S||S.sess===n||!S.data)return;
   try{localStorage.setItem('cc_sess',JSON.stringify({d:S.date,s:S.sid,n:n}));}catch(e){}
@@ -820,8 +823,13 @@ async function startSession(sid,data){
   openSession(sid,data,n);
   return true;
 }
+function _sesOf(d){   // 오늘 회차 이름 목록. ② 새 진도가 있으면 '지난 진도 / 새 진도' 두 칸이에요
+  var a=(d&&d.ses&&d.ses[DN[new Date().getDay()]])||null;
+  if((!a||a.length<2)&&d&&d.sx&&d.pg2&&d.lvl2)a=['지난 진도','새 진도'];
+  return a;
+}
 function openSession(sid,data,sess){
-  S={sid:sid,data:data,sess:sess,ses:(data.ses&&data.ses[DN[new Date().getDay()]])||null,name:data.name,plan:data.plan||null,lvl:(sess===2&&data.pg2&&data.lvl2)?data.lvl2:(data.lvl||data.level||''),pg0:(sess===2&&data.pg2&&data.lvl2)?data.pg2:(data.pg||''),secs:[],noPlan:false,secSig:'',totalMin:data.totalMin||CC_DEFAULT_MINUTES,date:todayISO(),gotLog:false,gotChk:false,secInit:false,finished:false};
+  S={sid:sid,data:data,sess:sess,ses:_sesOf(data),sx:!!(data.sx&&data.pg2&&data.lvl2),name:data.name,plan:data.plan||null,lvl:(sess===2&&data.pg2&&data.lvl2)?data.lvl2:(data.lvl||data.level||''),pg0:(sess===2&&data.pg2&&data.lvl2)?data.pg2:(data.pg||''),secs:[],noPlan:false,secSig:'',totalMin:data.totalMin||CC_DEFAULT_MINUTES,date:todayISO(),gotLog:false,gotChk:false,secInit:false,finished:false};
   try{localStorage.setItem('cc_sid',sid);}catch(e){}
   shownCall={};checks={};LOG={e:{},v:{}};curSec=0;leftLoad();
   $('hName').textContent=S.name;$('hDate').textContent=dateLabel();
@@ -851,7 +859,7 @@ function openSession(sid,data,sess){
   if(unsubRoster){unsubRoster();unsubRoster=null;}
   unsubRoster=db.collection('checkRoster').doc(sid).onSnapshot(function(d){
     if(!S||!d.exists)return;var x=d.data();
-    S.data=x;S.plan=x.plan||null;var _s2=(S.sess===2&&x.pg2&&x.lvl2);S.lvl=_s2?x.lvl2:(x.lvl||x.level||'');S.pg0=_s2?x.pg2:(x.pg||'');S.totalMin=x.totalMin||CC_DEFAULT_MINUTES;
+    S.data=x;S.plan=x.plan||null;S.ses=_sesOf(x);S.sx=!!(x.sx&&x.pg2&&x.lvl2);var _s2=(S.sess===2&&x.pg2&&x.lvl2);S.lvl=_s2?x.lvl2:(x.lvl||x.level||'');S.pg0=_s2?x.pg2:(x.pg||'');S.totalMin=x.totalMin||CC_DEFAULT_MINUTES;
     render();
   },function(e){console.warn(e);});
   setPresence('in');watchLock(sid);show('sMain');render();
@@ -1477,7 +1485,7 @@ function paintBar(){
   var sw=$('hSess');
   if(sw){
     if(S.ses&&S.ses.length>=2){
-      var shs='';[1,2].forEach(function(k){shs+='<button class="'+(S.sess===k?'on':'')+'" onclick="switchSess('+k+')">'+k+'회차 '+esc(S.ses[k-1])+'</button>';});
+      var shs='';[1,2].forEach(function(k){shs+='<button class="'+(S.sess===k?'on':'')+'" onclick="switchSess('+k+')">'+(S.sx?(k===1?'① 지난 진도':'② 새 진도'):k+'회차 '+esc(S.ses[k-1]))+'</button>';});
       if(sw.dataset.h!==shs+S.sess){sw.innerHTML=shs;sw.dataset.h=shs+S.sess;}
       sw.style.display='inline-flex';
     }else{sw.style.display='none';sw.dataset.h='';}
@@ -1998,6 +2006,7 @@ function finishAll(){
   try{var _fu={endAt:LOG.endAt,fin:true,ho:firebase.firestore.FieldValue.delete(),hold:firebase.firestore.FieldValue.delete()};if(_psOpen()){_fu.ps=_psClosed();LOG.ps=_fu.ps;}try{var _q=ccqBuild(true);if(_q)_fu.ccq=_q;}catch(e){}logRef().set(_fu,{merge:true});}catch(e){}
   try{leftSave(false);}catch(e){console.warn(e);}   // fin: 이 회차 점검을 모두 마침
   show('sDone');
+  try{var _nb=$('nxBtn');if(_nb)_nb.style.display=(S.sx&&S.sess===1)?'':'none';}catch(e){}
   try{var _rb=$('rwBtn');if(_rb)_rb.style.display=rwOn()?'':'none';if(rwOn())setTimeout(rwOpen,500);}catch(e){console.warn(e);}
 }
 
@@ -2100,7 +2109,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1203-i";
+var APP_BUILD="1203-j";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
