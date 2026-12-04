@@ -124,6 +124,18 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
 .clg{display:flex;gap:14px;justify-content:center;margin-top:12px;font-size:12px;color:var(--ink2)}
 .clg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;background:var(--line)}
 .clg i.p{background:var(--g)}.clg i.l{background:#E5A83B}.clg i.a{background:var(--gray)}
+.swk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.swd{text-align:center;padding:8px 0;border-radius:12px;background:var(--gsoft2);min-width:0}
+.swd .w{font-size:12px;color:var(--ink3);font-weight:700}
+.swd .tm{font-size:11px;font-weight:800;color:var(--g2);margin-top:4px}
+.swd .no{font-size:12px;color:var(--line);margin-top:4px}
+.swd.on{background:var(--gsoft)}
+.swd.today{box-shadow:inset 0 0 0 2px var(--g)}
+.nt{padding:12px 0;border-bottom:1px solid var(--line2)}.nt:last-child{border-bottom:0;padding-bottom:0}.nt:first-of-type{padding-top:0}
+.nt b{font-size:15px}.nt .nb{margin-top:5px;font-size:14px;color:var(--ink2);line-height:1.6;white-space:pre-wrap}
+.ctb{display:grid;gap:10px}
+.cbtn{display:block;text-decoration:none;color:var(--ink);background:var(--gsoft2);border-radius:16px;padding:14px 16px;font-size:15px;font-weight:800}
+.cbtn small{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-top:2px}
 </style>
 </head>
 <body>
@@ -136,7 +148,7 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1205-d';
+var APP_BUILD='p-1206-a';
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -190,7 +202,7 @@ function demoDoc(kind){
     if(days[0])d[days[0]]={a:'a',pub:true,cm:'오늘은 감기 기운이 있어 쉬었어요. 다음 시간에 놓친 부분을 같이 채워 볼게요.'};
     if(days[1])d[days[1]]=full(days[1],false,{a:'l',q:60,hb:'X'});
   }
-  return {v:1,on:true,name:'김하늘',grade:'초6',lv:'Level 3',pg:'Unit 4 · Reading 2',sibs:[{t:'demo-sib',n:'김하준'}],upd:Date.now(),created:Date.now()-86400000*40,days:d,mon:{},hist:[]};
+  return {v:1,on:true,name:'김하늘',grade:'초6',lv:'Level 3',pg:'Unit 4 · Reading 2',sibs:[{t:'demo-sib',n:'김하준'}],upd:Date.now(),created:Date.now()-86400000*40,days:d,mon:{},hist:[],sched:{'화':['15:00'],'목':['15:00','17:00'],'금':['16:00']},ac:{ph:'031-000-0000',kk:'https://pf.kakao.com/_demo',hr:'평일 14:00~21:00 (수업 중에는 답변이 늦을 수 있어요)',nt:[{t:'12/24 ~ 1/2 겨울방학 휴원 안내',b:'12월 24일부터 1월 2일까지 쉽니다.\n수업은 1월 3일에 다시 시작해요.'},{t:'1월 정기 상담 신청',b:'이번 달 상담 신청은 카카오 채널로 보내 주세요.'}]}};
 }
 
 /* ─── 화면: 상태 ─── */
@@ -218,6 +230,7 @@ function render(){
   if(TAB==='today')html+=todayView(t);
   else if(TAB==='report')html+=reportView(t);
   else if(TAB==='study')html+=studyView(t);
+  else if(TAB==='academy')html+=academyView(t);
   else html+=soonView(TAB);
   var upd=DOC.upd?kst(new Date(DOC.upd)):null;
   html+='<div class="foot">'+(upd?('마지막 업데이트 '+(upd.getMonth()+1)+'/'+upd.getDate()+' '+String(upd.getHours()).padStart(2,'0')+':'+String(upd.getMinutes()).padStart(2,'0')+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')+'</div>';
@@ -362,6 +375,27 @@ function studyView(t){
     });
     h+='<div class="card"><div class="ct">홈체크 숙제<em>집에서 한 숙제예요</em></div><div class="list">'+lh+'</div></div>';
   }
+  return h;
+}
+
+/* ─── 학원: 시간표 · 공지 · 문의 ─── */
+function academyView(t){
+  var ac=DOC.ac||{},sc=DOC.sched||{},h='',wk=parseD(t).getDay();
+  var any=WD.some(function(w){return sc[w]&&sc[w].length;});
+  var cells=WD.map(function(w,i){
+    var ts=sc[w]||[];
+    return '<div class="swd'+(i===wk?' today':'')+(ts.length?' on':'')+'"><div class="w">'+w+'</div>'+(ts.length?ts.map(function(x){return '<div class="tm">'+esc(x)+'</div>';}).join(''):'<div class="no">-</div>')+'</div>';
+  }).join('');
+  h+='<div class="card"><div class="ct">수업 시간표<em>'+esc(DOC.name||'')+' 학생</em></div>'+(any?'<div class="swk">'+cells+'</div>':'<div class="wait">수업 요일과 시간은 선생님께 문의해 주세요.</div>')+'</div>';
+  var nt=ac.nt||[];
+  h+='<div class="card"><div class="ct">학원 공지</div>';
+  if(nt.length){h+=nt.map(function(n){return '<div class="nt"><b>'+esc(n.t||'공지')+'</b>'+(n.b?'<div class="nb">'+esc(n.b)+'</div>':'')+'</div>';}).join('');}
+  else h+='<div class="wait">새 공지가 없어요.</div>';
+  h+='</div>';
+  var tel=String(ac.ph||'').replace(/[^0-9+]/g,''),kk=/^https:\/\/[^\s"<>]+$/.test(ac.kk||'')?ac.kk:'';
+  if(tel||kk||ac.hr){
+    h+='<div class="card"><div class="ct">문의하기</div><div class="ctb">'+(tel?'<a class="cbtn" href="tel:'+tel+'">📞 전화하기<small>'+esc(ac.ph)+'</small></a>':'')+(kk?'<a class="cbtn" href="'+esc(kk)+'" target="_blank" rel="noopener">💬 카카오 채널로 문의<small>메시지로 편하게 물어보세요</small></a>':'')+'</div>'+(ac.hr?'<div class="mex" style="margin-top:12px">상담 가능 시간 · '+esc(ac.hr)+'</div>':'')+'</div>';
+  }else h+='<div class="card"><div class="ct">문의하기</div><div class="wait">문의처는 곧 안내해 드릴게요.</div></div>';
   return h;
 }
 
