@@ -2189,7 +2189,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1205-g";
+var APP_BUILD="1205-h";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14335,7 +14335,7 @@ async function _pdFlush(){
   for(var i=0;i<ids.length;i++){
     var j=jobs[ids[i]];
     try{await db.collection('parentDigest').doc(j.s.parentToken).set(Object.assign(_pdProfile(j.s),{days:j.days}),{merge:true});}
-    catch(e){console.warn('[학부모 앱] 기록 반영 실패',e);}
+    catch(e){console.warn('[학부모 앱] 기록 반영 실패',e);try{toast('⚠️ 학부모 앱 기록 보내기 실패: '+((e&&e.message)||e));}catch(_){}}
   }
 }
 
@@ -14394,7 +14394,20 @@ function _pdAutoBackfill(){
   if(_pdBfDone)return;_pdBfDone=true;
   students.forEach(function(s){if(!s.parentToken)return;var k='pdbf2_'+s.parentToken;try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){}try{_pdBackfill(s);}catch(e){console.warn(e);}});
 }
-function pdResync(){var s=_pdCurStudent();if(!s||!s.parentToken)return;try{_pdBackfill(s);toast('🔄 지난 일지를 학부모 앱에 다시 채우고 있어요');}catch(e){toast('⚠️ '+((e&&e.message)||e));}}
+function pdResync(){
+  var s=_pdCurStudent();if(!s||!s.parentToken)return;
+  try{
+    var td=todayISO(),rs=((typeof reports!=='undefined'&&reports)||[]).filter(function(r){return r.studentId===s.id;}),nSm=0,nQ=0,nD=0,nAb=0;
+    rs.forEach(function(r){
+      if(r.absent){nAb++;return;}if(r.date>=td)return;
+      if(_pdStudy(r.studyTimes).sm>0)nSm++;
+      if(/\d/.test(String(r.dailyQuiz||'')))nQ++;
+      if(/^\d+\s*\/\s*\d+/.test(String(r.dictation||'')))nD++;
+    });
+    _pdBackfill(s);
+    toast('🔄 일지 '+rs.length+'건(결석 '+nAb+') 중 공부 시간 '+nSm+'건 · 퀴즈 '+nQ+'건 · 받아쓰기 '+nD+'건을 학부모 앱에 보내요');
+  }catch(e){toast('⚠️ '+((e&&e.message)||e));}
+}
 setInterval(function(){try{if(db&&currentUser&&students.length&&reports.length){if(!_pdHomeUn)_pdWatchHome();_pdAutoBackfill();}}catch(e){}},8000);   // 로그인·데이터 불러오기가 끝나면 한 번 시작해요
 function _pdBackfill(s){   // 링크를 처음 만들 때 최근 두 달 일지를 한 번에 채워요 (공개 체크 전이라 코멘트는 나가지 않아요)
   var f=new Date(Date.now()-399*864e5),from=f.getFullYear()+'-'+String(f.getMonth()+1).padStart(2,'0')+'-'+String(f.getDate()).padStart(2,'0');
