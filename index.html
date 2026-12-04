@@ -2189,7 +2189,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1205-f";
+var APP_BUILD="1205-g";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14289,7 +14289,25 @@ function _pdDayRec(r){
     put('pr',[r.memo,r.memoBook].join('\n').split('\n').map(function(x){return x.trim();}).filter(Boolean).slice(0,6).map(function(x){return x.slice(0,80);}));
     var lv=_getAttitudeLevel(r.attitude||'');put('at',lv==='매우 우수'?3:(lv==='우수'?2:''));
   }else{o.cm=D;o.pr=D;o.at=D;}
+  /* 지난 날의 체크콜 결과: 일지에 옮겨진 값으로 채워요 (오늘은 체크콜이 직접 보내요). 값이 없으면 기존 값을 지우지 않아요 */
+  if(!r.absent&&r.date<todayISO()){
+    var T=_pdStudy(r.studyTimes);if(T.sm>0){o.sm=Math.min(T.sm,600);if(T.tl.length)o.tl=T.tl;}
+    var qm=String(r.dailyQuiz||'').match(/\d+/);if(qm&&+qm[0]<=100)o.q=+qm[0];
+    var dm=String(r.dictation||'').match(/^(\d+)\s*\/\s*(\d+)/);if(dm&&+dm[2]>0){o.dc=+dm[1];o.dt=+dm[2];}
+    var hbk='';try{hbk=r.homeworkBook||splitHw(r.homework||'').book||'';}catch(e){}
+    if(/^완료/.test(hbk))o.hb='O';else if(/^미/.test(hbk))o.hb='X';
+  }
   return o;
+}
+function _pdStudy(js){   // 일지에 옮겨진 체크콜 구역 시간 → 공부 시간(분)과 구역별 분
+  var a;try{a=JSON.parse(js||'[]');}catch(e){a=[];}
+  var tl=[],sm=0;
+  (a||[]).forEach(function(x){
+    if(!x||!x.e||!x.s)return;
+    var m=Math.max(0,Math.round((x.e-x.s-(x.p||0))/60000));sm+=m;
+    if(m>0)tl.push({n:String(x.n||'').slice(0,30),m:m});
+  });
+  return {sm:sm,tl:tl};
 }
 function _pdGoneRec(){var D=firebase.firestore.FieldValue.delete(),o={};['a','lv','pg','rv','pub','cm','pr','at'].forEach(function(k){o[k]=D;});return o;}
 function _pdQueue(id,gone){_pdQ[id]=gone||{};clearTimeout(_pdTm);_pdTm=setTimeout(_pdFlush,1500);}
@@ -14374,7 +14392,7 @@ var _pdBfDone=false;
 /* 링크를 만든 학생 중, 이 기기에서 아직 지난 기록을 채우지 않은 학생은 한 번 채워요 (링크를 먼저 만들고 앱을 갱신한 경우 대비) */
 function _pdAutoBackfill(){
   if(_pdBfDone)return;_pdBfDone=true;
-  students.forEach(function(s){if(!s.parentToken)return;var k='pdbf1_'+s.parentToken;try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){}try{_pdBackfill(s);}catch(e){console.warn(e);}});
+  students.forEach(function(s){if(!s.parentToken)return;var k='pdbf2_'+s.parentToken;try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){}try{_pdBackfill(s);}catch(e){console.warn(e);}});
 }
 function pdResync(){var s=_pdCurStudent();if(!s||!s.parentToken)return;try{_pdBackfill(s);toast('🔄 지난 일지를 학부모 앱에 다시 채우고 있어요');}catch(e){toast('⚠️ '+((e&&e.message)||e));}}
 setInterval(function(){try{if(db&&currentUser&&students.length&&reports.length){if(!_pdHomeUn)_pdWatchHome();_pdAutoBackfill();}}catch(e){}},8000);   // 로그인·데이터 불러오기가 끝나면 한 번 시작해요
