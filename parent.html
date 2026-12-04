@@ -105,6 +105,25 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
 .sk{height:120px;border-radius:22px;background:linear-gradient(90deg,#E3ECE7,#F2F7F4,#E3ECE7);background-size:200% 100%;animation:sh 1.2s linear infinite;margin-bottom:12px}
 @keyframes sh{to{background-position:-200% 0}}
 .hide{display:none!important}
+.mnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.mnav .mt{font-size:18px;font-weight:800}
+.mnav button{width:38px;height:38px;border-radius:50%;border:0;background:var(--gsoft2);color:var(--g2);font-size:22px;font-weight:800;line-height:1}
+.mnav button:disabled{opacity:.3}
+.mex{margin-top:12px;font-size:13.5px;color:var(--ink2);font-weight:600}
+.cwd,.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cwd{margin:6px 0 4px;text-align:center;font-size:11.5px;color:var(--ink3);font-weight:600}
+.cal .cb{display:block}
+.cal .cd{min-width:0;padding:6px 0 5px;border:0;border-radius:12px;background:var(--gsoft2);text-align:center;font-family:inherit;color:var(--ink)}
+.cal .cd b{display:block;font-size:14px;font-weight:800}
+.cal .cd i{display:block;width:8px;height:8px;border-radius:50%;margin:3px auto 1px;background:transparent}
+.cal .cd i.p{background:var(--g)}.cal .cd i.l{background:#E5A83B}.cal .cd i.a{background:var(--gray)}
+.cal .cd span{display:block;font-size:10px;color:var(--ink2);font-weight:600}
+.cal .cd.none{background:transparent;color:var(--ink3)}
+.cal .cd.fut{opacity:.45}
+.cal .cd.today{box-shadow:inset 0 0 0 2px var(--g)}
+.clg{display:flex;gap:14px;justify-content:center;margin-top:12px;font-size:12px;color:var(--ink2)}
+.clg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;background:var(--line)}
+.clg i.p{background:var(--g)}.clg i.l{background:#E5A83B}.clg i.a{background:var(--gray)}
 </style>
 </head>
 <body>
@@ -117,7 +136,7 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1205-a';
+var APP_BUILD='p-1205-b';
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -126,7 +145,7 @@ var QP=new URLSearchParams(location.search);
 var DEMO=QP.get('demo');          // ?demo=1 완료 · 2 수업 중 · 3 결석·미공개
 var PREVIEW=QP.get('preview')==='1';
 var TOK=(QP.get('t')||'').trim();
-var DOC=null, SEL=null, TAB='today', LOADING=false, LASTFETCH=0, OFFLINE=false;
+var DOC=null, SEL=null, MON=null, TAB='today', LOADING=false, LASTFETCH=0, OFFLINE=false;
 
 /* ─── 날짜 도우미 (한국 시간 기준) ─── */
 function kst(d){return new Date((d||new Date()).toLocaleString('en-US',{timeZone:'Asia/Seoul'}));}
@@ -157,7 +176,7 @@ function demoDoc(kind){
   function at(date,h,m){var p=parseD(date);return Date.UTC(p.getFullYear(),p.getMonth(),p.getDate(),h-9,m);}
   function mk(date,o){d[date]=o;}
   var full=function(date,pub,extra){return Object.assign({a:'p',lv:'Level 3',pg:'Unit 4 · Reading 2',t0:at(date,15,2),t1:at(date,17,41),sm:112,
-    tl:[{n:'단어',m:28},{n:'독해',m:41},{n:'문법',m:26},{n:'듣기',m:17}],cd:8,cn:8,fin:true,q:90,dc:13,dt:15,rv:'통과',hp:'O',hb:'O',ho:{d:3,n:3,m:34},st:2,pub:pub},
+    tl:[{n:'단어',m:28},{n:'독해',m:41},{n:'문법',m:26},{n:'듣기',m:17}],cd:8,cn:8,fin:true,q:90,dc:13,dt:15,rv:'통과',hp:'O',hb:'O',ho:{d:3,b:'O',v:'O'},st:2,pub:pub},
     pub?{cm:'오늘 독해 지문을 끝까지 집중해서 읽었어요. 모르는 단어를 스스로 표시해 두는 습관이 보여서 좋았습니다. 다음 시간에는 오늘 표시한 단어를 한 번 더 확인해 볼게요.',pr:['끝까지 집중했어요','질문을 먼저 했어요'],at:3}:{},extra||{});};
   var days=[];for(var i=0;i<14;i++){var x=addDays(t,-i);var w=parseD(x).getDay();if(w===0||w===6)continue;days.push(x);}
   days.slice().reverse().forEach(function(x,idx){mk(x,full(x,true,{q:70+((idx*7)%30),dc:10+(idx%6),sm:85+((idx*9)%50)}));});
@@ -195,6 +214,7 @@ function render(){
   html+='</div></div><div class="wrap main">';
   if(OFFLINE)html+='<div class="card" style="background:var(--asoft);box-shadow:none"><span class="warn" style="font-size:13.5px;font-weight:700">인터넷이 불안정해서 마지막으로 받은 내용을 보여드려요.</span></div>';
   if(TAB==='today')html+=todayView(t);
+  else if(TAB==='report')html+=reportView(t);
   else html+=soonView(TAB);
   var upd=DOC.upd?kst(new Date(DOC.upd)):null;
   html+='<div class="foot">'+(upd?('마지막 업데이트 '+(upd.getMonth()+1)+'/'+upd.getDate()+' '+String(upd.getHours()).padStart(2,'0')+':'+String(upd.getMinutes()).padStart(2,'0')+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')+'</div>';
@@ -266,7 +286,11 @@ function dayCard(r,date,nth,t){
   var li='';
   if(r.hp)li+=row('교재 준비',r.hp==='O'?'<b class="ok">✓ 챙겨왔어요</b>':'<b class="warn">다음엔 꼭 챙겨 주세요</b>');
   if(r.hb)li+=row('교재 숙제',r.hb==='O'?'<b class="ok">✓ 해왔어요</b>':'<b class="warn">다음 시간에 함께 확인해요</b>');
-  if(r.ho&&r.ho.n)li+=row('홈체크 숙제',r.ho.d>=r.ho.n?'<b class="ok">✓ '+r.ho.d+'/'+r.ho.n+' 완료'+(r.ho.m?' · '+fmtMin(r.ho.m):'')+'</b>':'<b class="warn">'+r.ho.d+'/'+r.ho.n+' 진행'+(r.ho.m?' · '+fmtMin(r.ho.m):'')+'</b>');
+  if(r.ho&&r.ho.d){
+    var hx=[['b','교재'],['v','영상'],['p','사진']].filter(function(k){return r.ho[k[0]];}).map(function(k){var v=r.ho[k[0]];return k[1]+' '+(v==='O'?'✓':(v==='H'?'일부':'미완료'));}).join(' · ');
+    var allok=['b','v','p'].every(function(k){return !r.ho[k]||r.ho[k]==='O';});
+    li+=row('홈체크 숙제','<b class="'+(allok?'ok':'warn')+'">'+(allok?'✓ ':'')+r.ho.d+'개 했어요'+(hx?' · '+hx:'')+'</b>');
+  }
   if(li)o+='<div class="card"><div class="ct">숙제와 준비물</div><div class="list">'+li+'</div></div>';
   return o+commentCard(r);
 }
@@ -281,6 +305,54 @@ function commentCard(r){
   if(r.at>=2)o+='<div class="att">수업 태도 '+(r.at>=3?'매우 우수 ★★★':'우수 ★★')+'</div>';
   return o+'</div>';
 }
+
+
+/* ─── 리포트: 월별 달력 ─── */
+function monthsAvail(t){
+  var cur=t.slice(0,7),ds=allDates(),first=ds.length?ds[0].slice(0,7):cur,out=[],m=first;
+  while(m<=cur){out.push(m);var y=+m.slice(0,4),n=+m.slice(5,7)+1;if(n>12){y++;n=1;}m=y+'-'+String(n).padStart(2,'0');}
+  return out;
+}
+function monthStats(m){
+  var o={p:0,l:0,a:0,sm:0,qn:0,qs:0,dc:0,dt:0,st:0,hw:0,days:0};
+  Object.keys((DOC&&DOC.days)||{}).forEach(function(k){
+    if(k.slice(0,7)!==m)return;var r=DOC.days[k];if(!r)return;
+    if(r.a==='a'){o.a++;return;}
+    if(!(r.a||r.t0||r.sm))return;
+    o.days++;if(r.a==='l'||r.a==='e')o.l++;else o.p++;
+    o.sm+=r.sm||0;if(r.q!=null){o.qn++;o.qs+=r.q;}if(r.dt){o.dc+=r.dc||0;o.dt+=r.dt;}
+    o.st+=r.st||0;if(r.ho&&r.ho.d)o.hw++;
+  });
+  return o;
+}
+function reportView(t){
+  var ms=monthsAvail(t);if(!MON||ms.indexOf(MON)<0)MON=t.slice(0,7);
+  var i=ms.indexOf(MON),y=+MON.slice(0,4),mo=+MON.slice(5,7),st=monthStats(MON);
+  var h='<div class="card"><div class="mnav"><button '+(i>0?'onclick="goMon(-1)"':'disabled')+' aria-label="이전 달">‹</button><div class="mt">'+y+'년 '+mo+'월</div><button '+(i<ms.length-1?'onclick="goMon(1)"':'disabled')+' aria-label="다음 달">›</button></div>';
+  var tiles='<div class="tile"><div class="k">출석</div><div class="v">'+(st.p+st.l)+'<small>회</small></div>'+(st.l?'<div class="n">지각·조퇴 '+st.l+'회</div>':'')+(st.a?'<div class="n">결석 '+st.a+'회</div>':'')+'</div>'
+    +'<div class="tile"><div class="k">공부한 시간</div><div class="v" style="font-size:'+(st.sm>=60?19:23)+'px">'+(st.sm?fmtMin(st.sm):'-')+'</div>'+(st.days&&st.sm?'<div class="n">하루 평균 '+fmtMin(st.sm/st.days)+'</div>':'')+'</div>'
+    +'<div class="tile"><div class="k">퀴즈 평균</div><div class="v">'+(st.qn?Math.round(st.qs/st.qn):'-')+(st.qn?'<small>점</small>':'')+'</div>'+(st.qn?'<div class="n">'+st.qn+'번 봤어요</div>':'')+'</div>'
+    +'<div class="tile"><div class="k">받아쓰기</div><div class="v">'+(st.dt?Math.round(st.dc/st.dt*100):'-')+(st.dt?'<small>%</small>':'')+'</div>'+(st.dt?'<div class="n">'+st.dc+' / '+st.dt+'개 맞았어요</div>':'')+'</div>';
+  h+='<div class="tiles">'+tiles+'</div>';
+  var extra=[];if(st.hw)extra.push('홈체크 숙제 '+st.hw+'번');if(st.st)extra.push('⭐ 스탬프 '+st.st+'개');
+  if(extra.length)h+='<div class="mex">'+extra.join(' · ')+'</div>';
+  h+='</div>';
+  /* 달력 */
+  var first=new Date(y,mo-1,1),lead=first.getDay(),dim=new Date(y,mo,0).getDate(),cells='';
+  for(var c=0;c<lead;c++)cells+='<i class="cb"></i>';
+  for(var d=1;d<=dim;d++){
+    var key=y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'),es=entriesOf(key),cls='cd',dot='',mn='';
+    if(es.length){var r0=es[0],a=r0.a||(r0.t0?'p':'');dot=(a==='a')?'a':((a==='l'||a==='e')?'l':'p');var sm=es.reduce(function(x,e){return x+(e.sm||0);},0);if(sm)mn='<span>'+fmtMin(sm).replace('시간 ','h').replace('시간','h').replace('분','m')+'</span>';}
+    if(key===t)cls+=' today';if(!es.length)cls+=' none';if(key>t)cls+=' fut';
+    var h2=es.length?' onclick="openDay(\''+key+'\')"':' disabled';
+    cells+='<button class="'+cls+'"'+h2+'><b>'+d+'</b>'+(dot?'<i class="'+dot+'"></i>':'<i></i>')+mn+'</button>';
+  }
+  h+='<div class="card"><div class="ct">'+mo+'월 달력<em>수업이 있던 날을 누르면 그날 기록을 봐요</em></div><div class="cwd">'+WD.map(function(w,k){return '<span'+(k===0?' style="color:#C0504D"':'')+'>'+w+'</span>';}).join('')+'</div><div class="cal">'+cells+'</div>'
+    +'<div class="clg"><span><i class="p"></i>출석</span><span><i class="l"></i>지각·조퇴</span><span><i class="a"></i>결석</span></div></div>';
+  return h;
+}
+function goMon(n){var ms=monthsAvail(today()),i=ms.indexOf(MON)+n;if(i>=0&&i<ms.length){MON=ms[i];render();}}
+function openDay(d){SEL=d;TAB='today';render();window.scrollTo(0,0);}
 
 function soonView(tab){
   var m={study:['📚','학습','진도 로드맵, 교재별 진행, 점수 흐름을 한곳에서 볼 수 있게 준비하고 있어요.',['단계·진도 로드맵','퀴즈·받아쓰기 흐름','홈체크 숙제 기록']],
