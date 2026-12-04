@@ -761,7 +761,7 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
     
     </div>
     <div id="eval-area" style="display:none"></div>
-    <div class="field" id="rz-etc" style="background:var(--surface2);border-radius:var(--r);padding:10px 12px"><div style="display:flex;align-items:center;gap:16px;margin-bottom:6px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;color:var(--navy)"><input type="checkbox" id="r-makeup-check" onchange="$('r-makeup-content-wrap').style.display=this.checked?'block':'none'"> 보강 필요</label><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;color:var(--navy)"><input type="checkbox" id="r-parent-contact" onchange="onParentContactChange(this)"> 학부모 연락 필요</label></div><div id="r-makeup-content-wrap" style="display:none"><textarea class="fi" id="r-makeup-content" rows="2" placeholder="보강 사유 및 내용 (보강 계획표 메모에 연동됩니다)"></textarea></div></div>
+    <div class="field" id="rz-etc" style="background:var(--surface2);border-radius:var(--r);padding:10px 12px"><div style="display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-bottom:6px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;color:var(--navy)"><input type="checkbox" id="r-makeup-check" onchange="$('r-makeup-content-wrap').style.display=this.checked?'block':'none'"> 보강 필요</label><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;color:var(--navy)"><input type="checkbox" id="r-parent-contact" onchange="onParentContactChange(this)"> 학부모 연락 필요</label><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;color:var(--navy)"><input type="checkbox" id="r-pd-pub"> 📱 학부모 앱에 공개</label><div style="width:100%;font-size:11px;color:var(--txt3);line-height:1.5">체크하면 이 일지의 코멘트·칭찬 포인트·수업 태도(우수 이상)가 학부모 앱에 보여요. 체크하지 않으면 출결·진도만 보내요.</div></div><div id="r-makeup-content-wrap" style="display:none"><textarea class="fi" id="r-makeup-content" rows="2" placeholder="보강 사유 및 내용 (보강 계획표 메모에 연동됩니다)"></textarea></div></div>
     <!-- ── 저장 버튼 ──────────────────────────────────────── -->
     <div id="r-savebtns" style="display:flex;gap:6px;margin-top:16px;flex-wrap:wrap"><button class="btn btn-green" style="flex:1;min-width:80px" onclick="saveReport()">💾 저장</button><button class="btn btn-navy" style="flex:1;min-width:80px" onclick="saveReportAndImage()">📷 저장 + 이미지</button><button class="btn btn-outline" style="min-width:50px;color:var(--txt3)" onclick="returnToSchedule()">← 시간표</button></div>
     <div id="temp-save-indicator" style="display:none;text-align:center;margin-top:6px;font-size:11px;color:var(--blue)">📋 임시 저장된 데이터가 있습니다</div>
@@ -1683,6 +1683,7 @@ function _wrapFsWrites(){
   ['set','update','delete'].forEach(function(n){wrap(F.DocumentReference,n,path);});
   wrap(F.CollectionReference,'add',path);
   wrap(F.WriteBatch,'commit',function(){return '(일괄 저장)';});
+  try{_pdHookReports();}catch(e){console.warn(e);}
 }
 function _saveFail(e){window._saveFailAt=Date.now();toast('❌ 저장 실패');if(e)console.warn(e);}
 function _psMark(view){
@@ -2186,7 +2187,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1204-d";
+var APP_BUILD="1205-a";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -12355,7 +12356,7 @@ function _clearReportForm(){
     'r-exam-date','r-exam-type','r-study-times'];
   fields.forEach(function(id){var el=$(id);if(el)el.value='';});
   _rtInit();_rtClear();try{_wnClear();}catch(e){}try{window._b2AutoDone=0;_b2Clear();}catch(e){}
-  var chks=['r-makeup-check','r-parent-contact'];
+  var chks=['r-makeup-check','r-parent-contact','r-pd-pub'];
   chks.forEach(function(id){var el=$(id);if(el)el.checked=false;});
   var wrap=$('r-makeup-content-wrap');if(wrap)wrap.style.display='none';
   var att=$('r-attitude');if(att){att.style.display='none';att.value='';}
@@ -12407,7 +12408,7 @@ function startReport(studentId,makeupId,sessionTime){
   if(useTempData){
     // Restore temp data
     if(lvSel&&tempData.level){lvSel.value=tempData.level;populateProgressDropdown(tempData.level,tempData.progress||'');updateDictationDropdown(tempData.level,tempData.dictation||'');if(tempData.progress){var _ps=$('r-progress');if(_ps)_ps.value=tempData.progress;}}
-    if($('r-review-yn'))$('r-review-yn').value=tempData.reviewYN||'';if($('r-review'))$('r-review').value=tempData.reviewTest||'';if($('r-review-items'))$('r-review-items').value=tempData.reviewTestItems||'';_setAttitudeFields(tempData.attitude||'');if($('r-quiz'))$('r-quiz').value=tempData.dailyQuiz||'';if($('r-hw'))$('r-hw').value=tempData.homework||'';var _hw0=splitHw(tempData.homework);if($('r-hw-video'))$('r-hw-video').value=_hw0.video;if($('r-hw-photo'))$('r-hw-photo').value=_hw0.photo;if($('r-hw-book')){$('r-hw-book').value=_hw0.book;}if($('r-hw-plan'))$('r-hw-plan').value=tempData.hwPlan||'';if($('r-hw-status'))$('r-hw-status').value=tempData.hwStatus||'미확인';var _sc0=_splitComment(tempData.comment||'');if($('r-comment-tablet'))$('r-comment-tablet').value=_sc0.t;if($('r-comment-book'))$('r-comment-book').value=_sc0.b;if($('r-memo'))$('r-memo').value=tempData.memo||'';if($('r-memo-book'))$('r-memo-book').value=tempData.memoBook||'';if($('r-makeup-check'))$('r-makeup-check').checked=tempData.needsMakeup||false;if($('r-makeup-content'))$('r-makeup-content').value=tempData.makeupContent||'';if($('r-makeup-content-wrap'))$('r-makeup-content-wrap').style.display=tempData.needsMakeup?'block':'none';if($('r-parent-contact'))$('r-parent-contact').checked=tempData.parentContact||false;
+    if($('r-review-yn'))$('r-review-yn').value=tempData.reviewYN||'';if($('r-review'))$('r-review').value=tempData.reviewTest||'';if($('r-review-items'))$('r-review-items').value=tempData.reviewTestItems||'';_setAttitudeFields(tempData.attitude||'');if($('r-quiz'))$('r-quiz').value=tempData.dailyQuiz||'';if($('r-hw'))$('r-hw').value=tempData.homework||'';var _hw0=splitHw(tempData.homework);if($('r-hw-video'))$('r-hw-video').value=_hw0.video;if($('r-hw-photo'))$('r-hw-photo').value=_hw0.photo;if($('r-hw-book')){$('r-hw-book').value=_hw0.book;}if($('r-hw-plan'))$('r-hw-plan').value=tempData.hwPlan||'';if($('r-hw-status'))$('r-hw-status').value=tempData.hwStatus||'미확인';var _sc0=_splitComment(tempData.comment||'');if($('r-comment-tablet'))$('r-comment-tablet').value=_sc0.t;if($('r-comment-book'))$('r-comment-book').value=_sc0.b;if($('r-memo'))$('r-memo').value=tempData.memo||'';if($('r-memo-book'))$('r-memo-book').value=tempData.memoBook||'';if($('r-makeup-check'))$('r-makeup-check').checked=tempData.needsMakeup||false;if($('r-pd-pub'))$('r-pd-pub').checked=!!tempData.pdPub;if($('r-makeup-content'))$('r-makeup-content').value=tempData.makeupContent||'';if($('r-makeup-content-wrap'))$('r-makeup-content-wrap').style.display=tempData.needsMakeup?'block':'none';if($('r-parent-contact'))$('r-parent-contact').checked=tempData.parentContact||false;
     _rtLoad(tempData);try{_wnLoad(tempData.wrongNote);_b2Load(tempData.blk2);}catch(e){}
     if(tempData.dictation){var _dm=tempData.dictation.match(/^(\d+)\/(\d+)/);if(_dm){if($('r-dictation-correct'))$('r-dictation-correct').value=_dm[1];if($('r-dictation-total'))$('r-dictation-total').value=_dm[2];}$('r-dictation').value=tempData.dictation;}updateDictationValue();if(tempData.evalState)window._evalState=tempData.evalState;
     // evalModule: tempData에 있으면 우선, 없으면 rep 또는 레벨로 계산 (defer for onchange safety)
@@ -12421,7 +12422,7 @@ function startReport(studentId,makeupId,sessionTime){
     if(ind)ind.style.display='none';
     if(rep){
       _lastLoadedReportTs=rep.updatedAt||rep.createdAt||'';
-      if($('r-review-yn'))$('r-review-yn').value=rep.reviewYN||'';if($('r-review'))$('r-review').value=rep.reviewTest||'';if($('r-review-items'))$('r-review-items').value=rep.reviewTestItems||'';_setAttitudeFields(rep.attitude||'');if($('r-quiz'))$('r-quiz').value=rep.dailyQuiz||'';if($('r-hw'))$('r-hw').value=rep.homework||'';var _hw1=splitHw(rep.homework);if($('r-hw-video'))$('r-hw-video').value=_hw1.video;if($('r-hw-photo'))$('r-hw-photo').value=_hw1.photo;if($('r-hw-book')){$('r-hw-book').value=_hw1.book;}if($('r-hw-plan'))$('r-hw-plan').value=rep.hwPlan||'';if($('r-hw-status'))$('r-hw-status').value=rep.hwStatus||'미확인';var _sc2=_splitComment(rep.comment||'');if($('r-comment-tablet'))$('r-comment-tablet').value=_sc2.t;if($('r-comment-book'))$('r-comment-book').value=_sc2.b;if($('r-memo'))$('r-memo').value=rep.memo||'';if($('r-memo-book'))$('r-memo-book').value=rep.memoBook||'';if($('r-makeup-check'))$('r-makeup-check').checked=rep.needsMakeup||false;if($('r-makeup-content'))$('r-makeup-content').value=rep.makeupContent||'';if($('r-makeup-content-wrap'))$('r-makeup-content-wrap').style.display=rep.needsMakeup?'block':'none';if($('r-parent-contact'))$('r-parent-contact').checked=rep.parentContact||false;if($('r-exam-date'))$('r-exam-date').value=rep.examDate||'';if($('r-exam-type'))$('r-exam-type').value=rep.examType||'';
+      if($('r-review-yn'))$('r-review-yn').value=rep.reviewYN||'';if($('r-review'))$('r-review').value=rep.reviewTest||'';if($('r-review-items'))$('r-review-items').value=rep.reviewTestItems||'';_setAttitudeFields(rep.attitude||'');if($('r-quiz'))$('r-quiz').value=rep.dailyQuiz||'';if($('r-hw'))$('r-hw').value=rep.homework||'';var _hw1=splitHw(rep.homework);if($('r-hw-video'))$('r-hw-video').value=_hw1.video;if($('r-hw-photo'))$('r-hw-photo').value=_hw1.photo;if($('r-hw-book')){$('r-hw-book').value=_hw1.book;}if($('r-hw-plan'))$('r-hw-plan').value=rep.hwPlan||'';if($('r-hw-status'))$('r-hw-status').value=rep.hwStatus||'미확인';var _sc2=_splitComment(rep.comment||'');if($('r-comment-tablet'))$('r-comment-tablet').value=_sc2.t;if($('r-comment-book'))$('r-comment-book').value=_sc2.b;if($('r-memo'))$('r-memo').value=rep.memo||'';if($('r-memo-book'))$('r-memo-book').value=rep.memoBook||'';if($('r-makeup-check'))$('r-makeup-check').checked=rep.needsMakeup||false;if($('r-pd-pub'))$('r-pd-pub').checked=!!rep.pdPub;if($('r-makeup-content'))$('r-makeup-content').value=rep.makeupContent||'';if($('r-makeup-content-wrap'))$('r-makeup-content-wrap').style.display=rep.needsMakeup?'block':'none';if($('r-parent-contact'))$('r-parent-contact').checked=rep.parentContact||false;if($('r-exam-date'))$('r-exam-date').value=rep.examDate||'';if($('r-exam-type'))$('r-exam-type').value=rep.examType||'';
       _rtLoad(rep);try{_wnLoad(rep.wrongNote);_b2Load(rep.blk2);window._b2AutoDone=1;}catch(e){}if($('r-study-times'))$('r-study-times').value=rep.studyTimes||'';
       if(rep.dictation){var _dm2=rep.dictation.match(/^(\d+)\/(\d+)/);if(_dm2){if($('r-dictation-correct'))$('r-dictation-correct').value=_dm2[1];if($('r-dictation-total'))$('r-dictation-total').value=_dm2[2];}$('r-dictation').value=rep.dictation;}else{if($('r-dictation-correct'))$('r-dictation-correct').value='';if($('r-dictation-total'))$('r-dictation-total').value='';$('r-dictation').value='';}
       // rep의 evalItems를 _evalState로 복원 (저장된 평가 항목 표시용)
@@ -12462,7 +12463,7 @@ function tempSaveReport(silent){
   var sId=(($('r-student-id')||{}).value);if(!sId){if(!silent)toast('⚠️ 학생을 선택하세요');return;}
   var tempKey='tempReport_'+sId+'_'+(($('r-date')||{}).value)+(window._currentMakeupId?'_mk'+window._currentMakeupId:'')+(window._currentSessionTime?'_t'+window._currentSessionTime.replace(':',''):'');
   combineHw();
-  var data={level:(($('r-level')||{}).value),progress:(($('r-progress')||{}).value),teacherTablet:(($('r-teacher-tablet')||{}).value),teacherBook:(($('r-teacher-book')||{}).value),reviewYN:(($('r-review-yn')||{}).value),reviewTest:(($('r-review')||{}).value),reviewTestItems:(($('r-review-items')||{}).value),attitude:(($('r-attitude')||{}).value),dailyQuiz:(($('r-quiz')||{}).value),homework:(($('r-hw')||{}).value),hwStatus:(($('r-hw-status')||{}).value)||'미확인',comment:_combineComment(),memo:(($('r-memo')||{}).value),memoBook:($('r-memo-book')?.value||''),examDate:$('r-exam-date')?.value||'',examType:$('r-exam-type')?.value||'',needsMakeup:(($('r-makeup-check')||{}).checked)||false,makeupContent:(($('r-makeup-content')||{}).value)||'',parentContact:$('r-parent-contact')?.checked||false,dictation:(($('r-dictation')||{}).value)||'',dictRetest1:($('r-rt1')?.value||''),dictRetest2:($('r-rt2')?.value||''),wrongNote:(($('r-wrong')||{}).value)||'',blk2:(($('r-blk2')||{}).value)||'',evalModule:window._currentEvalModule||'',evalState:window._evalState||{},evalComments:window._evalComments||{},savedAt:new Date().toISOString()};
+  var data={level:(($('r-level')||{}).value),progress:(($('r-progress')||{}).value),teacherTablet:(($('r-teacher-tablet')||{}).value),teacherBook:(($('r-teacher-book')||{}).value),reviewYN:(($('r-review-yn')||{}).value),reviewTest:(($('r-review')||{}).value),reviewTestItems:(($('r-review-items')||{}).value),attitude:(($('r-attitude')||{}).value),dailyQuiz:(($('r-quiz')||{}).value),homework:(($('r-hw')||{}).value),hwStatus:(($('r-hw-status')||{}).value)||'미확인',comment:_combineComment(),memo:(($('r-memo')||{}).value),memoBook:($('r-memo-book')?.value||''),examDate:$('r-exam-date')?.value||'',examType:$('r-exam-type')?.value||'',needsMakeup:(($('r-makeup-check')||{}).checked)||false,pdPub:(($('r-pd-pub')||{}).checked)||false,makeupContent:(($('r-makeup-content')||{}).value)||'',parentContact:$('r-parent-contact')?.checked||false,dictation:(($('r-dictation')||{}).value)||'',dictRetest1:($('r-rt1')?.value||''),dictRetest2:($('r-rt2')?.value||''),wrongNote:(($('r-wrong')||{}).value)||'',blk2:(($('r-blk2')||{}).value)||'',evalModule:window._currentEvalModule||'',evalState:window._evalState||{},evalComments:window._evalComments||{},savedAt:new Date().toISOString()};
   localStorage.setItem(tempKey,JSON.stringify(data));
   var ind=$('temp-save-indicator');if(ind)ind.style.display='block';
   if(!silent)toast('📋 임시 저장 완료 (DB에는 저장되지 않음)');
@@ -12956,7 +12957,7 @@ async function saveReport(){
     evalItems:mergedEval,
     evalComments:Object.assign({},prev.evalComments||{},window._evalComments||{}),
     absent:false,
-    examDate:safeVal('r-exam-date')||'',examType:safeVal('r-exam-type')||'',needsMakeup:safeChecked('r-makeup-check'),
+    examDate:safeVal('r-exam-date')||'',examType:safeVal('r-exam-type')||'',needsMakeup:safeChecked('r-makeup-check'),pdPub:safeChecked('r-pd-pub'),
     makeupContent:pick(safeVal('r-makeup-content'),prev.makeupContent),
     updatedAt:new Date().toISOString()
   };
@@ -14169,6 +14170,7 @@ async function _pdEnsure(s){
     try{await db.collection('parentDigest').doc(tok).delete();}catch(e2){}
     throw e;
   }
+  try{_pdBackfill(s);}catch(e){console.warn(e);}
   return tok;
 }
 async function _pdSyncFamily(s){   // 형제의 요약 문서에도 서로의 링크를 갱신
@@ -14237,6 +14239,80 @@ async function pdRevoke(){
     pdModalPaint(s);try{saveCacheDebounced();}catch(e){}
     toast('링크를 중지했어요');
   }catch(e){loading(false);console.error(e);toast('⚠️ 링크 중지 실패: '+((e&&e.message)||e));}
+}
+/* ── 학부모 앱: 일지 → 하루 기록 ──
+   일지(reports)를 저장·수정·삭제하면 잠시 뒤 parentDigest/{토큰}.days.{날짜} 에 하루 기록을 반영해요.
+   일지가 맡는 칸: a(출결) lv pg rv pub cm pr at. 체크콜이 쓰는 칸(t0 t1 sm 점검 점수 …)은 건드리지 않아요.
+   코멘트(cm)·칭찬(pr)·태도(at)는 선생님이 '학부모 앱에 공개'를 체크한 일지(pdPub)만 보내요. 태도는 우수·매우 우수만.
+   링크가 없는 학생은 아무것도 하지 않아요. */
+var _pdQ={},_pdTm=null;
+function _pdSessKey(r,s){var n=1;try{n=_ccSess(s,r.date,r.sessionTime)||1;}catch(e){}return r.date+(n===2?'_2':'');}
+function _pdTxt(v,max){return String(v==null?'':v).replace(/\r/g,'').trim().slice(0,max||200);}
+function _pdDayRec(r){
+  var D=firebase.firestore.FieldValue.delete(),o={},pub=!!r.pdPub;
+  function put(k,v){o[k]=(v===''||v==null||(Array.isArray(v)&&!v.length))?D:v;}
+  put('a',r.absent?'a':(r.late?'l':(r.earlyLeave?'e':'p')));
+  put('lv',r.absent?'':_pdTxt(r.level,30));
+  put('pg',r.absent?'':_pdTxt(r.progress,60));
+  put('rv',r.absent?'':_pdTxt(r.reviewTest,30));
+  o.pub=pub;
+  if(pub){
+    var c=_splitComment(r.comment||'');
+    put('cm',[c.t,c.b].filter(Boolean).join('\n\n').slice(0,1200));
+    put('pr',[r.memo,r.memoBook].join('\n').split('\n').map(function(x){return x.trim();}).filter(Boolean).slice(0,6).map(function(x){return x.slice(0,80);}));
+    var lv=_getAttitudeLevel(r.attitude||'');put('at',lv==='매우 우수'?3:(lv==='우수'?2:''));
+  }else{o.cm=D;o.pr=D;o.at=D;}
+  return o;
+}
+function _pdGoneRec(){var D=firebase.firestore.FieldValue.delete(),o={};['a','lv','pg','rv','pub','cm','pr','at'].forEach(function(k){o[k]=D;});return o;}
+function _pdQueue(id,gone){_pdQ[id]=gone||{};clearTimeout(_pdTm);_pdTm=setTimeout(_pdFlush,1500);}
+async function _pdFlush(){
+  var q=_pdQ;_pdQ={};var jobs={},R=(typeof reports!=='undefined'&&reports)||[];
+  Object.keys(q).forEach(function(id){
+    var it=q[id],r=null,sid;
+    if(it.sid){sid=it.sid;}else{r=R.find(function(x){return x.id===id;});if(!r)return;sid=r.studentId;}
+    var s=students.find(function(x){return x.id===sid;});if(!s||!s.parentToken)return;
+    var src=r||it,key=_pdSessKey(src,s);
+    if(src.makeupId){   // 보강 기록은 같은 날 정규 일지가 있으면 그쪽을 우선해요
+      var same=R.some(function(x){return x.id!==id&&x.studentId===sid&&x.date===src.date&&!x.makeupId&&_pdSessKey(x,s)===key;});
+      if(same)return;
+    }
+    (jobs[s.id]=jobs[s.id]||{s:s,days:{}}).days[key]=r?_pdDayRec(r):_pdGoneRec();
+  });
+  var ids=Object.keys(jobs);
+  for(var i=0;i<ids.length;i++){
+    var j=jobs[ids[i]];
+    try{await db.collection('parentDigest').doc(j.s.parentToken).set(Object.assign(_pdProfile(j.s),{days:j.days}),{merge:true});}
+    catch(e){console.warn('[학부모 앱] 기록 반영 실패',e);}
+  }
+}
+function _pdBackfill(s){   // 링크를 처음 만들 때 최근 두 달 일지를 한 번에 채워요 (공개 체크 전이라 코멘트는 나가지 않아요)
+  var f=new Date(Date.now()-61*864e5),from=f.getFullYear()+'-'+String(f.getMonth()+1).padStart(2,'0')+'-'+String(f.getDate()).padStart(2,'0');
+  ((typeof reports!=='undefined'&&reports)||[]).forEach(function(r){if(r.studentId===s.id&&r.date>=from)_pdQ[r.id]={};});
+  clearTimeout(_pdTm);_pdTm=setTimeout(_pdFlush,1500);
+}
+function _pdHookReports(){   // reports 문서를 쓰는 모든 자리(일지·체크콜 연동·출결)를 한 곳에서 잡아요
+  var F=window.firebase&&firebase.firestore;if(!F||F._pdHooked)return;F._pdHooked=true;
+  var DP=F.DocumentReference&&F.DocumentReference.prototype;
+  if(DP)['set','update','delete'].forEach(function(n){
+    var o=DP[n];if(!o)return;
+    DP[n]=function(){
+      var m=String(this.path||'').match(/^reports\/([^\/]+)$/),gone=null;
+      if(m&&n==='delete'){
+        var r=((typeof reports!=='undefined'&&reports)||[]).find(function(x){return x.id===m[1];});
+        if(r)gone={sid:r.studentId,date:r.date,sessionTime:r.sessionTime,makeupId:r.makeupId};else m=null;
+      }
+      var p=o.apply(this,arguments);
+      if(m&&p&&p.then)p.then(function(){try{_pdQueue(m[1],gone);}catch(e){}},function(){});
+      return p;
+    };
+  });
+  var CP=F.CollectionReference&&F.CollectionReference.prototype,oa=CP&&CP.add;
+  if(oa)CP.add=function(){
+    var isR=String(this.path||'')==='reports',p=oa.apply(this,arguments);
+    if(isR&&p&&p.then)p.then(function(ref){try{_pdQueue(ref.id);}catch(e){}},function(){});
+    return p;
+  };
 }
 function toggleMkSummary(){_mkSumOpen=!_mkSumOpen;renderMakeupSummary();}
 function setMkSumScope(sc,ev){if(ev)ev.stopPropagation();_mkSumScope=sc;renderMakeupSummary();}
