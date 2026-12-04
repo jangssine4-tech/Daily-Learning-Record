@@ -279,6 +279,14 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 #rw .rwx{display:block;margin:14px auto 30px;border:0;border-radius:99px;padding:12px 30px;font-size:17px;font-weight:900;background:#fff;color:#2a1a6c;box-shadow:0 4px 0 #2a1a6c;cursor:pointer}
 #rw .card{background:none;border-radius:0;padding:0;box-shadow:none}
 #rw .cr.wait{opacity:.8}#rw .cr.wait small{font-size:11px;font-weight:700}
+.ngo{position:fixed;inset:0;z-index:9000;background:rgba(10,25,40,.6);display:flex;align-items:center;justify-content:center;padding:18px}
+.ngb{background:#fff;border-radius:24px;max-width:340px;width:100%;padding:22px 18px;text-align:center;animation:ngIn .5s cubic-bezier(.2,1.6,.4,1) both}
+.nge{font-size:72px;line-height:1.1;animation:ngW 1s ease-in-out 3}
+.ngw{font-size:13px;font-weight:700;color:#6B7280;margin-top:8px}
+.ngt{font-size:21px;font-weight:900;line-height:1.45;color:#1F2433;margin:8px 0 16px;word-break:keep-all}
+.ngb button{width:100%;border:0;border-radius:14px;padding:14px;font-size:17px;font-weight:800;background:#0F766E;color:#fff}
+@keyframes ngIn{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}
+@keyframes ngW{25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
 </style>
 </head>
 <body>
@@ -766,7 +774,7 @@ async function switchSess(n){
   openSession(sid,data,n);
 }
 function closeSessListeners(){
-  pcClose();
+  pcClose();var _ng=$('ngo');if(_ng)_ng.remove();
   if(unsub){unsub();unsub=null;}if(unsubLog){unsubLog();unsubLog=null;}if(unsubRoster){unsubRoster();unsubRoster=null;}
   clearInterval(tickT);stopRing();$('call').classList.remove('on');
 }
@@ -841,7 +849,7 @@ function openSession(sid,data,sess){
     S.gotChk=true;render();
   },function(e){console.error(e);toast('연결이 끊겼어요. 잠시만 기다려 주세요');});
   unsubLog=logRef().onSnapshot(function(d){
-    if(!S)return;var x=d.exists?d.data():{};x.e=x.e||{};x.v=x.v||{};var _pf=!!(LOG&&LOG.fin);LOG=x;S.gotLog=true;if(_pf&&!x.fin){SB.ok={};SB.res=null;try{if($('sDone').classList.contains('on'))show('sMain');if(RW.open)rwClose();}catch(e){}}render();try{rwRefresh();}catch(e){}
+    if(!S)return;var x=d.exists?d.data():{};x.e=x.e||{};x.v=x.v||{};var _pf=!!(LOG&&LOG.fin);LOG=x;S.gotLog=true;try{showNudge(x.nudge);}catch(e){console.warn(e);}if(_pf&&!x.fin){SB.ok={};SB.res=null;try{if($('sDone').classList.contains('on'))show('sMain');if(RW.open)rwClose();}catch(e){}}render();try{rwRefresh();}catch(e){}
   },function(e){console.error(e);});
   // 시작 시간 = 오늘 처음 로그인한 순간 (이미 있으면 유지), 끝 시간은 다시 비움
   logRef().get().then(function(snap){
@@ -914,7 +922,7 @@ function carryItems(base){
 }
 function rfApp(){try{toast('새로고침 중이에요…');}catch(e){}setTimeout(function(){location.reload();},250);}
 function logout(){
-  var _atPc=!!$('pcm');pcClose();
+  var _atPc=!!$('pcm');pcClose();var _ng=$('ngo');if(_ng)_ng.remove();
   try{itmStopAll();}catch(e){}
   try{rwClose();RW.prev=null;}catch(e){}
   if(S){try{
@@ -950,31 +958,52 @@ function hwNaList(){return (LOG&&LOG.hwna)||[];}
 function _naItem(it){return (it.t==='ox'||it.t==='check')&&/^hw(Book|Video|Photo)$/.test(it.link||'')&&hwNaList().indexOf(it.link)>=0;}
 // ── 재시험 자동 통과: 앞 차수 받아쓰기를 다 맞았거나 '시험이 없어요'를 눌렀으면 2차·3차 시험(받아쓰기 칸·시험 보기)은 자동으로 넘어가요 ──
 function _lblSlot(it){var l=String(it.l||'');return /2차|재시험/.test(l)?2:(/3차/.test(l)?3:(/1차/.test(l)?1:0));}
-function _dictSlots(){
-  var m={},by={},dn=0;
-  ((S&&S.secs)||[]).forEach(function(sec){sec.items.forEach(function(it){
-    if(it.t!=='dict'||it.nl||_naItem(it))return;
-    var n=_lblSlot(it)||dn+1;dn++;m[it.id]=n;if(!by[n])by[n]=it;});});
-  return {m:m,by:by};
+function _isWordTest(sec,it){return /받아쓰기|단어/.test(String((it&&it.l)||'')+' '+String((sec&&sec.title)||''));}
+function _dictSlots(){   // by: 전체에서 차수별 받아쓰기 칸, sc: 구역별, of: 항목이 든 구역
+  var m={},by={},sc={},of={},dn=0;
+  ((S&&S.secs)||[]).forEach(function(sec,si){sec.items.forEach(function(it){
+    of[it.id]=si;
+    if(it.t!=='dict'||_naItem(it)||(it.nl&&!_isWordTest(sec,it)))return;   // 'Test(맞은/전체)'로 만든 받아쓰기 칸도 포함
+    var n=_lblSlot(it)||dn+1;dn++;m[it.id]=n;if(!by[n])by[n]=it;
+    sc[si]=sc[si]||{};if(!sc[si][n])sc[si][n]=it;});});
+  return {m:m,by:by,sc:sc,of:of};
 }
-function _prevFull(by,n){
-  var p=by[n-1];if(!p)return false;var v=LOG.v[p.id];
+// 바로 앞 차수의 점수 칸: 같은 구역이 먼저, 없으면 받아쓰기·단어 시험끼리만 다른 구역에서 찾아요 (문법 '재시험'이 단어 점수로 통과되지 않게)
+function _prevDict(it,n,ds){
+  var si=ds.of[it.id],p=ds.sc[si]&&ds.sc[si][n-1];
+  if(!p&&_isWordTest(S.secs[si],it))p=ds.by[n-1];
+  return p||null;
+}
+function _prevFull(p){
+  if(!p)return false;var v=LOG.v[p.id];
   if(v==='skip')return true;
   if(v&&typeof v==='object'){var c=Number(v.c),t=Number(v.t);return v.c!==undefined&&v.c!==''&&t>0&&c>=t;}
   return false;
 }
 function _retestN(it,ds){
   if(!it||it.role)return 0;
-  if(it.t==='dict'){var n=_lblSlot(it);return (n>=2&&!it.nl&&ds.m[it.id])?ds.m[it.id]:0;}
-  if((it.t==='check'||it.t==='call')&&/시험|test/i.test(String(it.l||''))){var n2=_lblSlot(it);return n2>=2?n2:0;}
+  if(it.t==='dict'){var n=_lblSlot(it);return (n>=2&&ds.m[it.id])?ds.m[it.id]:0;}
+  if((it.t==='check'||it.t==='call')&&/시험|test|받아쓰기/i.test(String(it.l||''))){var n2=_lblSlot(it);return n2>=2?n2:0;}
   return 0;
 }
 function _retestAuto(it){
   try{if(!S||!S.secs||!it||it.role)return false;
     if(!(it.t==='dict'||it.t==='check'||it.t==='call'))return false;
     var l=String(it.l||'');if(!/2차|3차|재시험/.test(l))return false;
-    var ds=_dictSlots(),n=_retestN(it,ds);return n>=2&&_prevFull(ds.by,n);
+    var ds=_dictSlots(),n=_retestN(it,ds);return n>=2&&_prevFull(_prevDict(it,n,ds));
   }catch(e){return false;}
+}
+// 2차 호출은 1차 호출을 누른 뒤에만: 아직 안 누른 앞 차수 호출 버튼을 돌려줘요
+function _stageBase(l){return String(l||'').replace(/\([^)]*\)/g,'').replace(/[1-9]\s*차|재시험|검사\s*받기|호출|\s+/g,'');}
+function _prevCall(sec,it){
+  if(!sec||!it||it.t!=='call')return null;
+  var n=_lblSlot(it);if(n<2||_retestAuto(it))return null;
+  var is=function(x){return x!==it&&x.t==='call'&&_lblSlot(x)===n-1;},base=_stageBase(it.l);
+  var here=sec.items.filter(is),p=here.filter(function(x){return _stageBase(x.l)===base;})[0];
+  if(!p&&here.length===1&&_isWordTest(sec,it)&&_isWordTest(sec,here[0]))p=here[0];
+  if(!p)S.secs.some(function(s){p=s.items.filter(function(x){return is(x)&&_stageBase(x.l)===base;})[0];return !!p;});
+  if(!p||_retestAuto(p))return null;
+  var c=checks[p.l];return (c&&c.status&&c.status!=='none')?null:p;
 }
 function _autoRetest(){   // 자동 통과를 기록해 두면 관리앱 패널에도 완료로 보여요 (앞 시험이 만점이 아니게 되면 되돌려요)
   try{
@@ -982,7 +1011,7 @@ function _autoRetest(){   // 자동 통과를 기록해 두면 관리앱 패널�
     var ds=_dictSlots(),eP={},vP={},au={},auDel={},cur=LOG.au||{},now=Date.now();
     S.secs.forEach(function(sec){sec.items.forEach(function(it){
       var n=_retestN(it,ds);if(n<2)return;
-      var ok=_prevFull(ds.by,n);
+      var ok=_prevFull(_prevDict(it,n,ds));
       if(ok&&!cur[it.id]){
         if(it.t==='dict'){var v=LOG.v[it.id];if((v!==undefined&&v!=='')||LOG.e[it.id])return;eP[it.id]=now;vP[it.id]='skip';}
         else if(it.t==='check'){if(LOG.e[it.id])return;eP[it.id]=now;}
@@ -1277,9 +1306,9 @@ function render(){
   }
   if(curSec>=S.secs.length)curSec=0;
   // 탭
-  var curDone=S.secs[curSec]&&secOk(S.secs[curSec]);
+  var curDone=S.secs[curSec]&&_passed(S.secs[curSec]);   // 검사 받기는 호출만 눌렀으면 다음으로 갈 수 있어요
   var nextIdx=-1;
-  if(curDone){for(var k=1;k<=S.secs.length;k++){var ix=(curSec+k)%S.secs.length;if(!secOk(S.secs[ix])){nextIdx=ix;break;}}}
+  if(curDone){for(var k=1;k<=S.secs.length;k++){var ix=(curSec+k)%S.secs.length;if(!_passed(S.secs[ix])){nextIdx=ix;break;}}}
   var tb='';
   S.secs.forEach(function(sec,i){
     var p=secProg(sec),cls='tab'+(secOk(sec)?' ok':'')+(i===curSec?' cur':'')+(i===nextIdx?' next':'');
@@ -1297,7 +1326,7 @@ function render(){
     // 구역의 '끝'은 마지막 항목을 하면 자동으로 기록돼요 (끝 버튼은 없어요)
     var _rvT='';try{_rvT=_ccRevShort(_ccRevScope(S.plan,LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:'')));}catch(e){}
     h+='<div class="now">'+(sec.grp?esc(sec.grp):'지금 단계')+'</div><div class="sttw"><div class="stt">'+esc(_hdTitle(sec))+'</div>'+((_rvT&&sec.k!=='hw'&&!/수업 준비/.test(String(sec.title||'')))?'<span class="rgp">'+esc(_rvT)+'</span>':'')+_tb+'<div class="tmrw" id="tmrw" style="display:none"><div class="tmr" id="tmr"></div><button class="tpz" id="tpz" onclick="secPause()"></button></div></div>';
-    sec.items.forEach(function(it,ii){if(it.role)return;var _ih=itemHtml(it,curSec,ii);if(it.t!=='call'&&_orderLocked(sec,it,true))_ih=_ih.replace(/^(<\w+ class=")/,'$1lk ');h+=_ih;});
+    sec.items.forEach(function(it,ii){if(it.role)return;var _ih=itemHtml(it,curSec,ii);if(it.t!=='call'?_orderLocked(sec,it,true):!!_prevCall(sec,it))_ih=_ih.replace(/^(<\w+ class=")/,'$1lk ');h+=_ih;});
   }
   var _y=window.pageYOffset;$('list').innerHTML=h;if(_y&&Math.abs(window.pageYOffset-_y)>1)window.scrollTo(0,_y);
   if(S.noPlan&&S.gotLog){
@@ -1504,7 +1533,7 @@ function calcTL(){var o=[];S.secs.forEach(function(sec){var x=_tmOf(sec);if(x){x
 function itemHtml(it,si,ii){
   var chk='<svg viewBox="0 0 24 24"><use href="#i-check"/></svg>',tm=LOG.e[it.id]?((LOG.ce&&LOG.ce[it.id])?'어제':hm(LOG.e[it.id])):'';
   if(_naItem(it))return '<div class="bi"><span class="lb">'+esc(it.l)+'</span><span style="margin-left:auto;font-weight:800;color:#6B7280">숙제 없음 ✓</span></div>';
-  if((it.t==='check'||it.t==='call')&&_retestAuto(it))return '<div class="bi"><span class="lb">'+esc(it.l)+'</span><span style="margin-left:auto;font-weight:800;color:#6B7280">앞 시험 통과 · 자동 ✓</span></div>';
+  if((it.t==='check'||it.t==='call'||(it.t==='dict'&&(!LOG.v[it.id]||LOG.v[it.id]==='skip')))&&_retestAuto(it))return '<div class="bi"><span class="lb">'+esc(it.l)+'</span><span style="margin-left:auto;font-weight:800;color:#6B7280">앞 시험 통과 · 자동 ✓</span></div>';
   if(it.t==='check'){
     var on=!!LOG.e[it.id];
     return '<div class="bi"><button class="bx'+(on?' on':'')+'" aria-label="'+esc(it.l)+(on?' 완료':' 미완료')+'" onclick="toggle('+si+','+ii+')">'+chk+'</button><span class="lb">'+esc(it.l)+(it.hint?'<small class="hn">'+esc(it.hint)+'</small>':'')+'</span><span class="t">'+tm+'</span></div>';
@@ -2069,11 +2098,28 @@ function finishAll(){
   try{var _rb=$('rwBtn');if(_rb)_rb.style.display=rwOn()?'':'none';if(rwOn())setTimeout(rwOpen,500);}catch(e){console.warn(e);}
 }
 
+/* ── 선생님의 한마디: 내 화면에만 뜨고, '알겠어요'를 누르면 선생님 화면에 확인 표시 ── */
+function showNudge(n){
+  if(!S||!n||!n.id||n.ack||Date.now()-n.id>10*60*1000)return;
+  var key='cc_ng_'+S.sid,old=document.getElementById('ngo');
+  if(old&&old.getAttribute('data-id')===String(n.id))return;
+  try{if(localStorage.getItem(key)===String(n.id))return;}catch(e){}
+  if(old)old.remove();
+  var ref=logRef(),o=document.createElement('div');o.id='ngo';o.className='ngo';o.setAttribute('role','alertdialog');o.setAttribute('data-id',String(n.id));
+  o.innerHTML='<div class="ngb"><div class="nge">'+esc(n.em||'💬')+'</div><div class="ngw">'+esc(n.by||'선생님')+' 선생님의 한마디</div><div class="ngt">'+esc(n.t||'')+'</div><button type="button">알겠어요! 💪</button></div>';
+  o.querySelector('button').onclick=function(){
+    try{localStorage.setItem(key,String(n.id));}catch(e){}
+    o.remove();ref.set({nudge:{ack:Date.now()}},{merge:true}).catch(function(e){console.warn(e);});
+  };
+  document.body.appendChild(o);initAudio();ding();
+}
 /* ── 검사 받기 요청 / 취소 ── */
 async function request(si,ii){
   initAudio();
   var sec=S.secs[si],it=sec.items[ii],c=checks[it.l];
   if(c&&c.status!=='none')return;
+  var _pc=_prevCall(sec,it);
+  if(_pc){_nmodal('"'+_pc.l+'" 버튼을 먼저 눌러요','1차를 먼저 하고 나서 2차를 눌러요.');return;}
   var _undone=sec.items.filter(function(x,k){return k<ii&&!x.role&&x.t!=='call'&&!itemDone(x)&&!_optDict(x);});
   if(_undone.length){_nmodal('아직 체크하지 않은 항목이 있어요','"'+(_undone[0].l||'')+'"'+(_undone.length>1?' 외 '+(_undone.length-1)+'개':'')+' 항목을 먼저 마친 뒤에 검사 받기를 눌러요.');return;}
   var ref=db.collection('bookChecks').doc(sessBase()+'_'+safeId(it.l));
@@ -2168,7 +2214,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1203-l";
+var APP_BUILD="1204-a";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
@@ -2219,14 +2265,15 @@ var APP_BUILD="1203-l";
   }
   /* ▲ */
   var busy=false;
-  async function check(){
+  function idle(){var a=document.activeElement;return !(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'));}
+  async function check(auto){
     if(!minRun){minTries=0;minCheck();}
     if(busy||location.protocol==='file:')return;busy=true;
     try{
       var nb=await remote();
       if(nb&&nb!==APP_BUILD){
         var key='upTry_'+nb,tried=0;try{tried=+sessionStorage.getItem(key)||0;}catch(e){}
-        if(onLogin()&&tried<1){try{sessionStorage.setItem(key,'1');}catch(e){}appRefresh();}
+        if((onLogin()||(auto===true&&idle()))&&tried<1){try{sessionStorage.setItem(key,'1');}catch(e){}appRefresh();}
         else banner();   /* 사용 중이면 끊지 않고 안내만 */
       }
     }catch(e){}
@@ -2234,9 +2281,14 @@ var APP_BUILD="1203-l";
   }
   window.addEventListener('load',function(){
     var ver=document.getElementById('upVer');if(ver)ver.textContent=NAME+' '+APP_BUILD;
-    setTimeout(check,1200);
+    setTimeout(function(){check(true);},1200);   /* 앱을 열 때는 로그인 중이어도 바로 새 버전으로 */
   });
-  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(check,800);});
+  var hidAt=0;
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState!=='visible'){hidAt=Date.now();return;}
+    var long=!!hidAt&&Date.now()-hidAt>10*60*1000;hidAt=0;   /* 10분 넘게 닫아 두었다 돌아오면 바로 업데이트 */
+    setTimeout(function(){check(long);},800);
+  });
   setInterval(check,20*60*1000);
 })();
 </script>
