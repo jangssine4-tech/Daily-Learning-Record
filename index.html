@@ -2187,7 +2187,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1205-a";
+var APP_BUILD="1205-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3784,7 +3784,7 @@ async function _bcSyncRoster(manual){
     if(_bcLast===null||manual===true){
       var snap=await db.collection('checkRoster').get();
       _bcLast={};
-      if(manual!==true)snap.forEach(function(d){var c=d.data();_bcLast[d.id]=_bcCanon(Object.assign({name:c.name,pin:c.pin,template:c.template,plan:c.plan||null,totalMin:c.totalMin,level:c.level,lvl:c.lvl,pg:c.pg||'',lvl2:c.lvl2||'',pg2:c.pg2||'',ses:c.ses||{},rw:c.rw||null},c.pv?{pv:c.pv}:{},c.pv2?{pv2:c.pv2}:{}));});   // 수동 갱신은 전부 다시 저장
+      if(manual!==true)snap.forEach(function(d){var c=d.data();_bcLast[d.id]=_bcCanon(Object.assign({name:c.name,pin:c.pin,template:c.template,plan:c.plan||null,totalMin:c.totalMin,level:c.level,lvl:c.lvl,pg:c.pg||'',lvl2:c.lvl2||'',pg2:c.pg2||'',ses:c.ses||{},rw:c.rw||null},c.pv?{pv:c.pv}:{},c.pv2?{pv2:c.pv2}:{},c.pt?{pt:c.pt}:{}));});   // 수동 갱신은 전부 다시 저장
     }
     var want={};
     students.forEach(function(s){
@@ -3792,6 +3792,7 @@ async function _bcSyncRoster(manual){
       var pin=String(s.studentNumber||'').trim();if(!pin||pin==='0')return;
       var _inf=_bcTodayInfo(s);want[s.id]={name:String(s.name||'').replace(/\s+/g,''),pin:pin,template:_bcTplFor(s),plan:_ccPlanRv(_ccEffPlan(ccPlanKey(_inf.lvl,s.grade)),_inf.lvl),totalMin:_ccMinOf(ccPlanKey(_inf.lvl,s.grade),_ccEffPlan(ccPlanKey(_inf.lvl,s.grade))),level:getStudentLevel(s),lvl:_inf.lvl,pg:_inf.pg||'',lvl2:'',pg2:'',ses:_ccSesMap(s),rw:window._rwCfg||null};
       try{var _ph=_hcPrevHw(s);if(_ph)want[s.id].hw=_ph;}catch(e){}
+      if(s.parentToken)want[s.id].pt=s.parentToken;   // 학부모 링크: 체크콜이 오늘 기록을 보낼 곳
       try{var _pv=_bcPrevProg(s,1);if(_pv)want[s.id].pv=_pv;if(want[s.id].pg2){var _pv2=_bcPrevProg(s,2);if(_pv2)want[s.id].pv2=_pv2;}}catch(e){}
       try{var _i2=_bcTodayInfo(s,2);if(_i2&&_i2.pg&&ccPlanKey(_i2.lvl,s.grade)===ccPlanKey(_inf.lvl,s.grade)){want[s.id].lvl2=_i2.lvl;want[s.id].pg2=_i2.pg;}}catch(e){}   // 2회차 진도 (1회차와 따로)
       try{if(!want[s.id].pg2&&_b2OneClass(s)){var _bb=_b2Today(s,true);if(_bb&&_bb.progress&&ccPlanKey(_bb.level||_inf.lvl,s.grade)===ccPlanKey(_inf.lvl,s.grade)){want[s.id].lvl2=_bb.level||_inf.lvl;want[s.id].pg2=_bb.progress;want[s.id].sx=1;}}}catch(e){}   // ② 새 진도: 체크콜의 '2회차' 칸으로 이어져요
@@ -14174,6 +14175,7 @@ async function _pdEnsure(s){
   return tok;
 }
 async function _pdSyncFamily(s){   // 형제의 요약 문서에도 서로의 링크를 갱신
+  try{_bcSyncSoon();}catch(e){}   // 체크콜 명단의 학부모 토큰(pt)도 곧 갱신해요
   var fam=pdFamily(s).filter(function(x){return x.parentToken;});
   for(var i=0;i<fam.length;i++){
     try{await db.collection('parentDigest').doc(fam[i].parentToken).set({sibs:_pdSibs(fam[i]),upd:Date.now()},{merge:true});}catch(e){console.warn('[학부모 앱] 형제 연결 갱신 실패',e);}

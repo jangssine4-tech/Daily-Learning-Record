@@ -355,7 +355,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1111-bm</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1205-a</div>
   </div>
 </div>
 
@@ -769,6 +769,7 @@ async function switchSess(n){
   if(!LOG.endAt||_psOpen()){try{var _su={endAt:LOG.endAt||Date.now()};if(_psOpen())_su.ps=_psClosed();await logRef().set(_su,{merge:true});}catch(e){}}
   var sid=S.sid,data=S.data;
   try{itmStopAll();}catch(e){}
+  try{pdNow({t1:LOG.endAt||Date.now()});}catch(e){}
   try{repNow();}catch(e){}
   closeSessListeners();
   openSession(sid,data,n);
@@ -940,6 +941,7 @@ function logout(){
     }else if(LOG.fin&&_psOpen())lu.ps=_psClosed();
     if(!_atPc){try{var _q=ccqBuild(true);if(_q)lu.ccq=_q;}catch(e){}}
     logRef().set(lu,{merge:true});
+    try{pdNow({t1:lu.endAt||LOG.endAt,fin:!!LOG.fin||lu.fin===true});}catch(e){}
   }catch(e){}
   clearTimeout(repT);repT=null;if(!_atPc){try{leftSave(true);}catch(e){console.warn(e);}}}
   setPresence('out');
@@ -1147,9 +1149,63 @@ function commit(ePatch,vPatch){
     if(ts.id in ePatch){if(_spList(ts.id).length){u.sps=u.sps||{};u.sps[ts.id]=del;LOG.sps=Object.assign({},LOG.sps);delete LOG.sps[ts.id];}}
     else if(te&&ePatch[te.id]&&_spOpen(ts.id)){var l=_spList(ts.id).map(function(p){return {a:p.a,b:p.b||Date.now()};});u.sps=u.sps||{};u.sps[ts.id]=l;LOG.sps=Object.assign({},LOG.sps);LOG.sps[ts.id]=l;}
   });
-  u.j=calcJ();u.tl=calcTL();
+  u.j=calcJ();u.tl=calcTL();try{pdLater();}catch(e){}
   logRef().set(u,{merge:true}).catch(function(e){console.error(e);toast('저장하지 못했어요. 다시 눌러 주세요');});
 }
+
+/* ── 학부모 앱: 오늘 기록 보내기 ──
+   명단(checkRoster/{학생}.pt)에 학부모 링크 토큰이 있는 학생만, parentDigest/{토큰}.days.{날짜} 에
+   t0 t1 sm tl cd cn fin q dc dt hp hb 를 점 표기로 덮어써요 (선생님 앱이 쓰는 칸 a lv pg rv pub cm pr at 은 건드리지 않아요).
+   update() 만 써서, 링크가 중지돼 문서가 없어졌을 때 빈 문서가 다시 생기지 않아요.
+   보내지 않는 것: 꼼꼼히 판정 이유(ccq) · 구역 안 항목 이름 · 선생님 호출 기록 */
+var _pdT=null;
+function pdRecPlain(over){
+  over=over||{};
+  var r={},d=0,n=0,now=Date.now();
+  (S.secs||[]).forEach(function(sec){var p=secProg(sec);n+=p.n;d+=_skipped(sec)?p.n:p.d;});
+  r.cd=n?d:null;r.cn=n?n:null;
+  var t0=_t0(),t1=over.t1||LOG.endAt||0;
+  r.t0=t0||null;r.t1=(t0&&t1&&t1>=t0)?t1:null;
+  r.fin=((over.fin!==undefined)?over.fin:!!LOG.fin)?true:null;
+  var tl=[],tot=0;
+  calcTL().forEach(function(x){
+    var ms=Math.max(0,(x.e||now)-x.s-(x.p||0));tot+=ms;
+    var m=Math.round(ms/60000);if(m>0)tl.push({n:String(x.n||'').slice(0,30),m:m});
+  });
+  var sm=Math.round(tot/60000);
+  if(!tl.length&&t0){var e2=r.t1||now;sm=Math.max(0,Math.round((e2-t0-_psMs(t0,e2))/60000));}   // 구역 시간을 재지 않은 날: 수업 시간에서 멈춘 시간을 뺀 값
+  r.sm=sm>0?Math.min(sm,600):null;r.tl=tl.length?tl:null;
+  var q=null,dc=null,dt=null;
+  (S.secs||[]).forEach(function(sec){sec.items.forEach(function(it){
+    var v=LOG.v[it.id];
+    if(it.t==='number'&&it.link==='quiz'&&v!==undefined&&v!==''&&v!=='skip'&&!isNaN(Number(v)))q=(q===null)?Number(v):Math.max(q,Number(v));
+    if(it.t==='dict'&&dc===null&&(it.link==='dict'||(!it.link&&!it.nl))&&v&&typeof v==='object'&&v.c!==undefined&&v.c!==''&&+v.t>0){dc=Number(v.c);dt=Number(v.t);}   // 받아쓰기는 처음 본 시험(1차)을 보내요
+  });});
+  r.q=q;r.dc=dc;r.dt=dt;
+  var j=LOG.j||{},hj=LOG.hwj||{},na=hwNaList();
+  var ox=function(v,yes,no){return v===yes?'O':(v===no?'X':null);};
+  r.hp=ox(j.hwPrep,'준비','미준비');
+  r.hb=na.indexOf('hwBook')>=0?null:(ox(j.hwBook,'완료','미완료')||ox(hj.hwBook,'완료','미완료'));
+  return r;
+}
+function pdSend(over){
+  try{
+    if(!S||!db||!S.gotLog)return;
+    var s=S,pt=s.data&&s.data.pt;if(!pt||s.ptDead===pt)return;
+    var key=s.date+(s.sess===2?'_2':''),p=pdRecPlain(over),sig=key+JSON.stringify(p);
+    if(s.pdSig===sig)return;
+    var D=firebase.firestore.FieldValue.delete(),u={upd:Date.now()};
+    Object.keys(p).forEach(function(f){u['days.'+key+'.'+f]=(p[f]===null)?D:p[f];});
+    s.pdSig=sig;
+    db.collection('parentDigest').doc(pt).update(u).catch(function(e){
+      if(e&&e.code==='not-found')s.ptDead=pt;   // 링크가 중지됐어요: 이 수업에서는 더 보내지 않아요
+      else{s.pdSig='';console.warn('[학부모 앱] 기록 보내기 실패',e);}
+    });
+  }catch(e){console.warn('[학부모 앱]',e);}
+}
+function pdLater(){if(_pdT)return;_pdT=setTimeout(function(){_pdT=null;pdSend();},20000);}   // 20초에 한 번만 모아서
+function pdNow(over){clearTimeout(_pdT);_pdT=null;pdSend(over);}
+document.addEventListener('visibilitychange',function(){if(document.hidden)pdNow();});
 
 /* ── 시작할 때 진도 확인: 오늘 진도 / 지난 수업 이어서 / 복습 / 모르겠어요(선생님 호출) ── */
 var PC_ITEM='진도 확인';
@@ -1474,6 +1530,7 @@ function timeBtn(){
   else if(_psOpen()){u.ps=_psClosed();LOG.ps=u.ps;}   // ▶ 계속
   else{u.ps=_psList().map(function(p){return p.b?{a:p.a,b:p.b}:{a:p.a};}).concat([{a:now}]);LOG.ps=u.ps;}   // ⏸ 멈춤
   logRef().set(u,{merge:true}).catch(function(e){console.error(e);toast('저장하지 못했어요. 다시 눌러 주세요');});
+  try{pdNow();}catch(e){}
   _autoTs();render();
 }
 function _autoTs(){   // 지금 보는 구역의 '시작'을 자동으로 눌러 줘요 (시작을 누른 뒤, 멈춤 중이 아닐 때, 아직 끝나지 않은 구역만)
@@ -2093,6 +2150,7 @@ function finishAll(){
   if(!LOG.endAt){LOG.endAt=Date.now();}
   try{var _fu={endAt:LOG.endAt,fin:true,ho:firebase.firestore.FieldValue.delete(),hold:firebase.firestore.FieldValue.delete()};if(_psOpen()){_fu.ps=_psClosed();LOG.ps=_fu.ps;}try{var _q=ccqBuild(true);if(_q)_fu.ccq=_q;}catch(e){}logRef().set(_fu,{merge:true});}catch(e){}
   try{leftSave(false);}catch(e){console.warn(e);}   // fin: 이 회차 점검을 모두 마침
+  try{pdNow({t1:LOG.endAt,fin:true});}catch(e){}
   show('sDone');
   try{var _nb=$('nxBtn');if(_nb)_nb.style.display=(S.sx&&S.sess===1)?'':'none';}catch(e){}
   try{var _rb=$('rwBtn');if(_rb)_rb.style.display=rwOn()?'':'none';if(rwOn())setTimeout(rwOpen,500);}catch(e){console.warn(e);}
@@ -2214,7 +2272,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1204-a";
+var APP_BUILD="1205-a";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
