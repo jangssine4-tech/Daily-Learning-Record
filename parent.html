@@ -136,7 +136,7 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1205-b';
+var APP_BUILD='p-1205-c';
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -159,14 +159,16 @@ function hm(ms){if(!ms)return '';return new Date(ms).toLocaleTimeString('ko-KR',
 function fmtMin(m){m=Math.round(m||0);if(m<60)return m+'분';var h=Math.floor(m/60),r=m%60;return h+'시간'+(r?(' '+r+'분'):'');}
 
 /* ─── 하루 기록 꺼내기: days 의 키는 YYYY-MM-DD, 2회차는 _2 ─── */
+/* 수업이 있었던 날의 기록인가: 출결·시각·진도 중 하나는 있어야 해요 (스탬프·홈체크만 있는 날은 수업일로 세지 않아요) */
+function isClass(r){return !!(r&&(r.a||r.t0||r.t1||r.fin||r.sm||r.pg||r.lv));}
 function entriesOf(date){
   var out=[];if(!DOC||!DOC.days)return out;
-  if(DOC.days[date])out.push(DOC.days[date]);
-  if(DOC.days[date+'_2'])out.push(DOC.days[date+'_2']);
+  if(isClass(DOC.days[date]))out.push(DOC.days[date]);
+  if(isClass(DOC.days[date+'_2']))out.push(DOC.days[date+'_2']);
   return out;
 }
 function allDates(){
-  var s={};Object.keys((DOC&&DOC.days)||{}).forEach(function(k){s[k.slice(0,10)]=1;});
+  var s={};Object.keys((DOC&&DOC.days)||{}).forEach(function(k){if(isClass(DOC.days[k]))s[k.slice(0,10)]=1;});
   return Object.keys(s).sort();
 }
 
@@ -318,7 +320,7 @@ function monthStats(m){
   Object.keys((DOC&&DOC.days)||{}).forEach(function(k){
     if(k.slice(0,7)!==m)return;var r=DOC.days[k];if(!r)return;
     if(r.a==='a'){o.a++;return;}
-    if(!(r.a||r.t0||r.sm))return;
+    if(!isClass(r))return;
     o.days++;if(r.a==='l'||r.a==='e')o.l++;else o.p++;
     o.sm+=r.sm||0;if(r.q!=null){o.qn++;o.qs+=r.q;}if(r.dt){o.dc+=r.dc||0;o.dt+=r.dt;}
     o.st+=r.st||0;if(r.ho&&r.ho.d)o.hw++;
