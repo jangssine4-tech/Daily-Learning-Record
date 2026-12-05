@@ -530,7 +530,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
   <div class="lvrow"><span class="lv" id="hLv" style="display:none"></span></div>
   <div class="net" id="net" role="status"></div>
   <div id="body"></div>
-<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1204-a</div>
+<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1206-a</div>
 </div></div>
 
 <div class="vr" id="vr"><div class="vt" id="vrT"></div><video id="vrV" playsinline muted></video><div class="vs" id="vrS"></div><div class="vb" id="vrB"></div></div>
@@ -1324,9 +1324,42 @@ window.addEventListener('message',function(ev){
     clearTimeout(saveT);saveT=setTimeout(saveLog,350);
   }
 });
+/* ── 학부모 앱: 숙제 상태 보내기 ──
+   명단(homeRoster/{학생}.pt)에 학부모 링크 토큰이 있는 학생만, parentDigest/{토큰}.hw.{숙제가 나온 날} 에 목록과 체크 상태를 덮어써요.
+   보내지 않는 것: 사진·영상 파일, 말한 문장, 공부 시간 */
+function pdHwItems(secs,key,sp){
+  var out=[];
+  (secs||[]).forEach(function(sec){(sec.items||[]).forEach(function(it){
+    var o={i:String(it.id),l:String(it.l||'').slice(0,60),s:String(sec.title||'').slice(0,30),t:it.link==='hwVideo'?'v':(it.link==='hwPhoto'?'p':'')};
+    if(key==="Reader's Bank"){var n=o.l.replace(/\s+/g,'');if(/요약.*말해|본문내용영어로말해/.test(n))o.g='rb';}   // 둘 중 하나만 하는 말하기
+    out.push(o);
+  });});
+  var s=Array.isArray(sp)?{ps:sp}:sp;
+  if(s&&((s.ps&&s.ps.length)||(s.ch&&s.ch.length)||(s.th&&s.th.on)))out.unshift({i:'_sp',l:'Speak Pop!',s:'말하기',t:''});
+  return out;
+}
+var _pdHwT=null,_pdHwSig='',_pdHwDead='';
+function pdHwLater(){clearTimeout(_pdHwT);_pdHwT=setTimeout(pdHwSend,1500);}
+function pdHwSend(){
+  clearTimeout(_pdHwT);_pdHwT=null;
+  try{
+    if(!db||!R||!R.pt||!R.les||!R.rdate||!LOG.ld||_pdHwDead===R.pt)return;
+    if(logKey!==S+'__'+safe(R.key)+'__'+safe(R.les))return;
+    var k=safe(R.key)+'__'+safe(R.les),c={},pt=R.pt;
+    Object.keys(LOG.e||{}).forEach(function(id){if(LOG.e[id])c[id]=+LOG.e[id]||1;});
+    if(LOG.sp&&LOG.sp.at)c._sp=LOG.sp.at;
+    var v={k:k,les:String(R.les)+(R.les2?' + '+R.les2:''),lv:String(R.lv||''),items:pdHwItems(R._raw||R.secs,R.key,R.sp),c:c,ck:k};
+    var sig=pt+R.rdate+JSON.stringify(v);if(sig===_pdHwSig)return;_pdHwSig=sig;
+    var p='hw.'+R.rdate+'.',u={upd:Date.now()};Object.keys(v).forEach(function(f){u[p+f]=v[f];});
+    db.collection('parentDigest').doc(pt).update(u).catch(function(e){
+      if(e&&e.code==='not-found')_pdHwDead=pt;else{_pdHwSig='';console.warn('[학부모 앱] 숙제 상태 보내기 실패',e);}
+    });
+  }catch(e){console.warn('[학부모 앱]',e);}
+}
+document.addEventListener('visibilitychange',function(){if(document.hidden&&_pdHwT)pdHwSend();});
 function render(){
   if(!R)return;
-  rbApply();rbSync();
+  rbApply();rbSync();pdHwLater();
   $('hName').textContent=R.name+' 학생';
   var dd=new Date(),wk=['일','월','화','수','목','금','토'][dd.getDay()];
   $('hDate').textContent=(dd.getMonth()+1)+'월 '+dd.getDate()+'일 ('+wk+')';
@@ -1751,7 +1784,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1204-a";
+var APP_BUILD="1206-a";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}

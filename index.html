@@ -2176,7 +2176,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1206-f";
+var APP_BUILD="1206-g";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14407,6 +14407,7 @@ function _pdWatchHome(){
       q.docChanges().forEach(function(ch){
         if(ch.type==='removed')return;
         var d=ch.doc.data();if(!d||!d.sid||!d.e)return;
+        _pdHwRelay(ch.doc.id,d);
         var s=students.find(function(x){return x.id===d.sid;});if(!s||!s.parentToken)return;
         var ts=Object.keys(d.e).map(function(k){return +d.e[k]||0;}).filter(Boolean);
         var key=ts.length?_pdLessonKey(s,Math.min.apply(null,ts)):null;if(!key)return;
@@ -33696,6 +33697,7 @@ function _hcDocFor(s){
     cs:(window._rwCfg&&window._rwCfg.raceChars)||'all',cid:kk.cid,mates:kk.mates,rv:(function(){try{return r?_ccRevShort(_ccRevScope(_ccEffPlan(ccPlanKey(lv,s.grade)),r.progress,_curRevN(lv))):'';}catch(e){return '';}})(),notice:plan?String(plan.notice||''):'',secs:(plan&&les)?_hcApplyEx(_hcClean(plan.lessons[les],plan.tmSecs),s.hcEx):[]};
   try{var _l2=_hcLes2(s,plan,key,lv,les);if(_l2){_o.les2=_l2.les;_o.pg2=String(_l2.pg);_o.secs=(_o.secs||[]).concat(_hcB2Secs(plan,_l2.les,s.hcEx));}}catch(e){console.warn(e);}   // ② 새 진도 숙제도 함께
   var _sp=_hcSpFor(lv,les);if(_sp)_o.sp=_sp;
+  if(s.parentToken)_o.pt=s.parentToken;   // 학부모 링크: 홈체크가 숙제 상태를 보낼 곳
   try{var _pl=_plOut();if(_pl)_o.plat=_pl;var _am=_awOut();if(_am)_o.am=_am;var _aw=_awFor(s.id);if(_aw)_o.aw=_aw;}catch(e){console.warn(e);}
   return _o;
 }
@@ -33712,6 +33714,47 @@ function _hcSpFor(lv,les){
 function _hcApplyEx(secs,ex){
   if(!Array.isArray(ex)||!ex.length)return secs;
   return secs.map(function(sec){var o={};Object.keys(sec).forEach(function(k){o[k]=sec[k];});o.items=sec.items.filter(function(it){return ex.indexOf(sec.title+'|'+it.l)<0;});return o;}).filter(function(sec){return sec.items.length;});
+}
+/* ── 학부모 앱: 그날의 숙제 목록 → parentDigest/{토큰}.hw.{숙제가 나온 날} ──
+   마감은 그날 밤 12시(학부모 앱에서 계산). 체크 상태(c)는 홈체크가 직접 보내고, 일지 앱이 켜져 있으면 함께 전해요.
+   update() 만 써서 링크가 중지된 문서가 다시 생기지 않아요. 45일이 지난 칸은 지워요. */
+function pdHwItems(secs,key,sp){
+  var out=[];
+  (secs||[]).forEach(function(sec){(sec.items||[]).forEach(function(it){
+    var o={i:String(it.id),l:String(it.l||'').slice(0,60),s:String(sec.title||'').slice(0,30),t:it.link==='hwVideo'?'v':(it.link==='hwPhoto'?'p':'')};
+    if(key==="Reader's Bank"){var n=o.l.replace(/\s+/g,'');if(/요약.*말해|본문내용영어로말해/.test(n))o.g='rb';}   // 둘 중 하나만 하는 말하기
+    out.push(o);
+  });});
+  var s=Array.isArray(sp)?{ps:sp}:sp;
+  if(s&&((s.ps&&s.ps.length)||(s.ch&&s.ch.length)||(s.th&&s.th.on)))out.unshift({i:'_sp',l:'Speak Pop!',s:'말하기',t:''});
+  return out;
+}
+function _pdHwChecks(log){
+  var c={},e=(log&&log.e)||{};
+  Object.keys(e).forEach(function(id){if(e[id])c[id]=+e[id]||1;});
+  if(log&&log.sp&&log.sp.at)c._sp=log.sp.at;
+  return c;
+}
+async function _pdHwSend(sid,d){
+  try{
+    if(!d||!d.pt||!d.les||!d.rdate||!db)return;
+    var k=_hcSafe(d.key)+'__'+_hcSafe(d.les),p='hw.'+d.rdate+'.',u={upd:Date.now()};
+    u[p+'k']=k;u[p+'les']=String(d.les)+(d.les2?' + '+d.les2:'');u[p+'lv']=String(d.lv||'');u[p+'items']=pdHwItems(d.secs,d.key,d.sp);
+    var snap=await db.collection('homeLogs').doc(_hcLogId(sid,d.key,d.les)).get();
+    if(snap.exists){u[p+'c']=_pdHwChecks(snap.data());u[p+'ck']=k;}
+    var D=firebase.firestore.FieldValue.delete(),t=new Date();
+    for(var i=46;i<=75;i++){var x=new Date(t.getFullYear(),t.getMonth(),t.getDate()-i),y=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');if(y!==d.rdate)u['hw.'+y]=D;}
+    await db.collection('parentDigest').doc(d.pt).update(u);
+  }catch(e){if(!(e&&e.code==='not-found'))console.warn('[학부모 앱] 숙제 보내기 실패',e);}
+}
+function _pdHwRelay(logId,log){   // 홈체크 기록이 바뀌면 지금 숙제의 체크 상태를 전해요
+  try{
+    var s=students.find(function(x){return x.id===log.sid;});if(!s||!s.parentToken)return;
+    var d=_hcDocFor(s);if(!d||!d.les||!d.rdate||_hcLogId(s.id,d.key,d.les)!==logId)return;
+    var k=_hcSafe(d.key)+'__'+_hcSafe(d.les),u={upd:Date.now()};
+    u['hw.'+d.rdate+'.c']=_pdHwChecks(log);u['hw.'+d.rdate+'.ck']=k;
+    db.collection('parentDigest').doc(s.parentToken).update(u).catch(function(e){if(!(e&&e.code==='not-found'))console.warn('[학부모 앱] 숙제 상태 보내기 실패',e);});
+  }catch(e){console.warn(e);}
 }
 function _hcStable(v){
   if(Array.isArray(v))return v.map(_hcStable);
@@ -33798,6 +33841,7 @@ async function _hcSyncRoster(manual){
       ops.slice(i,i+400).forEach(function(o){var r=db.collection('homeRoster').doc(o.id);if(o.t==='set')b.set(r,o.d);else b.delete(r);});
       await b.commit();
       ops.slice(i,i+400).forEach(function(o){if(o.t==='set')_hcLast[o.id]=o.c;else delete _hcLast[o.id];});
+      ops.slice(i,i+400).forEach(function(o){if(o.t==='set'&&o.d.pt)_pdHwSend(o.id,o.d);});
     }
     if(man)toast('✅ 홈체크 명단 '+Object.keys(want).length+'명 저장'+(manual==='reform'?' · 반 다시 편성':''));
   }catch(e){console.warn('homeRoster 동기화 실패',e);if(man)toast('⚠️ 홈체크 명단 저장 실패: '+((e&&e.message)||e));}
@@ -33837,7 +33881,7 @@ function _hcPushForm(){
     window._hcLive[sid]={date:dt,level:lv||getStudentLevel(st),progress:pg,l2:l2};
     var d=_hcDocFor(st);if(!d)return;
     var c=_hcCanon(d);if(_hcLast&&_hcLast[sid]===c)return;
-    db.collection('homeRoster').doc(sid).set(d).then(function(){if(_hcLast)_hcLast[sid]=c;}).catch(function(){});
+    db.collection('homeRoster').doc(sid).set(d).then(function(){if(_hcLast)_hcLast[sid]=c;_pdHwSend(sid,d);}).catch(function(){});
   }catch(e){}
 }
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){
