@@ -355,7 +355,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1206-b</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1206-c</div>
   </div>
 </div>
 
@@ -1056,8 +1056,14 @@ function _skipped(sec){return !!(LOG.sk&&LOG.sk[String(sec.title||'').trim()]);}
 function _optTest(i){return !i.role&&i.t==='check'&&/시험|test/i.test(String(i.l||''));}
 // 받아쓰기 개수 칸은 비워 두어도 다음 항목·구역으로 넘어갈 수 있어요 (모든 단계). Test·Quiz 같은 다른 점수 칸은 써야 넘어가요
 function _isScore(i){return !i.role&&(i.t==='dict'||i.t==='number');}
-function _optDict(i){return !i.role&&((i.t==='dict'&&!i.tst)||(_isScore(i)&&/받아쓰기/.test(String(i.l||''))));}
-function _opt(i){return _optTest(i)||_optDict(i);}
+function _optDict(i){if(i.role)return false;var l=String(i.l||'');return (i.t==='dict'&&!i.tst)||(_isScore(i)&&(/받아쓰기/.test(l)||(/[1-3]\s*차/.test(l)&&/시험|단어/.test(l)&&!/quiz|퀴즈|test|문법/i.test(l))));}
+// 2차·3차 받아쓰기(단어 시험) 호출 버튼은 누르지 않아도 다음 항목·구역으로 넘어갈 수 있어요 (1차를 부르고 기다리는 동안 다음 공부를 하게). 마치려면 눌러야 해요
+function _optCall(i){
+  if(i.role||i.t!=='call'||_lblSlot(i)<2)return false;
+  var sec=_secOfId(i.id),all=String(i.l||'')+' '+String((sec&&sec.title)||'');
+  return /받아쓰기|시험/.test(String(i.l||''))&&!/quiz|퀴즈|test|문법|grammar/i.test(all);
+}
+function _opt(i){return _optTest(i)||_optDict(i)||_optCall(i);}
 // 완료(✓·마치기): 받아쓰기를 포함해 점수 칸이 하나라도 비어 있으면 마친 것이 아니에요 ('시험이 없어요'를 누르면 채운 것으로 봐요)
 function secOk(sec){
   if(_skipped(sec))return true;
@@ -1416,9 +1422,9 @@ function _scoreLeft(){
   var o=[],other=false;
   S.secs.forEach(function(sec,si){
     if(_skipped(sec)||secOk(sec))return;
-    var e=sec.items.filter(function(i){return _isScore(i)&&!itemDone(i);});
+    var e=sec.items.filter(function(i){return (_isScore(i)&&!itemDone(i))||(_optCall(i)&&!itemDone(i)&&!(checks[i.l]&&checks[i.l].status&&checks[i.l].status!=='none'));});
     if(!e.length){other=true;return;}
-    if(sec.items.some(function(i){return !i.role&&!_isScore(i)&&!_optTest(i)&&(i.t==='check'||i.t==='call'||i.t==='timer')&&!itemDone(i);}))other=true;
+    if(sec.items.some(function(i){return !i.role&&!_isScore(i)&&e.indexOf(i)<0&&!_optTest(i)&&(i.t==='check'||i.t==='call'||i.t==='timer')&&!itemDone(i);}))other=true;
     e.forEach(function(i){o.push({si:si,s:sec.title,l:i.l});});
   });
   return other?[]:o;
@@ -1426,7 +1432,7 @@ function _scoreLeft(){
 function paintScoreLeft(){
   if(!S||LOG.fin||S.finished||S.noPlan||!S.gotLog||!S.gotChk)return;
   var l=_scoreLeft();if(!l.length)return;
-  var h='<div id="scoreLeft" role="alert" style="margin:14px 0;padding:14px;border:2px solid #E0A100;border-radius:16px;background:#FFF6D6;color:#5C4200;text-align:center"><div style="font-size:17px;font-weight:900;margin-bottom:4px">점수를 써야 마칠 수 있어요</div>';
+  var h='<div id="scoreLeft" role="alert" style="margin:14px 0;padding:14px;border:2px solid #E0A100;border-radius:16px;background:#FFF6D6;color:#5C4200;text-align:center"><div style="font-size:17px;font-weight:900;margin-bottom:4px">아래를 마저 해야 끝나요</div>';
   l.forEach(function(x){h+='<button type="button" onclick="goSec('+x.si+')" style="display:block;width:100%;margin-top:8px;min-height:44px;border-radius:12px;border:1.5px solid #E0A100;background:#fff;color:#5C4200;font-size:15px;font-weight:800">'+esc(x.s)+' · '+esc(x.l)+' ›</button>';});
   $('list').insertAdjacentHTML('beforeend',h+'</div>');
 }
@@ -1761,7 +1767,7 @@ function _callLocked(sec,it,q){
   if(!sec||!it||it.role||it.t==='call'||itemDone(it))return false;
   if(it.t==='number'||it.t==='dict')return false;   // 점수·받아쓰기는 검사를 기다리는 동안에도 쓸 수 있어요
   var ix=sec.items.indexOf(it),blk=null;
-  sec.items.forEach(function(i,k){if(!blk&&k<ix&&i.t==='call'){var c=checks[i.l];if(!(c&&c.status&&c.status!=='none'))blk=i;}});
+  sec.items.forEach(function(i,k){if(!blk&&k<ix&&i.t==='call'&&!_optCall(i)){var c=checks[i.l];if(!(c&&c.status&&c.status!=='none'))blk=i;}});
   if(!blk)return false;
   if(q)return true;
   _nmodal('"'+blk.l+'" 버튼을 먼저 눌러요','이 버튼을 누르고 나서 다음 항목을 할 수 있어요.');
@@ -2285,7 +2291,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1206-b";
+var APP_BUILD="1206-c";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
