@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1206-h";
+var APP_BUILD="1206-i";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -8368,6 +8368,7 @@ function openDbTaskModalMonthly(){
 
 function switchBoardTab(tab){
   _boardCurrentTab=tab;
+  if(tab!=='area')_dbAreaEdit=false;
   var addW=$('board-add-wrap');if(addW)addW.style.display=tab==='today'?'flex':'none';
   var allTabs=['today','weekly','focus','area','crm','mk','conditions'];
   allTabs.forEach(function(t){
@@ -9890,8 +9891,10 @@ function _renderBoardAreaPanel(){
   var el=$('board-area-area');if(!el)return;
   var today=todayISO();
   var html='<div style="max-width:720px;padding:4px;display:flex;flex-direction:column;gap:10px">';
-
-
+  if(_dbCanEditAreas()){
+    html+='<div style="display:flex;justify-content:flex-end"><button id="db-area-editbtn" class="btn btn-sm '+(_dbAreaEdit?'btn-navy':'btn-outline')+'" onclick="_dbAreaToggleEdit()">'+(_dbAreaEdit?'✓ 편집 끝':'✏️ 편집')+'</button></div>';
+    if(_dbAreaEdit)html+='<div style="border:1.5px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--surface)"><div style="display:flex;gap:6px;flex-wrap:wrap"><input class="fi" id="db-area-icon" maxlength="4" placeholder="📌" aria-label="아이콘" style="width:56px;text-align:center"><input class="fi" id="db-area-new" maxlength="20" placeholder="새 영역 이름" style="flex:1;min-width:140px" onkeydown="if(event.key===\'Enter\'&&!event.isComposing)_dbAreaAdd()"><button class="btn btn-navy btn-sm" onclick="_dbAreaAdd()">+ 영역 추가</button></div><div style="font-size:11px;color:var(--txt3);margin-top:6px">바로 저장됩니다. 영역을 삭제해도 업무는 지워지지 않습니다.</div></div>';
+  }
   html+=_renderDbAreaView();
   html+='</div>';
   el.innerHTML=html;
@@ -20823,7 +20826,8 @@ function loadDashBoard(forceReload){
   if(_dbTasks&&!forceReload)return Promise.resolve();
   return Promise.all([
     db.collection('config').doc('dashBoardV2').get(),
-    db.collection('dashBoardV2').get()
+    db.collection('dashBoardV2').get(),
+    _dbLoadAreas()
   ]).then(async function(results){
     var configDoc=results[0];
     var colTasks=results[1].docs.map(function(d){return Object.assign({id:d.id},d.data());});
@@ -21983,6 +21987,60 @@ function _renderDbWeekViewForRange(monStr,sunStr,now){
   return html;
 }
 
+// ── 영역 편집 (config/boardAreas: list=[{n 이름, i 아이콘}], removed=[삭제한 이름]) ──
+var _dbAreaEdit=false,_dbAreaRemoved=[],_dbAreaBusy=false;
+function _dbApplyAreas(x){
+  if(!x||!Array.isArray(x.list))return;
+  var l=x.list.filter(function(a){return a&&a.n;});if(!l.length)return;
+  _DB_AREAS=l.map(function(a){return a.n;});
+  l.forEach(function(a){_DB_AREA_ICONS[a.n]=a.i||'📌';});
+  _dbAreaRemoved=(x.removed||[]).filter(function(n){return _DB_AREAS.indexOf(n)<0;});
+}
+function _dbLoadAreas(){
+  return db.collection('config').doc('boardAreas').get().then(function(d){if(d.exists)_dbApplyAreas(d.data());}).catch(function(e){console.warn('영역 목록 불러오기 실패',e);});
+}
+function _dbCanEditAreas(){return !!(currentUser&&currentUser.role==='admin');}
+// 저장 직전에 서버 목록을 다시 읽고 바꿔요 (다른 기기에서 바꾼 내용을 지우지 않게)
+async function _dbSaveAreas(change){
+  if(_dbAreaBusy||!_dbCanEditAreas())return false;
+  _dbAreaBusy=true;
+  try{
+    var ref=db.collection('config').doc('boardAreas'),d=await ref.get();
+    if(d.exists)_dbApplyAreas(d.data());
+    var x={list:_DB_AREAS.map(function(n){return {n:n,i:_DB_AREA_ICONS[n]||'📌'};}),removed:_dbAreaRemoved.slice()};
+    if(change(x)===false)return false;
+    await ref.set(x);
+    _dbApplyAreas(x);
+    return true;
+  }catch(e){console.error('영역 저장 실패',e);toast('❌ 저장하지 못했어요 ('+(e&&e.message?e.message:e)+')',5000);return false;}
+  finally{_dbAreaBusy=false;_renderBoardAreaPanel();}
+}
+function _dbAreaToggleEdit(){_dbAreaEdit=!_dbAreaEdit;_renderBoardAreaPanel();}
+async function _dbAreaAdd(){
+  var inp=$('db-area-new'),ic=$('db-area-icon');if(!inp)return;
+  var n=inp.value.replace(/\s+/g,' ').trim(),i=((ic&&ic.value)||'').trim()||'📌';
+  if(!n){toast('영역 이름을 입력해 주세요');inp.focus();return;}
+  if(/[<>"'&\\]/.test(n+i)){toast('< > " \' & \\ 기호는 쓸 수 없어요');return;}
+  var ok=await _dbSaveAreas(function(x){
+    if(x.list.some(function(a){return a.n===n;})){toast('이미 있는 영역이에요');return false;}
+    x.list.push({n:n,i:i});x.removed=x.removed.filter(function(r){return r!==n;});
+  });
+  if(ok)toast('✅ "'+n+'" 영역을 추가했어요');
+}
+async function _dbAreaDelete(idx){
+  var n=_DB_AREAS[idx];if(n===undefined)return;
+  if(_DB_AREAS.length<=1){toast('영역은 하나 이상 있어야 해요');return;}
+  var cnt=(_dbTasks||[]).filter(function(t){return t.area===n&&t.status!=='완료'&&!String(t.id).startsWith('__');}).length;
+  var ok=await showConfirm('"'+n+'" 영역을 삭제할까요?'+(cnt?' 끝나지 않은 업무 '+cnt+'건은 지워지지 않고 "삭제한 영역의 업무"에 모여요.':''),'삭제','취소',true);
+  if(!ok)return;
+  var done=await _dbSaveAreas(function(x){
+    x.list=x.list.filter(function(a){return a.n!==n;});
+    if(!x.list.length)return false;
+    if(x.removed.indexOf(n)<0)x.removed.push(n);
+  });
+  if(done)toast('🗑 "'+n+'" 영역을 삭제했어요');
+}
+
 // ── 영역별 뷰 ────────────────────────────────────
 function _renderDbAreaView(){
   var areas=_dbAreaFilter?[_dbAreaFilter]:_DB_AREAS;
@@ -21996,6 +22054,7 @@ function _renderDbAreaView(){
     html+='<div style="background:var(--surface2);padding:7px 14px;display:flex;align-items:center;gap:6px">';
     html+='<span style="font-size:13px;font-weight:800;color:var(--navy)">'+area+'</span>';
     if(items.length)html+='<span style="margin-left:auto;font-size:11px;color:var(--txt3)">'+done+'/'+items.length+' 완료 · 진행 '+active.length+'</span>';
+    if(_dbAreaEdit&&_dbCanEditAreas())html+='<button class="btn btn-outline btn-xs db-area-del" style="'+(items.length?'':'margin-left:auto;')+'color:#dc2626" onclick="_dbAreaDelete('+_DB_AREAS.indexOf(area)+')">삭제</button>';
     html+='</div>';
     html+='<div style="padding:6px 14px;background:var(--surface)">';
     if(active.length){
@@ -22006,6 +22065,13 @@ function _renderDbAreaView(){
     }
     html+='</div></div>';
   });
+  // 삭제한 영역에 남은 업무는 사라지지 않게 따로 모아 보여요
+  var left=allTasks.filter(function(t){return _dbAreaRemoved.indexOf(t.area)>=0&&t.status!=='완료'&&t.status!=='보류';});
+  if(left.length&&!_dbAreaFilter){
+    html+='<div style="border:1px dashed var(--border);border-radius:12px;overflow:hidden;margin-top:4px"><div style="background:var(--surface2);padding:7px 14px;font-size:13px;font-weight:800;color:var(--txt2)">삭제한 영역의 업무 <span style="font-size:11px;font-weight:400;color:var(--txt3)">✏️ 를 눌러 다른 영역으로 옮겨 주세요</span></div><div style="padding:6px 14px;background:var(--surface)">';
+    left.forEach(function(t){html+=_dbTaskRow(t,false);});
+    html+='</div></div>';
+  }
   return html;
 }
 
@@ -22211,7 +22277,8 @@ function openDbTaskModal(id,defaultArea,defaultTaskType,defaultDueDate,defaultSl
   var mw=document.createElement('div');mw.style.marginBottom='10px';mw.appendChild(mkLbl('메모'));mw.appendChild(memoTa);box.appendChild(mw);
 
   // ── 업무 영역 ──
-  var areaSel=mkSel('dbt-area',_DB_AREAS.map(function(a){return{v:a,l:_DB_AREA_ICONS[a]+' '+a};}),t?t.area:(defaultArea||''));
+  var areaList=(t&&t.area&&_DB_AREAS.indexOf(t.area)<0)?_DB_AREAS.concat([t.area]):_DB_AREAS;   // 삭제했거나 목록에 없는 영역은 저장해도 바뀌지 않게
+  var areaSel=mkSel('dbt-area',areaList.map(function(a){return{v:a,l:(_DB_AREA_ICONS[a]||'📌')+' '+a};}),t?t.area:(defaultArea||''));
   var aw=document.createElement('div');aw.className='dbt-task-only';aw.style.marginBottom='10px';aw.appendChild(mkLbl('업무 영역'));aw.appendChild(areaSel);box.appendChild(aw);
 
   // ── 예상 소요시간 ──
