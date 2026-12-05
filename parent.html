@@ -156,6 +156,24 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
 .hwi.ok .bx{background:var(--g);border-color:var(--g)}.hwi.ok .st{color:var(--g2)}
 .hwi.late .bx{border-color:#E5A83B;background:var(--asoft)}.hwi.late .st{color:#8A5600}
 .hwdone{margin-bottom:8px;font-size:15.5px;font-weight:800;color:var(--g2)}
+/* 머리글 버튼 · 단계 설명 · 응원/상담 */
+.hb{display:flex;gap:8px;align-items:center;flex:none}
+.ex{height:38px;border-radius:999px;background:rgba(255,255,255,.18);padding:0 13px;font-size:13px;font-weight:800}
+button.lvb{color:#fff;font-size:12.5px;font-weight:700}
+button.chip{font-family:inherit}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.acts button{background:var(--card);border-radius:18px;padding:14px 8px;font-size:14.5px;font-weight:800;color:var(--g2);box-shadow:0 10px 24px -18px rgba(15,60,50,.45)}
+.sheet{position:fixed;inset:0;z-index:40;background:rgba(10,35,30,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet .in{background:#fff;width:100%;max-width:520px;max-height:85vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 12px;font-size:17px}.sheet h4{margin:14px 0 4px;font-size:13px;color:var(--ink2)}
+.sheet p{margin:0;font-size:14.5px;line-height:1.65;white-space:pre-wrap;word-break:keep-all}
+.sheet textarea,.sheet input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px;font:inherit;font-size:15px;color:var(--ink);margin-top:6px}
+.qk{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}.qk button{background:var(--gsoft2);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700}
+.qk button.on{background:var(--g2);color:#fff}
+.sbtns{display:flex;gap:8px;margin-top:14px}.sbtns button{border-radius:12px;padding:12px 16px;font-weight:800;font-size:14.5px;background:var(--gsoft2);color:var(--ink2)}
+.sbtns button.pri{background:var(--g2);color:#fff;flex:1}.sbtns button:disabled{opacity:.5}
+.hist{margin-top:14px;font-size:13px;color:var(--ink2);line-height:1.7}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));z-index:60;background:#14302B;color:#fff;border-radius:12px;padding:11px 16px;font-size:14px;font-weight:700;max-width:90vw;text-align:center}
 </style>
 </head>
 <body>
@@ -168,7 +186,7 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1206-c';
+var APP_BUILD='p-1206-d';
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -285,24 +303,24 @@ function skeleton(){$('#app').innerHTML='<div class="top"><div class="wrap"><div
 
 /* ─── 화면: 본문 ─── */
 function render(){
-  if(!DOC)return;
+  if(!DOC||_exited)return;
   var dates=allDates(), t=today();
   if(!SEL)SEL=((entriesOf(t).length||hwOf(t))?t:(dates.length?dates[dates.length-1]:t));
   var app=$('#app');
   var html='';
   if(PREVIEW)html+='<div class="prev">👀 선생님 미리보기 · 학부모에게 보이는 화면이에요</div>';
   html+='<div class="top"><div class="wrap"><div class="row"><div><div class="nm">'+esc(DOC.name)+'<small>'+esc(DOC.grade||'')+'</small></div>'
-    +(DOC.lv?'<span class="lvb">'+esc(DOC.lv)+'</span>':'')+(DOC.pg?'<div class="pg">📖 '+esc(DOC.pg)+'</div>':'')
-    +'</div><button class="rf" id="rf" aria-label="새로고침" onclick="refresh(true)">↻</button></div>';
+    +(DOC.lv?'<button class="lvb" onclick="goalSheet()" aria-label="단계 설명 보기">'+esc(DOC.lv)+' ⓘ</button>':'')+(DOC.pg?'<div class="pg">📖 '+esc(DOC.pg)+'</div>':'')
+    +'</div><div class="hb"><button class="rf" id="rf" aria-label="새로고침" onclick="refresh(true)">↻</button><button class="ex" onclick="exitApp()">나가기</button></div></div>';
   if(DOC.sibs&&DOC.sibs.length){
     html+='<div class="sib"><button class="on">'+esc(DOC.name)+'</button>'+DOC.sibs.map(function(s){return '<button onclick="switchTo(\''+esc(s.t)+'\')">'+esc(s.n)+'</button>';}).join('')+'</div>';
   }
   html+='</div></div><div class="wrap main">';
   if(OFFLINE)html+='<div class="card" style="background:var(--asoft);box-shadow:none"><span class="warn" style="font-size:13.5px;font-weight:700">인터넷이 불안정해서 마지막으로 받은 내용을 보여드려요.</span></div>';
-  if(TAB==='today')html+=installCard(false)+todayView(t);
+  if(TAB==='today')html+=installCard(false)+todayView(t)+actsView();
   else if(TAB==='report')html+=reportView(t);
   else if(TAB==='study')html+=studyView(t);
-  else if(TAB==='academy')html+=academyView(t)+installCard(true);
+  else if(TAB==='academy')html+=actsView()+academyView(t)+installCard(true);
   else html+=soonView(TAB);
   var upd=DOC.upd?kst(new Date(DOC.upd)):null;
   html+='<div class="foot">'+(upd?('마지막 업데이트 '+(upd.getMonth()+1)+'/'+upd.getDate()+' '+String(upd.getHours()).padStart(2,'0')+':'+String(upd.getMinutes()).padStart(2,'0')+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')+'</div>';
@@ -455,16 +473,8 @@ function studyView(t){
   recs.forEach(function(x){if(x.r.a==='a')return;if(!x.r.lv&&!x.r.pg)return;var k=(x.r.lv||'')+'|'+(x.r.pg||'');if(k===last)return;last=k;tl.push({d:x.d,lv:x.r.lv||'',pg:x.r.pg||''});});
   var cur=DOC.lv||'',since='';
   for(var i=tl.length-1;i>=0;i--){if(tl[i].lv===cur)since=tl[i].d;else if(tl[i].lv)break;}
-  h+='<div class="card hero"><h2>지금 공부하는 곳</h2><div class="chips">'+(cur?'<span class="chip">'+esc(cur)+'</span>':'')+(DOC.pg?'<span class="chip gr">📖 '+esc(DOC.pg)+'</span>':'')+'</div>'
+  h+='<div class="card hero"><h2>지금 공부하는 곳</h2><div class="chips">'+(cur?'<button class="chip" onclick="goalSheet()">'+esc(cur)+' ⓘ</button>':'')+(DOC.pg?'<button class="chip gr" onclick="goalSheet()">📖 '+esc(DOC.pg)+' ⓘ</button>':'')+'</div>'+(cur?'<div class="sub" style="font-size:12.5px">누르면 지금 배우는 문법·패턴이 보여요.</div>':'')
     +(since?'<div class="sub">'+md(since)+'부터 이 단계를 공부하고 있어요.</div>':'')+'</div>';
-  if(tl.length){
-    var rows=tl.slice(-12).reverse(),prevLv=null,li='';
-    rows.forEach(function(x,i){
-      var show=x.lv&&x.lv!==prevLv;prevLv=x.lv||prevLv;
-      li+='<div class="li"><span class="l">'+md(x.d)+'</span><b>'+(show?'<span class="chip gr" style="margin-right:6px">'+esc(x.lv)+'</span>':'')+esc(x.pg||'')+'</b></div>';
-    });
-    h+='<div class="card"><div class="ct">진도 기록<em>진도가 바뀐 날만 보여요</em></div><div class="list">'+li+'</div></div>';
-  }
   /* 점수 흐름 */
   var q=[],d=[];
   recs.forEach(function(x){
@@ -565,14 +575,14 @@ function setTab(t){TAB=t;render();window.scrollTo(0,0);}
 function pick(d){SEL=d;render();}
 async function switchTo(tk){
   if(DEMO){TOK=tk;DOC=Object.assign(demoDoc(DEMO),{name:'김하준',grade:'초4',sibs:[{t:'demo',n:'김하늘'}]});SEL=null;render();return;}
-  TOK=tk;SEL=null;DOC=null;skeleton();
+  TOK=tk;SEL=null;DOC=null;stopWatch();closeSheet();skeleton();
   try{history.replaceState(null,'',location.pathname+'?t='+encodeURIComponent(tk)+(PREVIEW?'&preview=1':''));}catch(e){}
   await load();
 }
 async function refresh(manual){
   if(DEMO||LOADING)return;
   var b=$('#rf');if(b)b.classList.add('spin');
-  await load(true);
+  await load();
   var b2=$('#rf');if(b2)b2.classList.remove('spin');
 }
 
@@ -598,29 +608,125 @@ async function ensureFb(){
   return _fb;
 }
 function cacheKey(){return 'pd_cache_'+TOK.slice(0,12);}
-async function load(silent){
+/* 문서를 계속 지켜봐서, 홈체크·체크콜에서 누른 것이 새로고침 없이 바로 보여요 */
+var _unsub=null,_subTok='';
+function stopWatch(){if(_unsub){try{_unsub();}catch(e){}_unsub=null;}_subTok='';}
+function gone(){stopWatch();closeSheet();try{localStorage.removeItem(cacheKey());if(localStorage.getItem('pd_last')===TOK)localStorage.removeItem('pd_last');}catch(e){}}
+function takeSnap(snap){
+  if(!snap.exists){gone();stateView('🔒','링크가 중지되었거나 올바르지 않아요','학원에서 새 링크를 받아 다시 열어 주세요.');return;}
+  var d=snap.data();
+  if(d.on===false){gone();stateView('🔒','링크가 중지되었어요','학원에서 새 링크를 받아 다시 열어 주세요.');return;}
+  if((d.v||1)>PD_SUPPORTED){stopWatch();stateView('🔄','앱을 새로 불러와야 해요','화면을 새로고침하거나 학원에서 보낸 링크를 다시 열어 주세요.');return;}
+  OFFLINE=false;DOC=d;LASTFETCH=Date.now();setManifest();
+  try{localStorage.setItem(cacheKey(),JSON.stringify(d));if(!PREVIEW)localStorage.setItem('pd_last',TOK);}catch(e){}
+  render();
+}
+function failLoad(e){
+  console.warn('[parent]',e);
+  var c=null;try{c=JSON.parse(localStorage.getItem(cacheKey())||'null');}catch(x){}
+  if(c&&e.code!=='permission-denied'){DOC=c;OFFLINE=true;render();}
+  else if(e.code==='no-config')stateView('🛠️','앱 설정이 아직 끝나지 않았어요','학원에 문의해 주세요.<br><small style="color:#8A9C95">(관리자: parent.html 위쪽 PARENT_FB_CFG에 파이어베이스 설정을 넣어 주세요)</small>');
+  else if(e.code==='permission-denied')stateView('🔒','열 수 없는 링크예요','학원에서 받은 링크로 다시 열어 주세요.');
+  else stateView('📡','잠시 연결이 어려워요','인터넷 연결을 확인하고 다시 시도해 주세요.',['다시 시도','location.reload()']);
+}
+async function load(){
   if(LOADING)return;LOADING=true;
   try{
     var fb=await ensureFb();
-    var snap=await fb.db.collection('parentDigest').doc(TOK).get();
-    OFFLINE=false;
-    if(!snap.exists){try{localStorage.removeItem(cacheKey());if(localStorage.getItem('pd_last')===TOK)localStorage.removeItem('pd_last');}catch(e){}
-      stateView('🔒','링크가 중지되었거나 올바르지 않아요','학원에서 새 링크를 받아 다시 열어 주세요.');return;}
-    var d=snap.data();
-    if(d.on===false){stateView('🔒','링크가 중지되었어요','학원에서 새 링크를 받아 다시 열어 주세요.');return;}
-    if((d.v||1)>PD_SUPPORTED){stateView('🔄','앱을 새로 불러와야 해요','화면을 새로고침하거나 학원에서 보낸 링크를 다시 열어 주세요.');return;}
-    DOC=d;LASTFETCH=Date.now();setManifest();
-    try{localStorage.setItem(cacheKey(),JSON.stringify(d));if(!PREVIEW)localStorage.setItem('pd_last',TOK);}catch(e){}
-    render();
-  }catch(e){
-    console.warn('[parent]',e);
-    var c=null;try{c=JSON.parse(localStorage.getItem(cacheKey())||'null');}catch(x){}
-    if(c&&e.code!=='permission-denied'){DOC=c;OFFLINE=true;render();}
-    else if(e.code==='no-config')stateView('🛠️','앱 설정이 아직 끝나지 않았어요','학원에 문의해 주세요.<br><small style="color:#8A9C95">(관리자: parent.html 위쪽 PARENT_FB_CFG에 파이어베이스 설정을 넣어 주세요)</small>');
-    else if(e.code==='permission-denied')stateView('🔒','열 수 없는 링크예요','학원에서 받은 링크로 다시 열어 주세요.');
-    else stateView('📡','잠시 연결이 어려워요','인터넷 연결을 확인하고 다시 시도해 주세요.',['다시 시도','location.reload()']);
-  }finally{LOADING=false;}
+    stopWatch();var tk=TOK;_subTok=tk;
+    await new Promise(function(res){
+      var first=true,done=function(){if(first){first=false;clearTimeout(tm);res();}};
+      var tm=setTimeout(function(){if(_subTok===tk)failLoad(new Error('timeout'));done();},9000);
+      _unsub=fb.db.collection('parentDigest').doc(tk).onSnapshot({includeMetadataChanges:true},function(snap){
+        if(_subTok!==tk)return;
+        var cached=snap.metadata&&snap.metadata.fromCache;
+        if(cached&&!snap.exists)return;   // 아직 서버 답이 없을 뿐이에요
+        var same=DOC&&!OFFLINE&&snap.exists&&JSON.stringify(snap.data())===JSON.stringify(DOC);
+        if(!same)takeSnap(snap);else{LASTFETCH=Date.now();}
+        done();
+      },function(e){if(_subTok===tk){stopWatch();failLoad(e);}done();});
+    });
+  }catch(e){failLoad(e);}
+  finally{LOADING=false;}
 }
+
+/* ─── 단계 설명 · 응원 · 상담 · 나가기 ─── */
+function toast(m){var e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.className='toast';e.setAttribute('role','status');document.body.appendChild(e);}e.textContent=m;clearTimeout(toast.t);toast.t=setTimeout(function(){if(e.parentNode)e.parentNode.removeChild(e);},2800);}
+function openSheet(h){closeSheet();var w=document.createElement('div');w.id='sheet';w.className='sheet';w.onclick=function(e){if(e.target===w)closeSheet();};w.innerHTML='<div class="in" role="dialog" aria-modal="true">'+h+'</div>';document.body.appendChild(w);}
+function closeSheet(){var w=document.getElementById('sheet');if(w)w.parentNode.removeChild(w);}
+function goalSheet(){
+  if(!DOC)return;
+  var g=DOC.goal||{};if(g.lv!==DOC.lv)g={};
+  var gp=(g.pg===DOC.pg)?g.g:'';
+  openSheet('<h3>📘 '+esc(DOC.lv||'지금 단계')+'</h3>'
+    +'<h4>이 단계는</h4><p>'+esc(g.d||'설명을 준비하고 있어요.')+'</p>'
+    +'<h4>지금 배우는 문법·패턴'+(DOC.pg?' · '+esc(DOC.pg):'')+'</h4><p>'+esc(gp||'설명을 준비하고 있어요.')+'</p>'
+    +'<div class="sbtns"><button class="pri" onclick="closeSheet()">닫기</button></div>');
+}
+function actsView(){
+  var o='<div class="acts"><button onclick="cheerSheet()">💌 응원 남기기</button><button onclick="consultSheet()">📞 상담 신청</button></div>';
+  return o;
+}
+function myMsgs(kind){
+  var m=(DOC&&DOC.inbox)||{};
+  return Object.keys(m).map(function(k){return m[k];}).filter(function(x){return x&&x.k===kind;}).sort(function(a,b){return b.at-a.at;}).slice(0,3);
+}
+var CHEERS=['오늘도 수고했어! 자랑스러워 💛','끝까지 해낸 네가 최고야 👏','천천히 해도 괜찮아, 늘 응원해 🌱','집에서 맛있는 거 먹자! 힘내 🍀'];
+function cheerSheet(){
+  var h=myMsgs('cheer').map(function(x){var seen=DOC.cheerSeen&&DOC.cheerSeen>=x.at;return md(ymd(new Date(x.at)))+' · '+esc(x.t)+(seen?' <b class="ok">· 아이가 봤어요</b>':'');}).join('<br>');
+  openSheet('<h3>💌 '+esc(DOC.name||'')+' 학생에게 응원</h3><div class="qk">'+CHEERS.map(function(c,i){return '<button onclick="document.getElementById(\'cht\').value=CHEERS['+i+']">'+esc(c)+'</button>';}).join('')+'</div>'
+    +'<textarea id="cht" rows="3" maxlength="100" placeholder="직접 써도 좋아요 (100자까지)"></textarea>'
+    +'<p style="font-size:12.5px;color:var(--ink3);margin-top:6px">아이의 홈체크 화면에 보이고, 선생님도 볼 수 있어요.</p>'
+    +'<div class="sbtns"><button onclick="closeSheet()">닫기</button><button class="pri" id="snd" onclick="sendCheer()">보내기</button></div>'+(h?'<div class="hist">'+h+'</div>':''));
+}
+var _how='전화';
+function consultSheet(){
+  _how='전화';
+  var h=myMsgs('consult').map(function(x){return md(ymd(new Date(x.at)))+' 신청 · '+(x.seen?'<b class="ok">선생님이 확인했어요</b>':'확인 기다리는 중');}).join('<br>');
+  openSheet('<h3>📞 상담 신청</h3><div class="qk">'+['전화','방문'].map(function(x){return '<button class="'+(x===_how?'on':'')+'" onclick="setHow(this,\''+x+'\')">'+x+' 상담</button>';}).join('')+'</div>'
+    +'<input id="csw" maxlength="60" placeholder="원하는 요일·시간 (예: 화·목 오후 2시 이후)">'
+    +'<textarea id="cst" rows="3" maxlength="300" placeholder="상담하고 싶은 내용 (선택)"></textarea>'
+    +'<div class="sbtns"><button onclick="closeSheet()">닫기</button><button class="pri" id="snd" onclick="sendConsult()">신청하기</button></div>'+(h?'<div class="hist">'+h+'</div>':''));
+}
+function setHow(b,x){_how=x;Array.prototype.forEach.call(b.parentNode.children,function(c){c.className='';});b.className='on';}
+var _sending=false;
+async function sendMsg(m,extra,okText){
+  if(PREVIEW){toast('미리보기에서는 보내지 않아요');return;}
+  if(DEMO){closeSheet();toast('샘플 화면이라 실제로 보내지 않았어요');return;}
+  if(_sending)return;
+  var day=24*3600*1000,all=(DOC&&DOC.inbox)||{};
+  if(Object.keys(all).filter(function(k){return all[k]&&Date.now()-all[k].at<day;}).length>=10){toast('하루에 보낼 수 있는 횟수를 넘었어요. 내일 다시 보내 주세요');return;}
+  _sending=true;var b=document.getElementById('snd');if(b)b.disabled=true;
+  try{
+    var fb=await ensureFb(),at=Date.now(),id='m'+at.toString(36)+Math.floor(Math.random()*1e6).toString(36),u={inAt:at};
+    m.at=at;u['inbox.'+id]=m;if(extra)extra(u,at);
+    var D=firebase.firestore.FieldValue.delete();
+    Object.keys(all).forEach(function(k){if(all[k]&&at-all[k].at>60*day)u['inbox.'+k]=D;});
+    var timer;await Promise.race([fb.db.collection('parentDigest').doc(TOK).update(u),new Promise(function(_,rej){timer=setTimeout(function(){rej(new Error('timeout'));},10000);})]);
+    clearTimeout(timer);closeSheet();toast(okText);
+  }catch(e){console.warn('[보내기]',e);toast(e&&e.message==='timeout'?'연결이 느려요. 잠시 후 보낸 목록을 확인해 주세요':'보내지 못했어요. 학원으로 연락해 주세요');if(b)b.disabled=false;}
+  finally{_sending=false;}
+}
+function sendCheer(){
+  var t=String(document.getElementById('cht').value||'').trim().slice(0,100);if(!t){toast('응원 말을 적어 주세요');return;}
+  sendMsg({k:'cheer',t:t},function(u,at){u.cheer={t:t,at:at};},'응원을 보냈어요 💛');
+}
+function sendConsult(){
+  var w=String(document.getElementById('csw').value||'').trim().slice(0,60),t=String(document.getElementById('cst').value||'').trim().slice(0,300);
+  if(!w&&!t){toast('원하는 시간이나 내용을 적어 주세요');return;}
+  sendMsg({k:'consult',how:_how,w:w,t:t},null,'상담 신청을 보냈어요. 확인 후 연락드릴게요');
+}
+function exitApp(){
+  closeSheet();
+  if(/KAKAOTALK/i.test(UA)){location.href='kakaotalk://inappbrowser/close';}
+  else{try{window.close();}catch(e){}}
+  /* 웹 앱은 스스로 닫히지 못하는 기기가 있어요. 닫히지 않으면 안내 화면을 보여줘요 */
+  setTimeout(function(){
+    _exited=true;
+    stateView('👋','안녕히 가세요',(IOS?'화면 아래에서 위로 밀어 올리면':'홈 버튼을 누르거나 화면을 밀어 올리면')+' 앱이 닫혀요.',['다시 보기','_exited=false;render()']);
+  },400);
+}
+var _exited=false;
 
 /* ─── 시작 ─── */
 async function boot(){
@@ -631,14 +737,14 @@ async function boot(){
   }
   /* 저장된 내용을 먼저 보여주고, 바로 새로 받아 와요 */
   try{var c=JSON.parse(localStorage.getItem(cacheKey())||'null');if(c&&c.on!==false){DOC=c;setManifest();render();}else skeleton();}catch(e){skeleton();}
-  await load(true);
+  await load();
   checkUpdate();
 }
 var _hidAt=0;
 document.addEventListener('visibilitychange',function(){
   if(document.hidden){_hidAt=Date.now();return;}
   if(_hidAt&&Date.now()-_hidAt>600000)checkUpdate();
-  if(DOC&&!DEMO&&Date.now()-LASTFETCH>60000)load(true);
+  if(DOC&&!DEMO&&Date.now()-_hidAt>60000)load();
 });
 boot();
 </script>

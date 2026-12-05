@@ -85,7 +85,10 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
 .cb{flex:none;width:30px;height:30px;border-radius:9px;border:2.5px solid #B9CBC2;display:flex;align-items:center;justify-content:center;color:#fff;transition:.12s}
 .cb svg{width:20px;height:20px;opacity:0}
 .it.on .cb{background:var(--g);border-color:var(--g)}.it.on .cb svg{opacity:1}
-.it.on .tx{color:var(--ink3);text-decoration:line-through;text-decoration-color:#B9CBC2}
+.it.on .tx{color:var(--ink3)}
+.cheer{margin:0 0 10px;padding:12px 14px;border-radius:16px;background:#FFF3DC;color:#6B4300;font-weight:800;line-height:1.5;display:flex;gap:10px;align-items:center}
+.cheer span{flex:1;min-width:0;word-break:keep-all;overflow-wrap:anywhere}.cheer small{display:block;font-size:12px;font-weight:700;opacity:.75}
+.cheer button{flex:none;border:0;border-radius:10px;background:#C77F00;color:#fff;font-weight:800;padding:9px 12px;font-family:inherit}
 .tx{flex:1;min-width:0}.tx em{display:block;font-style:normal;font-weight:500;font-size:13px;color:var(--ink3);margin-top:2px;text-decoration:none}
 .vd{flex:none;font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px;background:#E3F3EC;color:#16795F}
 .empty{background:#fff;border-radius:20px;padding:36px 20px;text-align:center;color:var(--ink2);line-height:1.8;font-size:16px}
@@ -530,7 +533,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
   <div class="lvrow"><span class="lv" id="hLv" style="display:none"></span></div>
   <div class="net" id="net" role="status"></div>
   <div id="body"></div>
-<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1206-a</div>
+<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1206-b</div>
 </div></div>
 
 <div class="vr" id="vr"><div class="vt" id="vrT"></div><video id="vrV" playsinline muted></video><div class="vs" id="vrS"></div><div class="vb" id="vrB"></div></div>
@@ -975,7 +978,7 @@ function start(sid){
   if(unsubR)unsubR();
   unsubR=db.collection('homeRoster').doc(sid).onSnapshot(function(d){
     if(!d.exists){logout();return;}
-    R=d.data();watchLog();render();
+    R=d.data();watchLog();watchCheer();render();
   },function(){toast('연결이 불안정해요');});
   show('sMain');raceLoad();raceWatch();
   if(BUY){var bb=BUY;BUY='';try{history.replaceState(null,'',location.pathname);}catch(e){}setTimeout(function(){sbBuy(bb);},400);}
@@ -992,6 +995,7 @@ function watchLog(){
   },function(){});
 }
 function logout(){
+  stopCheer();
   if(unsubR){unsubR();unsubR=null;}if(unsubL){unsubL();unsubL=null;}if(unsubU){unsubU();unsubU=null;}UPL={};if(unsubK){unsubK();unsubK=null;}
   try{localStorage.removeItem('hc_sid');}catch(e){}
   S=null;R=null;pkClose();SBK.d=null;SBK.sid=null;SBK.t=0;try{sbClose();}catch(e){}LOG={e:{},tm:{}};logKey='';pin='';paintDots();$('err').textContent='';show('sLogin');
@@ -1028,9 +1032,25 @@ function rbState(p){
   var sel='';try{sel=RB.sel[logKey]||localStorage.getItem('hc_rbsel_'+logKey)||'';}catch(e){sel=RB.sel[logKey]||'';}
   return {done:done,blocked:blocked,pick:done||(blocked?'main':(RB.ready?sel:''))};
 }
+// 이름이 같은 구역이 두 번 저장돼 있으면 하나로 합쳐요 (설정 표는 한 줄로 보여 주므로 학생 화면도 똑같이).
+// 항목이 겹치지 않고 묶음(복습·예습)이 다른 구역은 일부러 나눈 것이므로 그대로 둬요.
+function hcMergeSecs(secs){
+  var out=[],norm=function(x){return String(x||'').replace(/\s+/g,' ').trim();};
+  (secs||[]).forEach(function(sec){
+    var has={},T=null;(sec.items||[]).forEach(function(it){has[norm(it.l)]=1;});
+    out.some(function(x){
+      if(norm(x.title)!==norm(sec.title))return false;
+      if(String(x.grp||'')===String(sec.grp||'')||x.items.some(function(it){return has[norm(it.l)];})){T=x;return true;}
+      return false;
+    });
+    if(!T){T=Object.assign({},sec);T.items=[];out.push(T);}else if(sec.tm)T.tm=1;
+    (sec.items||[]).forEach(function(it){if(!T.items.some(function(z){return norm(z.l)===norm(it.l);}))T.items.push(it);});
+  });
+  return out;
+}
 function rbApply(){
   if(!R)return;
-  if(!R._raw)R._raw=R.secs||[];
+  if(!R._raw)R._raw=hcMergeSecs(R.secs||[]);
   var p=rbPair(R._raw);if(!p){R.secs=R._raw;R._rb=null;return;}
   rbLoad();
   var st=rbState(p),use=st.pick==='sum'?p.sum:p.main;
@@ -1337,6 +1357,29 @@ function pdHwItems(secs,key,sp){
   var s=Array.isArray(sp)?{ps:sp}:sp;
   if(s&&((s.ps&&s.ps.length)||(s.ch&&s.ch.length)||(s.th&&s.th.on)))out.unshift({i:'_sp',l:'Speak Pop!',s:'말하기',t:''});
   return out;
+}
+/* 학부모가 학부모 앱에서 남긴 응원 (parentDigest/{토큰}.cheer) — 7일 동안, '고마워요'를 누르기 전까지 보여요 */
+var CHEER=null,_chUn=null,_chTok='';
+function stopCheer(){if(_chUn){_chUn();_chUn=null;}_chTok='';CHEER=null;cheerPaint();}
+function watchCheer(){
+  var tk=(R&&R.pt)||'';if(tk===_chTok)return;
+  stopCheer();_chTok=tk;if(!tk)return;
+  _chUn=db.collection('parentDigest').doc(tk).onSnapshot(function(d){
+    if(_chTok!==tk)return;var x=d.exists&&d.data();
+    CHEER=(x&&x.cheer&&x.cheer.t)?{t:String(x.cheer.t).slice(0,100),at:+x.cheer.at||0,seen:+x.cheerSeen||0}:null;cheerPaint();
+  },function(e){console.warn('[응원]',e);});
+}
+function cheerPaint(){
+  var body=$('body');if(!body||!body.parentNode)return;
+  var el=$('cheer');
+  var show=CHEER&&CHEER.seen<CHEER.at&&Date.now()-CHEER.at<7*86400000;
+  if(!show){if(el)el.parentNode.removeChild(el);return;}
+  if(!el){el=document.createElement('div');el.id='cheer';el.className='cheer';body.parentNode.insertBefore(el,body);}
+  el.innerHTML='<span><small>💌 집에서 온 응원</small>'+esc(CHEER.t)+'</span><button type="button" onclick="cheerThanks()">고마워요 ❤</button>';
+}
+function cheerThanks(){
+  if(!CHEER||!_chTok)return;var at=CHEER.at;CHEER.seen=at;cheerPaint();
+  db.collection('parentDigest').doc(_chTok).update({cheerSeen:at}).catch(function(e){console.warn('[응원 확인]',e);});
 }
 var _pdHwT=null,_pdHwSig='',_pdHwDead='';
 function pdHwLater(){clearTimeout(_pdHwT);_pdHwT=setTimeout(pdHwSend,1500);}
@@ -1784,7 +1827,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1206-a";
+var APP_BUILD="1206-b";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
