@@ -779,6 +779,17 @@ function closeSessListeners(){
   if(unsub){unsub();unsub=null;}if(unsubLog){unsubLog();unsubLog=null;}if(unsubRoster){unsubRoster();unsubRoster=null;}
   clearInterval(tickT);stopRing();$('call').classList.remove('on');
 }
+// 학생별 구역 순서(명단 so): 순서에 적힌 구역만 그 순서대로 다시 놓고, 적히지 않은 구역은 제자리에 둬요 (관리 앱 index.html에도 같은 함수가 있어요)
+function _ccSoApply(secs,so){
+  if(!Array.isArray(so)||!so.length||!secs||secs.length<2)return secs;
+  var key=function(x){return x.k||x.title||'';},rank={};
+  so.forEach(function(k,i){if(rank[k]===undefined)rank[k]=i;});
+  var pos=[],inn=[];
+  secs.forEach(function(x,i){if(rank[key(x)]!==undefined){pos.push(i);inn.push({x:x,i:i});}});
+  inn.sort(function(a,b){return (rank[key(a.x)]-rank[key(b.x)])||(a.i-b.i);});
+  var out=secs.slice();pos.forEach(function(p,j){out[p]=inn[j].x;});
+  return out;
+}
 function normTpl(t){
   var src=(t&&t.sections)?t:{sections:[]};   // 맞는 계획표가 없으면 빈 화면 + 안내 (예전의 내장 기본 항목은 없앴어요)
   return src.sections.map(function(sec){return {k:sec.k||'',title:sec.title||'',grp:sec.grp||'',tmx:sec.tmx,items:(sec.items||[]).filter(function(i){return i&&i.l&&i.l!=='받아쓰기 검사 받기';})};}).filter(function(s){return s.k!=='hw'&&s.items.length;});   // '수업 준비는 됐나요?' 구역은 보여 주지 않아요
@@ -1456,6 +1467,7 @@ function applySecs(){
   var t=null;
   try{t=ccResolve(S.plan,LOG.lv||S.lvl,LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:''));}catch(e){}
   var secs=normTpl(t);
+  try{secs=_ccSoApply(secs,S.data&&S.data.so);}catch(e){console.warn(e);}   // 이 학생만 바꾼 구역 순서
   S.noPlan=!secs.length;
   // 선생님이 '연습'을 누르면 해당 검사 받기 버튼 바로 아래에 연습 항목이 생겨요 (checkLogs.x)
   var xs=LOG.x||{},xk=Object.keys(xs).sort(function(a,b){return (xs[a].at||0)-(xs[b].at||0);}),last={};
@@ -2291,7 +2303,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1206-d";
+var APP_BUILD="1207-a";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
