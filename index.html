@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1207-e";
+var APP_BUILD="1207-h";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -4024,8 +4024,8 @@ function _bcRender(){
       +((presMap[x.studentId]&&presMap[x.studentId].status==='out')?'<span class="bc-tag" style="color:#b45309">⚠ 로그아웃</span>':'')
       +'<span style="margin-left:auto;display:flex;gap:4px">'
       +'<button class="bc-b call" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcCall(this.dataset.id)">'+(x.kind==='ask'?(called?'다시 알림':'허락'):(called?'다시 호출':'호출'))+'</button>'
-      +(x.kind==='ask'?'':'<button class="bc-b" style="background:#e0e7ff;color:#3730a3" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcOpenJournal(this.dataset.id)" title="이 학생의 일지 열기">일지</button>')
       +(x.kind==='ask'?(called?'<button class="bc-b ok" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcAskDone(this.dataset.id)">완료</button>':''):'<button class="bc-b ok" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcDone(this.dataset.id)">완료</button>')
+      +(x.kind==='ask'?'':'<button class="bc-b" style="background:#e0e7ff;color:#3730a3" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcOpenJournal(this.dataset.id)" title="이 학생의 일지 열기">일지</button>')
       +((x.kind!=='ask'&&/스토리북/.test(x.item)&&!/1\s*$/.test(x.item))?'<button class="bc-b" style="background:#fef3c7;color:#92400e" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcPractice(this.dataset.id)" title="연습이 더 필요해요">연습</button>':'')
       +(_bcIsDict(x)?'<button class="bc-b" style="background:#fee2e2;color:#991b1b" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcPractice(this.dataset.id,true)" title="재시험이 필요해요">재시험</button>':'')
       +'<button class="bc-b x" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcRemove(this.dataset.id)" title="삭제">✕</button>'
@@ -5585,13 +5585,27 @@ function _ccSpOp(name,op,si,ii){
   else if(op==='secdel'){e.sections.splice(si,1);}
   _ccMark();_ccPlanDraw();
 }
+var _spDrag=null;
+function _ccSpDrag(e,name,si,ii){_spDrag={name:name,si:si,ii:ii};_itDrag=null;_pvDrag=-1;try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','sp');}catch(x){}e.stopPropagation();}
+function _ccSpOver(e,name,si){if(_spDrag&&_spDrag.name===name&&_spDrag.si===si){e.preventDefault();e.currentTarget.style.boxShadow='0 -2px 0 #2563eb';}}
+function _ccSpDrop(e,name,si,ii){
+  e.preventDefault();e.stopPropagation();e.currentTarget.style.boxShadow='';
+  var f=_spDrag;_spDrag=null;if(!f||f.name!==name||f.si!==si)return;
+  if(!_ccTblGuard()){_ccPlanDraw();return;}
+  var p=_ccWork(),sc=_ccSpEnsure(p,name).sections[si];if(!sc)return;
+  var it=sc.items.splice(f.ii,1)[0];if(!it)return;
+  if(ii<0)ii=sc.items.length;else if(f.ii<ii)ii--;
+  sc.items.splice(Math.max(0,ii),0,it);
+  _ccMark();_ccPlanDraw();
+}
 function _ccSpRow(name,si,ii,it){
   var lk=[];
   if((it.t==='check'||it.t==='ox'))lk=[['','일지 연동 안 함'],['hwPrep','일지 연동 · 교재 준비'],['hwBook','일지 연동 · 교재 숙제'],['hwVideo','일지 연동 · 영상 숙제']];
   if(it.t==='number')lk=[['','일지 연동 안 함'],['quiz','일지 연동 · 퀴즈 점수']];
   if(it.t==='dict')lk=[['','일지 연동 안 함'],['dict','일지 연동 · 받아쓰기']];
   var q=function(f){return "_ccSpSet('"+name+"','"+f+"',"+si+","+ii+",this.value)";};
-  var h='<div class="ccx-row"><div class="ccx-line">'
+  var h='<div class="ccx-row" ondragover="_ccSpOver(event,\''+name+'\','+si+')" ondragleave="this.style.boxShadow=\'\'" ondrop="_ccSpDrop(event,\''+name+'\','+si+','+ii+')"><div class="ccx-line">'
+    +'<span class="ccx-grip" draggable="true" ondragstart="_ccSpDrag(event,\''+name+'\','+si+','+ii+')" ondragend="_spDrag=null" title="끌어서 순서 변경">⠿</span>'
     +'<select onchange="'+q('t')+'" style="width:96px">'+_BCED_TYPES.map(function(x){return '<option value="'+x[0]+'"'+(it.t===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select>';
   h+='<input class="ccx-nm" value="'+_bcEsc(it.l)+'" onchange="'+q('l')+'">';
   if(it.t==='call')h+='<select onchange="'+q('to')+'" style="width:92px"><option value="tablet"'+(it.to!=='book'?' selected':'')+'>태블릿 교사</option><option value="book"'+(it.to==='book'?' selected':'')+'>교재 교사</option></select>';
@@ -5619,7 +5633,7 @@ function _ccSpCards(p){
           +'<label title="켜면 이 구역에 학생 체크콜 \'시작\'·\'끝\' 버튼이 생기고 공부 시간을 재요" style="display:inline-flex;align-items:center;gap:3px;font-size:11px;cursor:pointer;background:rgba(255,255,255,.75);border-radius:6px;padding:2px 7px;font-weight:600"><input type="checkbox" style="flex:none;width:auto;padding:0;margin:0"'+(_tmOn?' checked':'')+' onchange="_ccSpTm(\''+name+'\','+si+',this.checked)">⏱ 시작·끝</label>'
           +'<button class="mini" onclick="_ccSpOp(\''+name+'\',\'add\','+si+')">＋ 항목 추가</button><button class="mini" onclick="_ccSpOp(\''+name+'\',\'secdel\','+si+')">구역 삭제</button></div><div style="padding:0 9px">';
         (sc.items||[]).forEach(function(it,ii){h+=_ccSpRow(name,si,ii,it);});
-        h+='</div>';
+        h+='<div style="height:8px" ondragover="_ccSpOver(event,\''+name+'\','+si+')" ondragleave="this.style.boxShadow=\'\'" ondrop="_ccSpDrop(event,\''+name+'\','+si+',-1)"></div></div>';
       });
       if(!e.sections.length)h+='<div style="padding:8px 12px;font-size:11px;color:var(--txt3)">구역이 없습니다.</div>';
       h+='<div style="height:6px"></div>';
@@ -33945,13 +33959,15 @@ function _hcDaySess(s){
     if(x.studentId!==s.id||x.date!==d||x.absent||!x.progress)return;
     L.push({level:x.level||getStudentLevel(s),progress:String(x.progress),tm:_ccTM(x.sessionTime||''),t:String(x.updatedAt||x.savedAt||x.createdAt||'')});
   });
-  var lv=window._hcLive&&window._hcLive[s.id];
-  if(lv&&lv.date===d&&lv.progress){
+  var lvs=[];try{var _ll=window._hcLiveL&&window._hcLiveL[s.id];if(_ll)Object.keys(_ll).forEach(function(k){lvs.push(_ll[k]);});}catch(e){}
+  var lv0=window._hcLive&&window._hcLive[s.id];if(lv0&&lvs.indexOf(lv0)<0&&!lvs.some(function(z){return z.st===lv0.st;}))lvs.push(lv0);
+  lvs.forEach(function(lv){
+    if(!(lv&&lv.date===d&&lv.progress))return;
     var ltm=_ccTM(lv.st||''),hit=-1;
     L.forEach(function(e,i){if(ltm>=0&&e.tm===ltm)hit=i;});
     var o={level:lv.level,progress:String(lv.progress),tm:ltm,t:'~'};
     if(hit>=0)L[hit]=o;else if(!L.some(function(e){return e.level===o.level&&e.progress===o.progress;}))L.push(o);
-  }
+  });
   L.sort(function(a,b){var x=a.tm<0?big:a.tm,y=b.tm<0?big:b.tm;return (x-y)||(a.t<b.t?-1:(a.t>b.t?1:0));});
   var out=[],seen={},key0=null;
   L.forEach(function(e){
@@ -34236,7 +34252,9 @@ function _hcStart(){
 }
 
 /* ── 일지 입력창에서 단계·진도를 고르면 저장 전에도 바로 홈체크에 전달 (오늘 날짜 일지만) ── */
-window._hcLive={};
+window._hcLive={};window._hcLiveL={};
+// 진도가 자동으로 채워져 입력 이벤트가 없어도, 일지 창이 열려 있으면 주기적으로 홈체크에 알려요
+setInterval(function(){try{if(document.getElementById('r-progress')&&document.getElementById('r-student-id')&&!document.hidden)_hcPushForm();}catch(e){}},8000);
 function _hcPushForm(){
   try{
     var g=function(i){return document.getElementById(i);};
@@ -34251,6 +34269,7 @@ function _hcPushForm(){
     }}catch(e){}
     if(!pg)return;
     window._hcLive[sid]={date:dt,level:lv||getStudentLevel(st),progress:pg,l2:l2,st:window._currentSessionTime||''};
+    try{window._hcLiveL=window._hcLiveL||{};(window._hcLiveL[sid]=window._hcLiveL[sid]||{})[window._currentSessionTime||'']=window._hcLive[sid];}catch(e){}
     var d=_hcDocFor(st);if(!d)return;
     var c=_hcCanon(d);if(_hcLast&&_hcLast[sid]===c)return;
     db.collection('homeRoster').doc(sid).set(d).then(function(){if(_hcLast)_hcLast[sid]=c;_pdHwSend(sid,d);}).catch(function(){});
