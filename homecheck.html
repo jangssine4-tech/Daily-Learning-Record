@@ -170,6 +170,11 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
 .race .rt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:15px;margin-bottom:6px}
 .race .rt small{font-weight:700;font-size:12px;color:var(--ink2)}
 .race .fl{background:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;color:#C2410C;box-shadow:0 2px 0 #F5D5B8}
+.rk{margin:0 0 10px;padding:9px 12px;border-radius:16px;background:#fff;border:1.5px solid #DCE1EC;font-size:13px;line-height:1.5;color:#17203A}
+.rk .t3{display:flex;flex-wrap:wrap;gap:2px 12px;font-weight:700}
+.rk .t3 b{font-weight:900}.rk .t3 .me{color:#C2410C}
+.rk .my{margin-top:4px;font-weight:800;color:#0F766E}
+.rk .my small{font-weight:600;color:#5A6378}
 .rb{position:relative;line-height:0}
 .rbd{width:100%;display:block;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(15,60,50,.25))}
 .rtk{position:absolute;z-index:3;transition:left .6s cubic-bezier(.3,1.2,.5,1),top .6s cubic-bezier(.3,1.2,.5,1)}
@@ -533,7 +538,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
   <div class="lvrow"><span class="lv" id="hLv" style="display:none"></span></div>
   <div class="net" id="net" role="status"></div>
   <div id="body"></div>
-<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1206-c</div>
+<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1207-a</div>
 </div></div>
 
 <div class="vr" id="vr"><div class="vt" id="vrT"></div><video id="vrV" playsinline muted></video><div class="vs" id="vrS"></div><div class="vb" id="vrB"></div></div>
@@ -646,6 +651,27 @@ function tokAt(n,ci,sc,dx){
 }
 function myCh(){return chOk(RACE.ch)?RACE.ch:(chList()[0]||0);}
 function tokStyle(n){return tokAt(n,myCh());}
+/* 우리 반 순위: 1·2·3등은 늘 보여 주고, 3등 안에 들지 못한 학생에게는 등수 숫자 대신 '내 칸'과 '앞 친구까지 몇 칸'을 보여 줘요 */
+function rkBar(){
+  try{
+    if(!(R&&R.cid&&R.mates&&R.mates.length)||!RACE.loaded||!chOk(RACE.ch))return '';
+    var me=Math.min(RN,RACE.pos||0),L=[{n:'나',pos:me,me:1}];
+    Object.keys(RACE.cm||{}).forEach(function(id){var m=RACE.cm[id];if(m&&m.st)L.push({n:m.n,pos:Math.min(RN,m.pos||0)});});
+    if(L.length<2)return '';
+    L.sort(function(a,b){return b.pos-a.pos||(b.me?1:0)-(a.me?1:0);});
+    if(!L[0].pos)return '';   /* 아직 아무도 출발하지 않았으면 보여 주지 않아요 */
+    var rank=function(x){return 1+L.filter(function(y){return y.pos>x.pos;}).length;};
+    var medal=['','🥇','🥈','🥉'],top=L.filter(function(x){return rank(x)<=3;}).slice(0,6);
+    var h='<div class="rk"><div class="t3">'+top.map(function(x){return '<span class="'+(x.me?'me':'')+'">'+medal[rank(x)]+' <b>'+esc(x.n)+'</b> '+x.pos+'칸</span>';}).join('')+'</div>';
+    var mr=rank(L.filter(function(x){return x.me;})[0]);
+    if(mr<=3)h+='<div class="my">'+(mr===1?'🎉 지금 우리 반 1등이에요!':'🎉 지금 '+mr+'등이에요!')+'</div>';
+    else{
+      var ahead=L.filter(function(x){return x.pos>me;}).map(function(x){return x.pos;}).sort(function(a,b){return a-b;})[0],gap=ahead?ahead-me:0;
+      h+='<div class="my">내 위치 '+me+' / '+RN+'칸'+(gap>0?' <small>· 앞 친구까지 '+gap+'칸! 숙제를 끝내면 한 칸 가요</small>':'')+'</div>';
+    }
+    return h+'</div>';
+  }catch(e){console.warn('[순위]',e);return '';}
+}
 function mateHtml(){
   var h='',i=0,all=Object.keys(RACE.cm||{}).map(function(id){return RACE.cm[id];}).filter(function(m){return m.st;});
   all.sort(function(a,b){return (b.pos||0)-(a.pos||0);});   /* 반이 커도 판이 복잡하지 않게, 앞선 친구 11명만 보여요 */
@@ -866,6 +892,7 @@ function rewPaint(){
       +'<div class="rwave" id="rwave" style="'+xy(RACE.pos)+'"></div><div id="cmt">'+mateHtml()+'</div>'
       +'<div class="rtk" id="ctk" style="'+tokAt(at,ci)+'">'+chImg(ci)+'</div><div class="rplus" id="rplus" style="'+xy(RACE.pos)+'">+1칸!</div><div id="rspk" style="'+xy(RACE.pos)+'"></div></div>';
   }
+  h+='<div id="rkb" style="margin:8px 0 0">'+rkBar()+'</div>';
   h+='<div class="rsay" id="rsay">'+(rr===2?'🏆 한 바퀴 완주! 선생님께 알려 주세요':(rr?'🏁 한 칸 앞으로! ('+RACE.pos+' / '+RN+'칸)':(RACE.fin?'🏁 도착 완료! ('+RN+' / '+RN+'칸)':'오늘은 이미 한 칸 달렸어요!<br><small>내일 숙제를 끝내면 또 한 칸 가요 ('+Math.min(RACE.pos,RN)+' / '+RN+'칸)</small>')))+'</div>';
   h+='<div class="cs" id="cfr" style="font-weight:800;opacity:1;font-size:16px;margin-top:6px">'+((RACE.fr&&RACE.fr[RACE.round]===1)?'🥇 우리 반에서 제일 먼저 도착! 보너스 선물이 있어요':'')+'</div>';
   h+=finHtml();
@@ -894,7 +921,7 @@ function rewOpen(rr){
     _rewT.push(setTimeout(function(){_rewAnim=false;RS_shown=RACE.pos;},4200));
   }else RS_shown=RACE.pos;
   /* 친구들의 최신 위치: 숙제를 끝낸 순간에만 새로 읽고, 다시 열 때는 방금 값을 써요 */
-  raceClassLoad(!!rr).then(function(){var c=$('cmt');if(c&&el.classList.contains('on'))c.innerHTML=mateHtml();});
+  raceClassLoad(!!rr).then(function(){var c=$('cmt');if(c&&el.classList.contains('on'))c.innerHTML=mateHtml();var k=$('rkb');if(k&&el.classList.contains('on'))k.innerHTML=rkBar();var km=$('rkm');if(km)km.innerHTML=rkBar();});
   if(rr===2)raceClaim().then(function(x){var c=$('cfr');if(c&&x===1)c.textContent='🥇 우리 반에서 제일 먼저 도착! 보너스 선물이 있어요';});
 }
 function ask(t,cb){$('dlgT').textContent=t;_dlgCb=cb;$('dlg').classList.add('on');}
@@ -1416,6 +1443,7 @@ function render(){
   var sp=spSet(),spDn=!!(LOG.sp&&LOG.sp.at);
   h+='<div class="cc-bar"><span>오늘의 숙제</span><div class="tr"><i style="width:'+pc+'%"></i></div><b>'+c.d+' / '+c.n+'</b></div>';
   h+='<div class="cc-chips">'+(R.notice?'<button class="chp" onclick="noticeOpen=!noticeOpen;render()">📌 학습 유의사항</button>':'')+platChip()+'<span id="hSb">'+sbBtn()+'</span></div>';
+  h+='<div id="rkm">'+rkBar()+'</div>';
   if(R.notice&&noticeOpen)h+='<div class="cc-note">'+esc(R.notice)+'</div>';
   h+=rvBan();
   if(curSecH>=R.secs.length)curSecH=0;
@@ -1842,7 +1870,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1206-c";
+var APP_BUILD="1207-a";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
