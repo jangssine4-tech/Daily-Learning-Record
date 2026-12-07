@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1207-b";
+var APP_BUILD="1207-e";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3777,7 +3777,7 @@ async function _bcSyncRoster(manual){
     if(_bcLast===null||manual===true){
       var snap=await db.collection('checkRoster').get();
       _bcLast={};
-      if(manual!==true)snap.forEach(function(d){var c=d.data();_bcLast[d.id]=_bcCanon(Object.assign({name:c.name,pin:c.pin,template:c.template,plan:c.plan||null,totalMin:c.totalMin,level:c.level,lvl:c.lvl,pg:c.pg||'',lvl2:c.lvl2||'',pg2:c.pg2||'',ses:c.ses||{},rw:c.rw||null},c.pv?{pv:c.pv}:{},c.pv2?{pv2:c.pv2}:{},c.pt?{pt:c.pt}:{}));});   // 수동 갱신은 전부 다시 저장
+      if(manual!==true)snap.forEach(function(d){var c=d.data();_bcLast[d.id]=_bcCanon(Object.assign({name:c.name,pin:c.pin,template:c.template,plan:c.plan||null,totalMin:c.totalMin,level:c.level,lvl:c.lvl,pg:c.pg||'',lvl2:c.lvl2||'',pg2:c.pg2||'',ses:c.ses||{},rw:c.rw||null},c.pv?{pv:c.pv}:{},c.pv2?{pv2:c.pv2}:{},c.pt?{pt:c.pt}:{},c.so?{so:c.so}:{}));});   // 수동 갱신은 전부 다시 저장
     }
     var want={};
     students.forEach(function(s){
@@ -3785,6 +3785,7 @@ async function _bcSyncRoster(manual){
       var pin=String(s.studentNumber||'').trim();if(!pin||pin==='0')return;
       var _inf=_bcTodayInfo(s);want[s.id]={name:String(s.name||'').replace(/\s+/g,''),pin:pin,template:_bcTplFor(s),plan:_ccPlanRv(_ccEffPlan(ccPlanKey(_inf.lvl,s.grade)),_inf.lvl),totalMin:_ccMinOf(ccPlanKey(_inf.lvl,s.grade),_ccEffPlan(ccPlanKey(_inf.lvl,s.grade))),level:getStudentLevel(s),lvl:_inf.lvl,pg:_inf.pg||'',lvl2:'',pg2:'',ses:_ccSesMap(s),rw:window._rwCfg||null};
       try{var _ph=_hcPrevHw(s);if(_ph)want[s.id].hw=_ph;}catch(e){}
+      if(Array.isArray(s.ccSecOrd)&&s.ccSecOrd.length)want[s.id].so=s.ccSecOrd.slice();   // 이 학생만의 체크콜 구역 순서 (일지에서 끌어서 바꾼 것)
       if(s.parentToken)want[s.id].pt=s.parentToken;   // 학부모 링크: 체크콜이 오늘 기록을 보낼 곳
       try{var _pv=_bcPrevProg(s,1);if(_pv)want[s.id].pv=_pv;if(want[s.id].pg2){var _pv2=_bcPrevProg(s,2);if(_pv2)want[s.id].pv2=_pv2;}}catch(e){}
       try{var _i2=_bcTodayInfo(s,2);if(_i2&&_i2.pg&&ccPlanKey(_i2.lvl,s.grade)===ccPlanKey(_inf.lvl,s.grade)){want[s.id].lvl2=_i2.lvl;want[s.id].pg2=_i2.pg;}}catch(e){}   // 2회차 진도 (1회차와 따로)
@@ -4023,6 +4024,7 @@ function _bcRender(){
       +((presMap[x.studentId]&&presMap[x.studentId].status==='out')?'<span class="bc-tag" style="color:#b45309">⚠ 로그아웃</span>':'')
       +'<span style="margin-left:auto;display:flex;gap:4px">'
       +'<button class="bc-b call" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcCall(this.dataset.id)">'+(x.kind==='ask'?(called?'다시 알림':'허락'):(called?'다시 호출':'호출'))+'</button>'
+      +(x.kind==='ask'?'':'<button class="bc-b" style="background:#e0e7ff;color:#3730a3" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcOpenJournal(this.dataset.id)" title="이 학생의 일지 열기">일지</button>')
       +(x.kind==='ask'?(called?'<button class="bc-b ok" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcAskDone(this.dataset.id)">완료</button>':''):'<button class="bc-b ok" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcDone(this.dataset.id)">완료</button>')
       +((x.kind!=='ask'&&/스토리북/.test(x.item)&&!/1\s*$/.test(x.item))?'<button class="bc-b" style="background:#fef3c7;color:#92400e" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcPractice(this.dataset.id)" title="연습이 더 필요해요">연습</button>':'')
       +(_bcIsDict(x)?'<button class="bc-b" style="background:#fee2e2;color:#991b1b" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcPractice(this.dataset.id,true)" title="재시험이 필요해요">재시험</button>':'')
@@ -4245,7 +4247,7 @@ function _bcCall(id){
   _bcRef(id).update({status:'called',calledBy:_bcTeacher(),calledAt:firebase.firestore.FieldValue.serverTimestamp(),ackAt:firebase.firestore.FieldValue.delete()})
     .then(function(){toast('📢 호출했어요');}).catch(function(e){toast('⚠️ 호출 실패');console.warn(e);});
 }
-// '완료'를 누르면 그 학생의 학습 일지를 바로 열어요
+// '완료'는 목록만 정리하고, 일지는 옆의 '일지' 버튼을 눌렀을 때만 열어요 (여러 학생을 연달아 완료할 때 목록이 접히지 않게)
 var _wTouched=-1;   // 지금 열린 일지에 선생님이 손댄 적이 있는지 (다른 학생으로 넘어갈 때 임시 저장)
 ['input','change','click'].forEach(function(ev){document.addEventListener(ev,function(e){
   var t=e.target;if(!e.isTrusted||!t||!t.closest||!t.closest('#write-wrap'))return;
@@ -4275,10 +4277,10 @@ function _bcAskDone(id){
   _bcRef(id).update({status:'used',usedBy:_bcTeacher(),usedAt:firebase.firestore.FieldValue.serverTimestamp()})
     .then(function(){toast('✅ 완료했습니다');}).catch(function(e){toast('⚠️ 처리 실패');console.warn(e);});
 }
+function _bcOpenJournal(id){var x=(window._bcChecks||[]).find(function(z){return z.id===id;});try{_bcGoJournal(x);}catch(e){console.warn('일지 이동',e);}}
 function _bcDone(id){
   var _x=(window._bcChecks||[]).find(function(z){return z.id===id;});
   try{_ccLeftDone(_x);}catch(e){console.warn(e);}
-  try{_bcGoJournal(_x);}catch(e){console.warn('일지 이동',e);}
   _bcRef(id).update({status:'done',doneBy:_bcTeacher(),doneAt:firebase.firestore.FieldValue.serverTimestamp()})
     .then(function(){toast('✅ 검사 완료');}).catch(function(e){toast('⚠️ 처리 실패');});
 }
@@ -6977,6 +6979,41 @@ function _ccTmrBox(){
   box.style.display=rows?'block':'none';
 }
 setInterval(function(){try{_ccTmrBox();}catch(e){}},1000);
+// ── 학생별 체크콜 구역 순서: 일지의 체크콜 패널에서 구역 제목을 끌어서 바꾸면 이 학생에게 계속 적용돼요 (students.ccSecOrd) ──
+// 순서에 적힌 구역만 그 순서대로 다시 놓고, 적히지 않은 구역은 제자리에 둬요 (checkcall.html에도 같은 함수가 있어요)
+function _ccSoApply(secs,so){
+  if(!Array.isArray(so)||!so.length||!secs||secs.length<2)return secs;
+  var key=function(x){return x.k||x.title||'';},rank={};
+  so.forEach(function(k,i){if(rank[k]===undefined)rank[k]=i;});
+  var pos=[],inn=[];
+  secs.forEach(function(x,i){if(rank[key(x)]!==undefined){pos.push(i);inn.push({x:x,i:i});}});
+  inn.sort(function(a,b){return (rank[key(a.x)]-rank[key(b.x)])||(a.i-b.i);});
+  var out=secs.slice();pos.forEach(function(p,j){out[p]=inn[j].x;});
+  return out;
+}
+window._wlSoKeys=[];var _wlSoFrom=null;
+function _wlSoDrag(e,k){_wlSoFrom=k;try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',k);}catch(x){}}
+function _wlSoOver(e){if(_wlSoFrom===null)return;e.preventDefault();e.currentTarget.style.boxShadow='0 -3px 0 #2563eb';}
+function _wlSoLeave(e){e.currentTarget.style.boxShadow='';}
+function _wlSoDrop(e,to){
+  e.preventDefault();e.stopPropagation();e.currentTarget.style.boxShadow='';
+  var from=_wlSoFrom;_wlSoFrom=null;if(from===null||from===to)return;
+  var ks=(window._wlSoKeys||[]).slice(),a=ks.indexOf(from),b=ks.indexOf(to);if(a<0||b<0)return;
+  ks.splice(a,1);ks.splice(b,0,from);
+  _wlSoSave(ks);
+}
+function _wlSoSave(ks){
+  var sid=_wl.sid,st=students.find(function(x){return x.id===sid;});if(!st||!db)return;
+  st.ccSecOrd=ks;_wlPaint();
+  db.collection('students').doc(sid).update({ccSecOrd:ks}).then(function(){try{_bcSyncSoon();}catch(e){}toast('↕ '+(st.name||'')+' 학생의 체크콜 구역 순서를 저장했어요');}).catch(function(e){console.warn(e);toast('⚠️ 순서를 저장하지 못했어요');});
+}
+function _wlSoReset(ev){
+  if(ev)ev.stopPropagation();
+  var sid=_wl.sid,st=students.find(function(x){return x.id===sid;});if(!st||!db)return;
+  if(!confirm((st.name||'')+' 학생의 체크콜 구역 순서를 계획표 기본 순서로 되돌릴까요?'))return;
+  delete st.ccSecOrd;_wlPaint();
+  db.collection('students').doc(sid).update({ccSecOrd:firebase.firestore.FieldValue.delete()}).then(function(){try{_bcSyncSoon();}catch(e){}toast('↕ 기본 순서로 되돌렸어요');}).catch(function(e){console.warn(e);toast('⚠️ 순서를 되돌리지 못했어요');});
+}
 function _wlPaint(){
   try{_ccTmrBox();}catch(e){}
   var el=$('write-live-content');if(!el||!_wl.sid)return;
@@ -6988,10 +7025,11 @@ function _wlPaint(){
   try{tpl=ccResolve(_ccEffPlan(ccPlanKey(lvl,s.grade)),lvl,pg);}catch(x){}
   var found=!!(tpl&&tpl.sections&&tpl.sections.length);
   if(!found)tpl=_bcTplFor(s);
+  var _secs=_ccSoApply(tpl.sections||[],s.ccSecOrd);window._wlSoKeys=_secs.map(function(x){return x.k||x.title||'';});
   var done=0,total=0,h='',nCall=0,callWait=0,callDone=0,quiz=[],dictS=[],oxS=[];
   var q100=false;
   (tpl.sections||[]).forEach(function(sec){(sec.items||[]).forEach(function(i){if(i&&i.t==='number'&&i.link==='quiz'){var qv=v[i.id];if(qv==='skip'||(qv!==undefined&&qv!==''&&Number(qv)>=100))q100=true;}});});
-  (tpl.sections||[]).forEach(function(sec){
+  _secs.forEach(function(sec){
     var items=(sec.items||[]).filter(function(i){return i&&i.l;});
     if(q100&&(items.some(function(i){return i.t==='number'&&i.link==='quiz';})||/quiz|오답/i.test(String(sec.title||''))))items=items.filter(function(i){return !/오답/.test(String(i.l||''));});
     if(q100&&/grammar\s*lecture|wrap-?\s*up/i.test(String(sec.title||''))&&!items.some(function(i){return i.t==='number'&&i.link==='quiz';}))items=items.filter(function(i){return !/틀린\s*문제|오답/.test(String(i.l||''));});
@@ -7046,7 +7084,8 @@ function _wlPaint(){
       var _gap=_fc?Math.round((_fc-_tx.s)/60000):0;   // 구역을 연 뒤 첫 체크까지 오래 걸렸으면 알려 줘요
       _tmh='<span class="wl-tm"><b>'+_st2+'</b>~'+(_en2?'<b>'+_en2+'</b>':'<b style="color:#b45309">진행 중</b>')+' · '+_mn2+'분'+(_pm2>0?' · 멈춤 '+_pm2+'분':'')+(_gap>=3?' · <span style="color:#b45309">첫 체크까지 '+_gap+'분</span>':'')+'</span>';
     }
-    h+='<div class="wl-sec'+(_sk?' skip':(_done?' ok':''))+'"><div class="wl-sh">'+_bcEsc(sec.title||'')+(_done&&!_sk?' <span style="font-weight:700;color:#0f766e">· 완료</span>':'')+_skb+'</div>'+rows+'</div>';
+    var _sok=sec.k||sec.title||'',_soe=_bcEsc(JSON.stringify(_sok));
+    h+='<div class="wl-sec'+(_sk?' skip':(_done?' ok':''))+'"><div class="wl-sh" draggable="true" style="cursor:grab" title="끌어서 이 학생의 구역 순서를 바꿔요" ondragstart="_wlSoDrag(event,'+_soe+')" ondragover="_wlSoOver(event)" ondragleave="_wlSoLeave(event)" ondrop="_wlSoDrop(event,'+_soe+')"><span style="opacity:.45;margin-right:4px">⠿</span>'+_bcEsc(sec.title||'')+(_done&&!_sk?' <span style="font-weight:700;color:#0f766e">· 완료</span>':'')+_skb+'</div>'+rows+'</div>';
   });
   var tl=L.tl||[],sm=0,bk=0,smN=0,bkN=0,openT=false;
   tl.forEach(function(x){
@@ -7064,7 +7103,7 @@ function _wlPaint(){
   if(Object.keys(L.sps||{}).some(function(k){var a=L.sps[k]||[];return a.length&&!a[a.length-1].b;}))chips.unshift('<span style="color:#92400e;font-weight:700">⏸ 학생이 공부 시간을 멈췄어요</span>');
   if(_pm>0||_po)chips.unshift('<span style="color:#92400e;font-weight:700">⏸ 멈춤 '+_pm+'분'+(_po?' (멈춤 중)':'')+'</span>');
   var head='<div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="_wlOpenToggle()"><b class="wl-head" style="margin:0;flex:1">📡 '+_bcEsc(s.name)+' · 체크콜'+(_wl.sess===2?((typeof _b2!=='undefined'&&_b2.on&&_b2OneClass(s,_wl.date))?' · ② 새 진도':' (2회차)'):'')+'</b>'+_wlUnpBadge(L)+'<span style="font-size:11px">'+lbl+'</span><span style="font-size:12px;color:var(--txt3)">'+(_wl.open?'▲':'▼')+'</span></div>'
-    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">'+_wlCiHtml()+_pb+'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlRefresh(event)" title="학생 체크콜을 처음부터 다시 하게 초기화해요 (받은 스탬프는 빼요)">'+(_wl.rf?'…':'↻ 새로고침')+'</button></div>';
+    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">'+_wlCiHtml()+_pb+((Array.isArray(s.ccSecOrd)&&s.ccSecOrd.length)?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlSoReset(event)" title="이 학생만 바꿔 둔 구역 순서를 계획표 기본 순서로 되돌려요">↕ 순서 초기화</button>':'')+'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlRefresh(event)" title="학생 체크콜을 처음부터 다시 하게 초기화해요 (받은 스탬프는 빼요)">'+(_wl.rf?'…':'↻ 새로고침')+'</button></div>';
   var meta='';
   if(_wl.log){
     meta='<div style="margin-top:7px"><div style="height:7px;border-radius:5px;background:var(--surface2);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(pct>=100?'#0f766e':'#3b82f6')+'"></div></div>'
@@ -33898,12 +33937,40 @@ function _hcFindLesson(plan,pg){
 }
 // 학생의 가장 최근 수업 일지 (결석 제외, 진도가 있는 것)
 /* 홈체크 진도 = 체크콜과 같은 규칙 (오늘 일지 → 오늘 고른 진도 → 자동 계산한 오늘 수업 진도), 못 구하면 마지막 일지 */
+// 오늘 이 학생의 수업별 레슨 목록 (같은 계획표 안에서, 수업 시간 순서, 같은 레슨은 한 번만).
+// 저장된 오늘 일지 + 일지 입력창에서 방금 고른 값(저장 전)을 함께 봐요. 일지를 시간대별로 나눠 쓴 학생(하루 2회 수업)의 숙제를 모두 내보내기 위한 것이에요
+function _hcDaySess(s){
+  var d=todayISO(),L=[],big=99999;
+  (typeof reports!=='undefined'&&reports||[]).forEach(function(x){
+    if(x.studentId!==s.id||x.date!==d||x.absent||!x.progress)return;
+    L.push({level:x.level||getStudentLevel(s),progress:String(x.progress),tm:_ccTM(x.sessionTime||''),t:String(x.updatedAt||x.savedAt||x.createdAt||'')});
+  });
+  var lv=window._hcLive&&window._hcLive[s.id];
+  if(lv&&lv.date===d&&lv.progress){
+    var ltm=_ccTM(lv.st||''),hit=-1;
+    L.forEach(function(e,i){if(ltm>=0&&e.tm===ltm)hit=i;});
+    var o={level:lv.level,progress:String(lv.progress),tm:ltm,t:'~'};
+    if(hit>=0)L[hit]=o;else if(!L.some(function(e){return e.level===o.level&&e.progress===o.progress;}))L.push(o);
+  }
+  L.sort(function(a,b){var x=a.tm<0?big:a.tm,y=b.tm<0?big:b.tm;return (x-y)||(a.t<b.t?-1:(a.t>b.t?1:0));});
+  var out=[],seen={},key0=null;
+  L.forEach(function(e){
+    var key=_hcKey(ccPlanKey(e.level,s.grade)),plan=_hcPlan(key),les=plan?_hcFindLesson(plan,e.progress):'';
+    if(!les)return;if(key0===null)key0=key;if(key!==key0||seen[les])return;
+    seen[les]=1;out.push({level:e.level,progress:e.progress,les:les,key:key});
+  });
+  return out;
+}
 function _hcToday(s){
   // 홈체크에 보여 줄 숙제 레슨: 오늘 일지(또는 일지 입력창에서 방금 고른 진도)가 있으면 그 레슨, 없으면 가장 최근 일지의 레슨.
   // 날짜가 바뀌어도(0시) 다음 일지가 저장되기 전까지는 지난 수업의 숙제가 그대로 보여요.
   try{
     var d=todayISO(),r=_hcLatest(s);   // 저장된 일지 + 일지 입력창에서 방금 고른 값
-    if(r&&r.date===d)return r;
+    if(r&&r.date===d){
+      // 오늘 일지를 시간대별로 두 개 이상 썼고 레슨이 다르면, 먼저 한 수업을 ①로 삼고 나중 수업을 ②(_hcLes2)로 함께 내보내요
+      try{var _ds=_hcDaySess(s);if(_ds.length>=2)return {studentId:s.id,date:d,level:_ds[0].level,progress:_ds[0].progress,_t:''};}catch(e){console.warn(e);}
+      return r;
+    }
     var pl=s.pgPlan;
     if(pl&&pl.date===d&&pl.level&&pl.progress&&!(typeof reports!=='undefined'&&reports||[]).some(function(x){return x.studentId===s.id&&x.date===d&&x.absent;}))
       return {studentId:s.id,date:d,level:pl.level,progress:pl.progress,_t:''};   // 일지를 저장하기 전에 고른 오늘 진도
@@ -33977,7 +34044,12 @@ function _hcPrevHw(s,dt){
 }
 // ② 새 진도의 숙제 (①과 같은 계획표일 때만). 구역 이름 앞에 '새 진도 ·'를 붙이고 항목 번호는 b2_ 를 붙여 ①과 섞이지 않게 해요
 function _hcLes2(s,plan,key,lv,les){
-  var b=_b2Today(s);if(!b||!b.progress||!plan)return null;
+  var b=_b2Today(s);
+  if((!b||!b.progress)&&plan){   // ② 칸을 쓰지 않았어도, 일지를 시간대별로 따로 썼다면 나중 수업의 레슨을 ②로 내보내요
+    try{var ds=_hcDaySess(s);if(ds.length>=2&&ds[0].les===les){var z=ds[ds.length-1];if(z.les!==les&&z.key===key)return {les:z.les,pg:z.progress};}}catch(e){console.warn(e);}
+    return null;
+  }
+  if(!b||!b.progress||!plan)return null;
   if(_hcKey(ccPlanKey(b.level||lv,s.grade))!==key)return null;
   var l2=_hcFindLesson(plan,b.progress);return (l2&&l2!==les)?{les:l2,pg:b.progress}:null;
 }
@@ -34178,7 +34250,7 @@ function _hcPushForm(){
       if(a2&&a2.progress)l2={level:String(a2.level||lv||'').trim(),progress:String(a2.progress).trim()};
     }}catch(e){}
     if(!pg)return;
-    window._hcLive[sid]={date:dt,level:lv||getStudentLevel(st),progress:pg,l2:l2};
+    window._hcLive[sid]={date:dt,level:lv||getStudentLevel(st),progress:pg,l2:l2,st:window._currentSessionTime||''};
     var d=_hcDocFor(st);if(!d)return;
     var c=_hcCanon(d);if(_hcLast&&_hcLast[sid]===c)return;
     db.collection('homeRoster').doc(sid).set(d).then(function(){if(_hcLast)_hcLast[sid]=c;_pdHwSend(sid,d);}).catch(function(){});
