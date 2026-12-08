@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1207-n";
+var APP_BUILD="1207-o";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6717,7 +6717,45 @@ function _wlOpenToggle(){
   _wlPaint();
 }
 /* ── 학습 일지: 홈체크 구역 (체크콜 아래, ▼▲로 접고 펴요) ── */
-var _wh={sid:null,open:undefined,data:undefined,les:'',busy:false,race:undefined,ev:0};
+var _wh={sid:null,open:undefined,data:undefined,les:'',busy:false,race:undefined,ev:0,ros:undefined,unsub:null,healT:0,heals:0};
+/* 학생 폰(홈체크 명단)에 실제로 반영된 진도: homeRoster 문서를 지켜보다가, 일지 진도와 다르면 알리고 자동으로 다시 보내요 */
+function _whSame(c){var r=_wh.ros;return !!(r&&c&&String(r.les||'')===String(c.les||'')&&String(r.les2||'')===String(c.les2||''));}
+function _whSyncHtml(c){
+  if(!c||_wh.ros===undefined)return '';
+  if(_whSame(c))return '<span style="color:#0f766e" title="학생 폰의 홈체크 진도가 일지와 같아요">✓ 학생 폰 반영</span>';
+  var r=_wh.ros;
+  return '<span style="background:#fef3c7;color:#92400e;border-radius:8px;padding:1px 7px;font-weight:700;white-space:nowrap" title="학생 폰의 홈체크가 일지와 다른 진도로 되어 있어요. 자동으로 다시 보내는 중이에요">⚠ 학생 폰은 '+(r?_bcEsc((r.les||'-')+(r.les2?' + '+r.les2:'')):'명단 없음')+'</span>';
+}
+function _whSyncUpdate(){
+  try{
+    var s=students.find(function(x){return x.id===_wh.sid;}),c=s&&_whCtx(s),e=document.getElementById('wh-sync');
+    if(e)e.innerHTML=_whSyncHtml(c);
+    if(!c||_wh.ros===undefined)return;
+    if(_whSame(c)){_wh.heals=0;return;}
+    _whHeal(_wh.sid);
+  }catch(err){console.warn(err);}
+}
+function _whHeal(sid){
+  if(_wh.healT||_wh.heals>=3)return;
+  _wh.healT=setTimeout(function(){
+    _wh.healT=0;
+    try{
+      if(_wh.sid!==sid||_wh.ros===undefined)return;
+      var s=students.find(function(x){return x.id===sid;}),c=s&&_whCtx(s);if(!c||_whSame(c))return;
+      _wh.heals++;if(_hcLast)delete _hcLast[sid];
+      var f=document.getElementById('r-student-id');
+      if(f&&f.value===sid&&document.getElementById('r-progress'))_hcPushForm();else _hcSyncSoon();
+    }catch(err){console.warn(err);}
+  },4000);
+}
+function _whWatchRoster(sid){
+  if(_wh.unsub){try{_wh.unsub();}catch(e){}_wh.unsub=null;}
+  _wh.ros=undefined;_wh.heals=0;clearTimeout(_wh.healT);_wh.healT=0;
+  if(!sid||!db)return;
+  try{_wh.unsub=db.collection('homeRoster').doc(sid).onSnapshot(function(d){
+    if(_wh.sid!==sid)return;_wh.ros=d.exists?d.data():null;_whSyncUpdate();
+  },function(e){console.warn('[홈체크 명단 확인]',e);});}catch(e){console.warn(e);}
+}
 function _whToggle(){_wh.open=!_wh.open;try{localStorage.setItem('wh_open',_wh.open?'1':'0');}catch(e){}_whPaint();}
 function _whCtx(s){
   var r=_hcToday(s);if(!r)return null;
@@ -6793,10 +6831,10 @@ function _whMin(ms){return Math.max(1,Math.round(ms/60000));}
 function _whShow(sid){
   var p=$('write-home-panel');if(!p)return;
   var s=sid&&students.find(function(x){return x.id===sid;});
-  if(!s||!db||(s.status&&s.status!=='재원'&&s.status!=='신규')){p.style.display='none';_wh.sid=null;return;}
+  if(!s||!db||(s.status&&s.status!=='재원'&&s.status!=='신규')){p.style.display='none';_wh.sid=null;_whWatchRoster(null);return;}
   p.style.display='';
   if(_wh.open===undefined){try{_wh.open=localStorage.getItem('wh_open')==='1';}catch(e){_wh.open=false;}}
-  if(_wh.sid!==sid){_wh.sid=sid;_wh.data=undefined;_wh.les='';_wh.race=undefined;_wh.ev=0;}
+  if(_wh.sid!==sid){_wh.sid=sid;_wh.data=undefined;_wh.les='';_wh.race=undefined;_wh.ev=0;_whWatchRoster(sid);}
   _whPaint();_whLoad(false);
 }
 // 이 학생만 홈체크 숙제 빼기/되돌리기 (구역 이름 + 항목 이름 기준이라 다음 레슨에도 계속 적용돼요)
@@ -6819,11 +6857,12 @@ function _whPaint(){
   else if(_wh.data===undefined)lbl='<span style="color:var(--txt3)">불러오는 중…</span>';
   else if(!x)lbl='<span style="color:var(--txt3)">아직 체크 전</span>';
   else lbl='<span style="color:#0f766e;font-weight:700">'+_bcEsc(c.les+(c.les2?' + '+c.les2:''))+'</span>'+((_wh.race&&_wh.race.fin&&!(_wh.race.prz||{})[_wh.race.round||1])?' <span style="color:#b45309;font-weight:800">🏆 도착</span>':'');
-  var head='<div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="_whToggle()"><b class="wl-head" style="margin:0;flex:1">🏠 '+_bcEsc(s.name)+' · 홈체크</b>'+((_wh.race&&_wh.race.fin&&!(_wh.race.prz||{})[_wh.race.round||1])?'<span style="font-size:11px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:8px;padding:1px 7px;white-space:nowrap">🎁 미지급 · 레이싱 도착</span>':'')+'<span style="font-size:11px">'+lbl+'</span><span style="font-size:12px;color:var(--txt3)">'+(_wh.open?'▲':'▼')+'</span></div>';
+  var _whB=c?('<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="event.stopPropagation();_whLoad(true)">'+(_wh.busy?'…':'↻ 새로고침')+'</button>'+(x?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px;color:#b91c1c;border-color:#fca5a5" onclick="event.stopPropagation();_whReset()">🗑 초기화</button>':'')):'';
+  var head='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer" onclick="_whToggle()"><b class="wl-head" style="margin:0;flex:1;min-width:max-content">🏠 '+_bcEsc(s.name)+' · 홈체크</b>'+((_wh.race&&_wh.race.fin&&!(_wh.race.prz||{})[_wh.race.round||1])?'<span style="font-size:11px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:8px;padding:1px 7px;white-space:nowrap">🎁 미지급 · 레이싱 도착</span>':'')+'<span style="font-size:11px">'+lbl+'</span><span id="wh-sync" style="font-size:11px">'+_whSyncHtml(c)+'</span>'+_whB+'<span style="font-size:12px;color:var(--txt3)">'+(_wh.open?'▲':'▼')+'</span></div>';
   if(_wh.open&&c){
     var secs=_hcSecsOf(c),e=(x&&x.e)||{},tm=(x&&x.tm)||{},now=Date.now(),tot=0,totN=0;
     body+='<div class="wl-meta" style="margin:8px 0">'+_bcEsc(c.les+(c.les2?' + '+c.les2+' (새 진도)':''))+' 숙제'+(x&&x.upd?' · 마지막 체크 '+_wlHM(x.upd):'')+(c.plan.notice?(x&&x.nr?' · 유의사항 읽음 '+_wlHM(x.nr):' · <span style="color:#b45309">유의사항 안 읽음</span>'):'')
-      +' <button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 8px;margin-left:6px" onclick="_whLoad(true)">'+(_wh.busy?'…':'↻ 새로고침')+'</button>'+(x?' <button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 8px;margin-left:4px;color:#b91c1c;border-color:#fca5a5" onclick="_whReset()">🗑 초기화</button>':'')+'</div>';
+      +'</div>';
     var _ex=Array.isArray(s.hcEx)?s.hcEx:[],_isEx=function(sec,it){return _ex.indexOf(sec.title+'|'+it.l)>=0;},_exN=0;
     secs.forEach(function(sec){sec.items.forEach(function(it){if(_isEx(sec,it))_exN++;});});
     if(_exN)body=body.replace(/<\/div>$/,' · <span style="color:#b45309;font-weight:700">🚫 이 학생만 뺀 숙제 '+_exN+'개</span></div>');
@@ -7118,8 +7157,10 @@ function _wlPaint(){
   var _pb=(_wl.log&&_wl.log.startAt&&!L.fin)?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px;'+(_po?'background:#fef3c7;border-color:#f59e0b;color:#92400e':'')+'" onclick="_wlPause(event)" title="학생 체크콜의 시간을 멈추거나 다시 시작해요">'+(_po?'▶ 재개':'⏸ 멈춤')+'</button>':'';
   if(Object.keys(L.sps||{}).some(function(k){var a=L.sps[k]||[];return a.length&&!a[a.length-1].b;}))chips.unshift('<span style="color:#92400e;font-weight:700">⏸ 학생이 공부 시간을 멈췄어요</span>');
   if(_pm>0||_po)chips.unshift('<span style="color:#92400e;font-weight:700">⏸ 멈춤 '+_pm+'분'+(_po?' (멈춤 중)':'')+'</span>');
-  var head='<div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="_wlOpenToggle()"><b class="wl-head" style="margin:0;flex:1">📡 '+_bcEsc(s.name)+' · 체크콜'+(_wl.sess===2?((typeof _b2!=='undefined'&&_b2.on&&_b2OneClass(s,_wl.date))?' · ② 새 진도':' (2회차)'):'')+'</b>'+_wlUnpBadge(L)+'<span style="font-size:11px">'+lbl+'</span><span style="font-size:12px;color:var(--txt3)">'+(_wl.open?'▲':'▼')+'</span></div>'
-    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">'+_wlCiHtml()+_pb+((Array.isArray(s.ccSecOrd)&&s.ccSecOrd.length)?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlSoReset(event)" title="이 학생만 바꿔 둔 구역 순서를 계획표 기본 순서로 되돌려요">↕ 순서 초기화</button>':'')+'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlRefresh(event)" title="학생 체크콜을 처음부터 다시 하게 초기화해요 (받은 스탬프는 빼요)">'+(_wl.rf?'…':'↻ 새로고침')+'</button></div>';
+  var _pgTxt=pg?'<span style="font-size:11px;color:#0f766e;font-weight:700">'+_bcEsc(pg)+'</span>':'<span style="font-size:11px;color:var(--txt3)">진도 없음</span>';
+  var _rfb='<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlRefresh(event)" title="학생 체크콜을 처음부터 다시 하게 초기화해요 (받은 스탬프는 빼요)">'+(_wl.rf?'…':'↻ 새로고침')+'</button>';
+  var _soB=(Array.isArray(s.ccSecOrd)&&s.ccSecOrd.length)?'<div style="margin-top:6px"><button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlSoReset(event)" title="이 학생만 바꿔 둔 구역 순서를 계획표 기본 순서로 되돌려요">↕ 순서 초기화</button></div>':'';
+  var head='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer" onclick="_wlOpenToggle()"><b class="wl-head" style="margin:0;flex:1;min-width:max-content">📡 '+_bcEsc(s.name)+' · 체크콜'+(_wl.sess===2?((typeof _b2!=='undefined'&&_b2.on&&_b2OneClass(s,_wl.date))?' · ② 새 진도':' (2회차)'):'')+'</b>'+_wlUnpBadge(L)+_pgTxt+'<span style="font-size:11px">'+lbl+'</span>'+_pb+_rfb+'<span style="font-size:12px;color:var(--txt3)">'+(_wl.open?'▲':'▼')+'</span></div>'+_soB;
   var meta='';
   if(_wl.log){
     meta='<div style="margin-top:7px"><div style="height:7px;border-radius:5px;background:var(--surface2);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(pct>=100?'#0f766e':'#3b82f6')+'"></div></div>'
@@ -34274,10 +34315,15 @@ function _hcPushForm(){
     }}catch(e){}
     if(!pg)return;
     window._hcLive[sid]={date:dt,level:lv||getStudentLevel(st),progress:pg,l2:l2,st:window._currentSessionTime||''};
+    try{if(_wh.sid===sid)setTimeout(_whSyncUpdate,1500);}catch(e){}
     try{window._hcLiveL=window._hcLiveL||{};(window._hcLiveL[sid]=window._hcLiveL[sid]||{})[window._currentSessionTime||'']=window._hcLive[sid];}catch(e){}
     var d=_hcDocFor(st);if(!d)return;
     var c=_hcCanon(d);if(_hcLast&&_hcLast[sid]===c)return;
-    db.collection('homeRoster').doc(sid).set(d).then(function(){if(_hcLast)_hcLast[sid]=c;_pdHwSend(sid,d);}).catch(function(){});
+    db.collection('homeRoster').doc(sid).set(d).then(function(){window._hcFails=0;if(_hcLast)_hcLast[sid]=c;_pdHwSend(sid,d);}).catch(function(e){
+      console.warn('[홈체크 진도 보내기 실패]',e);window._hcFails=(window._hcFails||0)+1;
+      if(window._hcFails<=3){toast('⚠️ 학생 홈체크로 진도를 보내지 못했어요. 자동으로 다시 시도해요');setTimeout(function(){try{if(_hcLast)delete _hcLast[sid];_hcPushForm();}catch(x){}},5000);}
+      else toast('⚠️ 홈체크로 진도를 보내지 못하고 있어요. 인터넷·로그인을 확인해 주세요');
+    });
   }catch(e){}
 }
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){
