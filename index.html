@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1209-d";
+var APP_BUILD="1209-e";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -29580,6 +29580,7 @@ function updateEvalDropdown(){
   el.innerHTML=opts;
   if(val)el.value=val;
 }
+function _emEsc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function renderEvalModulesPage(){
   var el=$('eval-modules-area');if(!el)return;
   var allKeys=Object.keys(EVAL_MODULES);
@@ -29595,10 +29596,10 @@ function renderEvalModulesPage(){
     }).join('');
     html+='<div class="card" style="padding:14px;margin-bottom:10px">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
-      +'<div style="display:flex;align-items:center;gap:8px"><strong style="font-size:15px">'+mod.label+'</strong><span class="badge '+(isBuiltIn?'bg-gray':'bg-mint')+'">'+(isBuiltIn?'기본':'사용자')+'</span></div>'
+      +'<div style="display:flex;align-items:center;gap:8px"><strong style="font-size:15px">'+_emEsc(mod.label)+'</strong><span class="badge '+(isBuiltIn?'bg-gray':'bg-mint')+'">'+(isBuiltIn?'기본':'사용자')+'</span></div>'
       +'<div style="display:flex;gap:4px">'
-      +'<button class="btn btn-outline btn-xs" onclick="openEvalModuleEditor(\''+key+'\')">✏️ 편집</button>'
-      +(!isBuiltIn?'<button class="btn btn-red btn-xs" onclick="deleteEvalModule(\''+key+'\')">삭제</button>':'')
+      +'<button class="btn btn-outline btn-xs" data-k="'+_emEsc(key)+'" onclick="openEvalModuleEditor(this.dataset.k)">✏️ 편집</button>'
+      +(!isBuiltIn?'<button class="btn btn-red btn-xs" data-k="'+_emEsc(key)+'" onclick="deleteEvalModule(this.dataset.k)">삭제</button>':'')
       +'</div></div>'+secHTML+'</div>';
   });
   html+='</div>';
@@ -29610,19 +29611,19 @@ function openEvalModuleEditor(key){
   var isNew=!key;
   var sections=mod?mod.sections:[{id:'sec1',title:'',items:[{key:'i1',label:''}]}];
   var html='<div class="ms" style="max-height:90dvh;overflow-y:auto"><div class="mh"></div>'
-    +'<div class="mt">'+(isNew?'새 평가 모듈 추가':'평가 모듈 편집: '+(mod?mod.label:''))+'</div>'
-    +'<div class="field"><div class="fl">모듈 이름 *</div><input class="fi" id="em-label" value="'+(mod?mod.label:'')+'" placeholder="예: Elite"></div>'
+    +'<div class="mt">'+(isNew?'새 평가 모듈 추가':'평가 모듈 편집: '+_emEsc(mod?mod.label:''))+'</div>'
+    +'<div class="field"><div class="fl">모듈 이름 *</div><input class="fi" id="em-label" value="'+_emEsc(mod?mod.label:'')+'" placeholder="예: Elite"></div>'
     +'<div id="em-sections">';
   sections.forEach(function(sec,si){
     html+='<div class="em-sec-block" data-si="'+si+'" style="background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:10px">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
       +'<strong style="font-size:12px">섹션 '+(si+1)+'</strong>'+_emZoneSel(mod?_evalZone(sec.id):'book')
       +'<button class="btn btn-red btn-xs" onclick="this.closest(\'.em-sec-block\').remove()">✕</button></div>'
-      +'<div class="field"><div class="fl">섹션 제목</div><input class="fi em-sec-title" value="'+(sec.title||'')+'" placeholder="예: 📖 단어장 (Vocabulary)"></div>'
+      +'<div class="field"><div class="fl">섹션 제목</div><input class="fi em-sec-title" value="'+_emEsc(sec.title)+'" placeholder="예: 📖 단어장 (Vocabulary)"></div>'
       +'<div class="em-items">';
     sec.items.forEach(function(item,ii){
       html+='<div class="em-item-row" style="display:flex;gap:6px;margin-bottom:4px">'
-        +'<input class="fi em-item-label" value="'+(item.label||'')+'" placeholder="평가 항목명" style="flex:1;font-size:11px">'
+        +'<input class="fi em-item-label" value="'+_emEsc(item.label)+'" placeholder="평가 항목명" style="flex:1;font-size:11px">'
         +'<button class="btn btn-red btn-xs" onclick="this.parentElement.remove()" style="font-size:9px">✕</button></div>';
     });
     html+='</div><button class="btn btn-outline btn-xs" onclick="addEvalItem(this)" style="margin-top:4px;font-size:10px">+ 항목 추가</button></div>';
@@ -29630,7 +29631,7 @@ function openEvalModuleEditor(key){
   html+='</div>'
     +'<button class="btn btn-outline btn-sm" onclick="addEvalSection()" style="margin-bottom:12px">+ 섹션 추가</button>'
     +'<div style="height:8px"></div>'
-    +'<div class="btn-row"><button class="btn btn-green btn-block" onclick="saveEvalModule('+(key?"'"+key+"'":"''")+')">💾 저장</button><button class="btn btn-outline btn-block" onclick="this.closest(\'.mo\').remove()">취소</button></div>'
+    +'<div class="btn-row"><button class="btn btn-green btn-block" data-k="'+_emEsc(key||'')+'" onclick="saveEvalModule(this.dataset.k)">💾 저장</button><button class="btn btn-outline btn-block" onclick="this.closest(\'.mo\').remove()">취소</button></div>'
   var overlay=document.createElement('div');
   overlay.className='mo';overlay.style.display='flex';
   overlay.onclick=async function(e){if(e.target===overlay)overlay.remove();};
