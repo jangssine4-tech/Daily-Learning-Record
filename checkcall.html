@@ -104,7 +104,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .tbn.end.on{color:#fff}
 .tbn.dis{border-color:#D9D2C3;color:#A3A7B3;background:#F2EEE4}
 .tmr{font-size:clamp(13px,3.3vw,16px);font-weight:800;color:#0F766E;background:#E3F6F1;border-radius:999px;padding:4px 12px;white-space:nowrap;font-variant-numeric:tabular-nums}.tmr.run{background:#FFF1D6;color:#9A5B00}
-.sttw .sttr{margin-left:auto;display:flex;align-items:center;gap:8px}.sttw .tmrw{display:flex;align-items:center;gap:6px}.sttw .tmrw .tmr{margin-left:0}.tpz{width:34px;height:34px;padding:0;border-radius:10px;border:2px solid #D9D2C3;background:#fff;font-size:13px;font-weight:800;flex:none}
+.sttw .sttr{margin-left:auto;display:flex;align-items:center;gap:8px}.sttw .tmrw{display:flex;align-items:center;gap:6px}.sttw .tmrw .tmr{margin-left:0}.tpz.pz{background:#E4572E;border-color:#E4572E;color:#fff;animation:pulse 1.2s ease-in-out infinite}.tpz{width:34px;height:34px;padding:0;border-radius:10px;border:2px solid #D9D2C3;background:#fff;font-size:13px;font-weight:800;flex:none}
 .stt{margin:0 4px 14px;font-size:clamp(21px,4.4vw,27px);font-weight:900;color:#1F2433;letter-spacing:-.04em}
 .bi{display:flex;align-items:center;gap:14px;min-height:clamp(56px,10.5vw,68px);background:#fff;border-radius:18px;padding:0 clamp(14px,3vw,22px);margin-bottom:10px;font-size:clamp(15px,3.1vw,19px);font-weight:700;color:#1F2433;letter-spacing:-.02em}
 .bi .lb{flex:1;min-width:0;line-height:1.25}
@@ -355,7 +355,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1206-d</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1209-a</div>
   </div>
 </div>
 
@@ -905,10 +905,33 @@ async function carryOver(){
       var cr=carryItems(base);n=cr.n;
       var ue=cr.e,uv=cr.v,ik=cr.ik,ce=cr.ce;
       if(n){u.e=ue;u.v=uv;u.ik=ik;u.ce=ce;}
+      try{n+=await carryCalls(bd,sid);}catch(e){console.warn('[이어받기 호출]',e);}
     }
   }catch(e){console.warn('[이어받기]',e);}
   u.co={d:bd,n:n};   // 시도했다는 표시: 오늘 다시 열어도 또 찾지 않아요
   try{await logRef().set(u,{merge:true});if(n)toast('어제 하던 것을 이어서 불러왔어요 ('+n+'개)');}catch(e){console.warn(e);}
+}
+// 지난 수업에서 '검사 끝'까지 된 호출 버튼(선생님께 설명 듣기·검사 받기 등)은 오늘 화면에도 '검사 끝'으로 옮겨요
+// 호출 기록(bookChecks)은 날짜별 문서라서, 옮기지 않으면 다음 날 처음부터 다시 눌러야 했어요
+async function carryCalls(bd,sid){
+  if(!bd||!S||S.sid!==sid)return 0;
+  var want={};
+  (S.secs||[]).forEach(function(sec){sec.items.forEach(function(it){if(it.t==='call')want[it.l]=sec.title;});});
+  if(!Object.keys(want).length)return 0;
+  var snap=await db.collection('bookChecks').where('studentId','==',sid).where('date','==',bd).get();
+  if(!S||S.sid!==sid)return 0;
+  var n=0,ps=[];
+  snap.forEach(function(d){
+    var x=d.data();
+    if(x.kind==='ask'||x.sess===2||x.status!=='done'||want[x.item]===undefined)return;
+    var c=checks[x.item];if(c&&c.status&&c.status!=='none')return;   // 오늘 이미 누른 것은 그대로
+    var rq={date:S.date,studentId:sid,studentName:S.name,item:x.item,callTo:x.callTo||'tablet',section:want[x.item]||x.section||'',status:'done',carried:bd,
+      requestedAt:x.requestedAt||firebase.firestore.FieldValue.serverTimestamp(),doneAt:x.doneAt||firebase.firestore.FieldValue.serverTimestamp()};
+    if(x.doneBy)rq.doneBy=x.doneBy;if(x.calledBy)rq.calledBy=x.calledBy;
+    ps.push(db.collection('bookChecks').doc(sessBase()+'_'+safeId(x.item)).set(rq));n++;
+  });
+  await Promise.all(ps);
+  return n;
 }
 // 지난 기록에서 오늘 화면으로 옮길 수 있는 항목 (숙제·검사 받기·받아쓰기·시작/끝 시간은 빼요)
 function carryItems(base){
@@ -1398,18 +1421,20 @@ function render(){
   if(sec){
     try{_autoTs();}catch(e){}
     try{_autoRetest();}catch(e){}
+    try{_autoEnd();}catch(e){}
     var _ti=-1,_ei=-1;sec.items.forEach(function(it,ii){if(it.role==='ts')_ti=ii;if(it.role==='te')_ei=ii;});
     var _tb='';
     if(sec.tm){
       var _ts=_tsOf(sec),_te=sec.items.filter(function(i){return i.role==='te';})[0],_x=_tmOf(sec);
-      if(_ts&&!(_te&&LOG.e[_te.id])){
-        if(!_x)_tb='<button type="button" class="tbn pulse" onclick="secStart()" aria-label="이 구역 시작">▶ 시작</button>';
-        else _tb=(_spOpen(_ts.id)||_psOpen())?'<button type="button" class="tbn on" onclick="secPause()" aria-label="계속">▶ 계속</button>':'<button type="button" class="tbn" onclick="secPause()" aria-label="잠깐 멈춤">⏸ 멈춤</button>';
+      if(_ts&&_te){
+        var _on=!!LOG.e[_ts.id],_dn=!!LOG.e[_te.id];
+        _tb='<div class="tbs"><button type="button" class="tbn'+(_on?' on':' pulse')+'" onclick="secStart()" aria-label="시작'+(_on?' 완료':'')+'">'+(_on?'✓ 시작':'▶ 시작')+'</button>'
+          +'<button type="button" class="tbn end'+(_dn?' on':(_on?'':' dis'))+'" onclick="secEnd()" aria-label="끝'+(_dn?' 완료':'')+'">'+(_dn?'✓ 끝':'■ 끝')+'</button></div>';
       }
     }
-    // 구역의 '끝'은 마지막 항목을 하면 자동으로 기록돼요 (끝 버튼은 없어요)
+    // 구역의 '끝'은 마지막 항목까지 하면 자동으로 눌려요 (직접 눌러도 돼요)
     var _rvT='';try{_rvT=_ccRevShort(_ccRevScope(S.plan,LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:'')));}catch(e){}
-    h+='<div class="now">'+(sec.grp?esc(sec.grp):'지금 단계')+'</div><div class="sttw"><div class="stt">'+esc(_hdTitle(sec))+'</div>'+((_rvT&&sec.k!=='hw'&&!/수업 준비/.test(String(sec.title||'')))?'<span class="rgp">'+esc(_rvT)+'</span>':'')+'<div class="sttr"><div class="tmrw" id="tmrw" style="display:none"><div class="tmr" id="tmr"></div><button class="tpz" id="tpz" onclick="secPause()"></button></div>'+_tb+'</div></div>';
+    h+='<div class="now">'+(sec.grp?esc(sec.grp):'지금 단계')+'</div><div class="sttw"><div class="stt">'+esc(_hdTitle(sec))+'</div>'+_tb+((_rvT&&sec.k!=='hw'&&!/수업 준비/.test(String(sec.title||'')))?'<span class="rgp">'+esc(_rvT)+'</span>':'')+'<div class="sttr"><div class="tmrw" id="tmrw" style="display:none"><div class="tmr" id="tmr"></div><button class="tpz" id="tpz" onclick="secPause()"></button></div></div></div>';
     sec.items.forEach(function(it,ii){if(it.role)return;var _ih=itemHtml(it,curSec,ii);if(it.t!=='call'?_orderLocked(sec,it,true):!!_prevCall(sec,it))_ih=_ih.replace(/^(<\w+ class=")/,'$1lk ');h+=_ih;});
   }
   var _y=window.pageYOffset;$('list').innerHTML=h;if(_y&&Math.abs(window.pageYOffset-_y)>1)window.scrollTo(0,_y);
@@ -1547,11 +1572,10 @@ function _addTimers(secs){secs.forEach(function(sec){
   if(sec.k==='hw'||/수업\s*준비|숙제\s*했나요/.test(String(sec.title||'')))return;   // '수업 준비는 됐나요?'는 공부 시간을 재지 않아요
   if(!_on||!sec.items.length||sec.items.some(function(i){return i.role;}))return;
   var sl=String((sec.grp||'')+'_'+sec.title).replace(/[^\w가-힣]/g,'_');
-  var nm=String(sec.title||'').trim(),ci=-1;
-  sec.items.forEach(function(i,ix){if(ci<0&&i.t==='call')ci=ix;});   // 검사 받기 버튼이 있으면 그보다 앞에서 끝내요 (검사 받는 시간은 공부 시간에 넣지 않아요)
+  var nm=String(sec.title||'').trim();
   sec.items.unshift({id:'ts_'+sl,t:'check',l:'시작',role:'ts',hint:nm+' 시작할 때 눌러요'});
   var endItem={id:'te_'+sl,t:'check',l:'끝',role:'te',hint:nm+' 마치면 눌러요'};
-  if(ci<0)sec.items.push(endItem);else sec.items.splice(ci+1,0,endItem);
+  sec.items.push(endItem);   // 끝은 구역 맨 마지막: 모든 항목을 마치면 자동으로 눌려요 (검사 받기는 누르기만 하면 된 것으로 봐서 기다리는 시간은 공부 시간에 들어가지 않아요)
   sec.tm=1;
 });}
 // ── 수업 시간 버튼: 맨 위 ▶ 시작을 누르면 수업 시간이 시작돼요. 시작하면 ⏸ 멈춤 버튼으로 바뀌어서 화장실에 가거나 수업을 다 못 끝내고 가야 할 때 눌러요 ──
@@ -1600,7 +1624,8 @@ function secStart(){
   initAudio();
   if(!S||!S.gotLog||LOG.fin)return;
   var sec=S.secs[curSec],ts=_tsOf(sec),te=sec&&sec.items.filter(function(i){return i.role==='te';})[0];
-  if(!sec||!sec.tm||!ts||LOG.e[ts.id]||(te&&LOG.e[te.id]))return;
+  if(!sec||!sec.tm||!ts)return;
+  if(LOG.e[ts.id]){toast(te&&LOG.e[te.id]?'이 구역은 끝났어요':'이미 시작했어요. 멈추려면 시계 옆 ⏸ 를 눌러요');return;}
   var now=Date.now(),u={date:S.date,studentId:S.sid,studentName:S.name};if(S.sess===2)u.sess=2;
   var _first=!_started();
   if(_first){LOG.go=now;u.go=now;if(!LOG.startAt){LOG.startAt=now;u.startAt=now;}}   // 수업 시작 시각 = 처음 누른 구역의 시작
@@ -1636,7 +1661,7 @@ function paintTmr(){   // 진행 중에는 홈체크처럼 초 단위 시계, �
   if(x.e){el.textContent=_tmText(sec);el.className='tmr';bt.style.display='none';return;}
   var ts=_tsOf(sec),pz=!!(_spOpen(ts.id)||_psOpen()),sec_=Math.max(0,Math.floor((Date.now()-x.s-_secMs(sec,x.s,Date.now()))/1000));
   el.textContent=(pz?'⏸ ':'⏱ ')+Math.floor(sec_/60)+':'+('0'+sec_%60).slice(-2);el.className='tmr run';
-  bt.style.display='none';   // 구역별 멈춤·계속은 구역 이름 오른편 버튼으로 해요
+  bt.style.display='';var _bl=pz?'▶':'⏸';if(bt.textContent!==_bl)bt.textContent=_bl;bt.setAttribute('aria-label',pz?'계속':'잠깐 멈춤');if(pz)bt.classList.add('pz');else bt.classList.remove('pz');   // 멈춤·계속은 시계 옆 작은 버튼
 }
 setInterval(function(){if(S)paintTmr();},1000);
 function calcTL(){var o=[];S.secs.forEach(function(sec){var x=_tmOf(sec);if(x){x.p=_secMs(sec,x.s,x.e||Date.now());o.push(x);}});return o;}
@@ -1674,7 +1699,7 @@ function itemHtml(it,si,ii){
   var c=checks[it.l],st=c?c.status:'none',cls='cbtn',small='',cancel='',dis='';
   if(st==='waiting'){cls+=' wait';small='선생님을 호출 중';cancel='<span class="cx" role="button" onclick="event.stopPropagation();cancelReq('+si+','+ii+')">취소</span>';}
   else if(st==='called'){cls+=' call';small=(c.callTo==='book')?esc(c.calledBy||'선생님')+' 선생님께 가세요':'선생님이 곧 가요';dis=' disabled';}
-  else if(st==='done'){cls+=' done';small='검사 끝'+(c.doneAt&&c.doneAt.toMillis?' · '+hm(c.doneAt.toMillis()):'');dis=' disabled';}
+  else if(st==='done'){cls+=' done';small='검사 끝'+(c.carried?' · 지난 수업':(c.doneAt&&c.doneAt.toMillis?' · '+hm(c.doneAt.toMillis()):''));dis=' disabled';}
   return '<button class="'+cls+'"'+dis+' onclick="request('+si+','+ii+')"><span>'+esc(it.l)+'</span><small>'+small+'</small>'+cancel+'</button>';
 }
 function paintBar(){
@@ -1783,12 +1808,21 @@ setInterval(function(){
 
 /* ── 입력 ── */
 // 구역 항목을 모두 체크하면 그 시각을 '끝'으로 기록해요 (직접 누른 끝이 있으면 그대로 두고, 체크를 풀면 자동 끝은 지워요)
+// 구역의 할 일을 모두 했는지 (선택 항목·숙제 없음·자동 통과는 건너뛰고, 검사 받기는 눌렀으면 된 것으로 봐요)
+function _secAllDone(sec){
+  var its=((sec&&sec.items)||[]).filter(function(i){return !i.role;});
+  if(!its.length)return false;
+  return its.every(function(i){
+    if(_naItem(i)||_retestAuto(i)||_opt(i))return true;
+    if(i.t==='call'){var c=checks[i.l];return !!(c&&c.status&&c.status!=='none');}
+    return itemDone(i);
+  });
+}
 function _syncEnd(sec,o,vP){
   if(!sec)return;
-  var ts=null,te=null,te_ix=-1;sec.items.forEach(function(i,ix){if(i.role==='ts')ts=i;if(i.role==='te'){te=i;te_ix=ix;}});
+  var ts=null,te=null;sec.items.forEach(function(i){if(i.role==='ts')ts=i;if(i.role==='te')te=i;});
   if(!ts||!te)return;
-  var pre=sec.items.filter(function(i,ix){return ix<te_ix&&!i.role;});
-  var all=pre.length>0&&pre.every(itemDone);
+  var all=_secAllDone(sec);
   var teOn=!!LOG.e[te.id],auto=LOG.v[te.id]==='auto';
   if(all&&LOG.e[ts.id]&&!teOn){o[te.id]=Date.now();vP[te.id]='auto';}
   else if(!all&&teOn&&auto){o[te.id]=0;vP[te.id]=null;}
@@ -1880,9 +1914,33 @@ function setOx(si,ii,val){
 function _secOfId(id){for(var a=0;a<S.secs.length;a++){var sc=S.secs[a];for(var b=0;b<sc.items.length;b++){if(sc.items[b].id===id)return sc;}}return null;}
 function _endByScore(id){
   var sec=_secOfId(id);if(!sec)return;
-  var ts=null,te=null;sec.items.forEach(function(i){if(i.role==='ts')ts=i;if(i.role==='te')te=i;});
-  if(!ts||!te||!LOG.e[ts.id]||LOG.e[te.id])return;
-  var o={},v={};o[te.id]=Date.now();v[te.id]='auto';commit(o,v);
+  var o={},v={};_syncEnd(sec,o,v);if(Object.keys(o).length||Object.keys(v).length)commit(o,v);
+}
+// 선생님이 검사 끝을 누르는 등 화면 밖에서 바뀐 것도 반영: 모두 마친 구역은 끝을 자동으로 눌러요
+function _autoEnd(){
+  if(!S||!S.gotLog||!S.gotChk||LOG.fin)return;
+  (S.secs||[]).forEach(function(sec){
+    if(!sec.tm)return;var ts=_tsOf(sec),te=sec.items.filter(function(i){return i.role==='te';})[0];
+    if(!ts||!te||!LOG.e[ts.id]||LOG.e[te.id]||!_secAllDone(sec))return;
+    var o={},v={};o[te.id]=Date.now();v[te.id]='auto';commit(o,v);
+  });
+}
+// 구역 이름 오른편 ■ 끝: 직접 눌러 끝낼 수 있어요 (모두 마치면 저절로 눌려요)
+function secEnd(){
+  initAudio();if(!S||!S.gotLog||LOG.fin)return;
+  var sec=S.secs[curSec],ts=_tsOf(sec),te=sec&&sec.items.filter(function(i){return i.role==='te';})[0];
+  if(!sec||!sec.tm||!ts||!te)return;
+  if(!LOG.e[ts.id]){toast('먼저 ▶ 시작을 눌러 주세요');var b=document.querySelector('.tbn.pulse');if(b){b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake');}return;}
+  var o={},v={};
+  if(LOG.e[te.id]){
+    if(_secAllDone(sec)){toast('이 구역은 모두 마쳤어요');return;}
+    if(!confirm('끝을 취소하고 공부 시간을 이어서 잴까요?'))return;
+    o[te.id]=0;v[te.id]=null;commit(o,v);render();return;
+  }
+  if(!_secAllDone(sec)&&!confirm('아직 안 한 항목이 있어요. 그래도 이 구역을 끝낼까요?'))return;
+  o[te.id]=Date.now();v[te.id]=null;commit(o,v);
+  try{pdNow();}catch(e){}
+  render();
 }
 function numSkip(id){
   initAudio();
@@ -2317,7 +2375,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1207-b";
+var APP_BUILD="1209-a";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
