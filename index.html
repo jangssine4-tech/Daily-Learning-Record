@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1207-m";
+var APP_BUILD="1207-n";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3789,7 +3789,7 @@ async function _bcSyncRoster(manual){
       if(s.parentToken)want[s.id].pt=s.parentToken;   // 학부모 링크: 체크콜이 오늘 기록을 보낼 곳
       try{var _pv=_bcPrevProg(s,1);if(_pv)want[s.id].pv=_pv;if(want[s.id].pg2){var _pv2=_bcPrevProg(s,2);if(_pv2)want[s.id].pv2=_pv2;}}catch(e){}
       try{var _i2=_bcTodayInfo(s,2);if(_i2&&_i2.pg&&ccPlanKey(_i2.lvl,s.grade)===ccPlanKey(_inf.lvl,s.grade)){want[s.id].lvl2=_i2.lvl;want[s.id].pg2=_i2.pg;}}catch(e){}   // 2회차 진도 (1회차와 따로)
-      try{if(!want[s.id].pg2&&_b2OneClass(s)){var _bb=_b2Today(s,true);if(_bb&&_bb.progress&&ccPlanKey(_bb.level||_inf.lvl,s.grade)===ccPlanKey(_inf.lvl,s.grade)){want[s.id].lvl2=_bb.level||_inf.lvl;want[s.id].pg2=_bb.progress;want[s.id].sx=1;}}}catch(e){}   // ② 새 진도: 체크콜의 '2회차' 칸으로 이어져요
+      try{if(!want[s.id].pg2&&_b2OneClass(s)){var _bb=_b2Today(s);if(_bb&&_bb.progress&&ccPlanKey(_bb.level||_inf.lvl,s.grade)===ccPlanKey(_inf.lvl,s.grade)){want[s.id].lvl2=_bb.level||_inf.lvl;want[s.id].pg2=_bb.progress;want[s.id].sx=1;}}}catch(e){}   // ② 새 진도: 체크콜의 '2회차' 칸으로 이어져요
     });
     var ops=[];
     if(!Object.keys(want).length){   // 명단에 넣을 학생이 하나도 없으면 기존 명단을 지우지 않아요
@@ -4181,6 +4181,7 @@ function _lpKey(){
   return [g('r-student-id'),g('r-date'),window._currentMakeupId||'',window._currentSessionTime||''].join('|');
 }
 function _lpRecord(){
+  try{if(typeof _b2!=='undefined'&&_b2.on&&_b2.cur===2)return;}catch(e){}   // ② 새 진도 탭의 값은 ①의 진도로 기억하지 않아요
   var k=_lpKey();if(!k||k.charAt(0)==='|')return;
   var lv=(document.getElementById('r-level')||{}).value||'',pg=(document.getElementById('r-progress')||{}).value||'';
   window._lpDirty=window._lpEpoch||0;
@@ -4214,6 +4215,7 @@ function _autoSaveLvPg(){
     var sid=g('r-student-id')&&g('r-student-id').value,dt=g('r-date')&&g('r-date').value;
     if(!sid||!dt||!db||!currentUser)return;
     var lv=String((g('r-level')||{}).value||'').trim(),pg=String((g('r-progress')||{}).value||'').trim();
+    try{if(typeof _b2!=='undefined'&&_b2.on&&_b2.cur===2){var _a1=_b2.s1;if(!_a1||!_a1.progress)return;lv=String(_a1.level||'').trim();pg=String(_a1.progress||'').trim();}}catch(e){}   // ② 새 진도 탭이면 화면 값은 ②예요 → ① 일지·체크콜 진도에는 보관해 둔 ① 값을 써요
     if(!lv||!pg)return;
     var _c=window._lpCtx,_om=window._currentMakeupId,_os=window._currentSessionTime;
     if(_c&&_c.sid===sid){window._currentMakeupId=_c.mk;window._currentSessionTime=_c.st;}   // 카드 전환 직전이면 고를 때의 회차 기준으로 보관
@@ -12313,6 +12315,7 @@ function _b2Ui(){
 }
 function _b2Switch(n){
   if(!_b2.on||n===_b2.cur)return;
+  if(window._lpAutoT){clearTimeout(window._lpAutoT);window._lpAutoT=0;try{_autoSaveLvPg();}catch(e){}}   // 방금 고른 진도의 자동 저장이 대기 중이면, 탭을 넘기기 전에 원래 탭 기준으로 먼저 처리해요
   var snap=_b2Snap();if(_b2.cur===1)_b2.s1=snap;else _b2.s2=snap;
   _b2.cur=n;_b2.pulse=false;_b2Apply(n===1?_b2.s1:_b2.s2);_b2Ui();
   try{var _sd=($('r-student-id')||{}).value;if(_sd){_wlShow(_sd);try{_hcPushForm();}catch(e){}}}catch(e){console.warn(e);}   // 오른쪽 체크콜·홈체크도 ①/②에 맞춰 바꿔요
@@ -12323,12 +12326,14 @@ function _b2Enable(on,go,quiet){
   var st=(l1&&p1)?_pgStepInfo({lvl:l1,pg:p1},1):null;if(st){lv=st.lvl;pg=st.pg;}
   _b2.on=true;_b2.cur=1;_b2.s1=null;_b2.s2={level:lv,progress:pg,hwStatus:'미확인',evalModule:lv?(getEvalModuleForLevel(lv)||''):''};
   _b2.pulse=!go;_b2Ui();
+  try{_hcPushForm();_bcSyncSoon();}catch(e){}   // 저장 전이라도 체크콜에 '① 지난 진도 / ② 새 진도' 버튼이 바로 생겨요
   if(go)_b2Switch(2);
 }
 function _b2Remove(){
   if(!_b2.on)return;if(!confirm('② 오늘 새 진도 기록을 삭제할까요?'))return;
   if(_b2.cur===2)_b2Switch(1);
   _b2.on=false;_b2.s1=null;_b2.s2=null;_b2.pulse=false;var h=$('r-blk2');if(h)h.value='';_b2Ui();
+  try{_hcPushForm();_bcSyncSoon();}catch(e){}   // 체크콜의 ② 새 진도 버튼도 함께 없애요
 }
 function _b2Load(o){
   if(o&&typeof o==='string'){try{o=JSON.parse(o);}catch(e){o=null;}}
