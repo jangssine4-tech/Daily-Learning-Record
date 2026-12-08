@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_eval':'reftab-eval','ref_classes':'reftab-classes','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1207-q";
+var APP_BUILD="1209-c";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6711,6 +6711,11 @@ async function _wlRefresh(ev){   // 처음부터 다시: 학생 체크·점수·
   }catch(e){console.warn(e);toast('⚠️ 초기화하지 못했어요: '+((e&&e.message)||e));}
   _wl.rf=false;try{_wlPaint();}catch(e){}
 }
+function _wlReload(ev){   // ↻ 새로고침: 지우지 않고 학생 체크콜 기록만 다시 불러와요
+  if(ev)ev.stopPropagation();
+  var sid=_wl.sid;if(!sid)return;
+  _wlStop();_wlShow(sid);toast('↻ 체크콜 기록을 다시 불러왔어요');
+}
 function _wlOpenToggle(){
   _wl.open=!_wl.open;
   try{localStorage.setItem('wl_open',_wl.open?'1':'0');}catch(e){}
@@ -6819,6 +6824,7 @@ async function _whRaceReset(){
 async function _whReset(){
   var s=students.find(function(x){return x.id===_wh.sid;});if(!s||!db)return;
   var c=_whCtx(s);if(!c)return;
+  if(!_wh.data){toast('지울 홈체크 기록이 없어요 (아직 체크 전이에요)');return;}
   if(!confirm(s.name+' 학생의 "'+c.les+'" 홈체크 기록(체크·시간 재기·유의사항 읽음)을 모두 지우고 처음부터 다시 하게 할까요?\n\n※ 이미 올린 사진·영상과 레이싱 칸 수는 그대로예요 (레이싱은 아래 \'레이싱 초기화\'로).\n※ 되돌릴 수 없어요.'))return;
   var sid0=s.id;
   try{
@@ -6855,18 +6861,19 @@ function _whPaint(){
   var c=_whCtx(s),x=_wh.data,lbl,body='';
   if(!c)lbl='<span style="color:var(--txt3)">숙제 정보 없음</span>';
   else if(_wh.data===undefined)lbl='<span style="color:var(--txt3)">불러오는 중…</span>';
-  else if(!x)lbl='<span style="color:var(--txt3)">아직 체크 전</span>';
   else lbl='<span style="color:#0f766e;font-weight:700">'+_bcEsc(c.les+(c.les2?' + '+c.les2:''))+'</span>'+((_wh.race&&_wh.race.fin&&!(_wh.race.prz||{})[_wh.race.round||1])?' <span style="color:#b45309;font-weight:800">🏆 도착</span>':'');
   var _unp=((_wh.race&&_wh.race.fin&&!(_wh.race.prz||{})[_wh.race.round||1])?'<span style="font-size:11px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:8px;padding:1px 7px;white-space:nowrap">🎁 미지급 · 레이싱 도착</span>':'');
   var head='<div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="_whToggle()"><b class="wl-head" style="margin:0;flex:1">🏠 '+_bcEsc(s.name)+' · 홈체크</b><span style="font-size:11px">'+lbl+'</span><span style="font-size:12px;color:var(--txt3)">'+(_wh.open?'▲':'▼')+'</span></div>'
-    +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">'+(x&&c?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px;color:#b91c1c;border-color:#fca5a5" onclick="event.stopPropagation();_whReset()">🗑 초기화</button>':'')+(c?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="event.stopPropagation();_whLoad(true)">'+(_wh.busy?'…':'↻ 새로고침')+'</button>':'')+'<span id="wh-sync" style="font-size:11px;margin-left:auto">'+_whSyncHtml(c)+'</span>'+_unp+'</div>';
+    +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">'+(c?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px;color:#b91c1c;border-color:#fca5a5" onclick="event.stopPropagation();_whReset()">🗑 초기화</button>':'')+(c?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="event.stopPropagation();_whLoad(true)">'+(_wh.busy?'…':'↻ 새로고침')+'</button>':'')+((c&&c.plan&&c.plan.notice&&x!==undefined)?(x&&x.nr?'<span style="font-size:11px;color:#0f766e;font-weight:700">✓ 유의사항 읽음 '+_wlHM(x.nr)+'</span>':'<span style="font-size:11px;color:#b45309;font-weight:700">유의사항 안 읽음</span>'):'')+'<span id="wh-sync" style="font-size:11px;margin-left:auto">'+_whSyncHtml(c)+'</span>'+_unp+'</div>';
   if(_wh.open&&c){
     var secs=_hcSecsOf(c),e=(x&&x.e)||{},tm=(x&&x.tm)||{},now=Date.now(),tot=0,totN=0;
-    body+='<div class="wl-meta" style="margin:8px 0">'+_bcEsc(c.les+(c.les2?' + '+c.les2+' (새 진도)':''))+' 숙제'+(x&&x.upd?' · 마지막 체크 '+_wlHM(x.upd):'')+(c.plan.notice?(x&&x.nr?' · 유의사항 읽음 '+_wlHM(x.nr):' · <span style="color:#b45309">유의사항 안 읽음</span>'):'')
-      +'</div>';
     var _ex=Array.isArray(s.hcEx)?s.hcEx:[],_isEx=function(sec,it){return _ex.indexOf(sec.title+'|'+it.l)>=0;},_exN=0;
     secs.forEach(function(sec){sec.items.forEach(function(it){if(_isEx(sec,it))_exN++;});});
-    if(_exN)body=body.replace(/<\/div>$/,' · <span style="color:#b45309;font-weight:700">🚫 이 학생만 뺀 숙제 '+_exN+'개</span></div>');
+    var _mt=[];   // 진도(Unit·Lesson)는 위 제목 줄, 유의사항은 새로고침 옆에 보여서 여기서는 빼요
+    if(x&&x.upd)_mt.push('마지막 체크 '+_wlHM(x.upd));
+    if(c.les2)_mt.push(_bcEsc(c.les2)+' = 새 진도');
+    if(_exN)_mt.push('<span style="color:#b45309;font-weight:700">🚫 이 학생만 뺀 숙제 '+_exN+'개</span>');
+    if(_mt.length)body+='<div class="wl-meta" style="margin:8px 0">'+_mt.join(' · ')+'</div>';
     var _rbOff='';
     if(c.key==="Reader's Bank"){
       var _rm=null,_rs=null;secs.forEach(function(sec){sec.items.forEach(function(it){if(_isEx(sec,it))return;var l=String(it.l).replace(/\s+/g,'');if(!_rs&&/요약.*말해/.test(l))_rs=it;else if(!_rm&&/본문내용영어로말해/.test(l))_rm=it;});});
@@ -7151,22 +7158,22 @@ function _wlPaint(){
   });
   var pct=total?Math.round(done/total*100):0;
   var chips=[];
-  if(smN||bkN)chips.push('스마트 '+(smN?sm+'분':'-')+' · 교재 '+(bkN?bk+'분':'-')+(openT?' (진행 중)':''));
-  if(dictS.length)chips.push('✍️ 받아쓰기 '+dictS.map(_bcEsc).join(', '));
+  var _smbk='<span style="margin-left:auto;white-space:nowrap">스마트 <b>'+sm+'분</b> · 교재 <b>'+bk+'분</b>'+(openT?' (진행 중)':'')+'</span>';   // 받아쓰기는 아래 항목 목록에서 봐요
   var lbl=!_wl.log?'<span style="color:var(--txt3)">아직 시작 전</span>':(L.fin?'<span style="color:#0f766e;font-weight:800">모두 마침</span>':(L.startAt?'진행 중':'시작 전'));
   var _po=_wlPsOpen(),_pm=_wlPsMin();
   var _pb=(_wl.log&&_wl.log.startAt&&!L.fin)?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px;'+(_po?'background:#fef3c7;border-color:#f59e0b;color:#92400e':'')+'" onclick="_wlPause(event)" title="학생 체크콜의 시간을 멈추거나 다시 시작해요">'+(_po?'▶ 재개':'⏸ 멈춤')+'</button>':'';
   if(Object.keys(L.sps||{}).some(function(k){var a=L.sps[k]||[];return a.length&&!a[a.length-1].b;}))chips.unshift('<span style="color:#92400e;font-weight:700">⏸ 학생이 공부 시간을 멈췄어요</span>');
   if(_pm>0||_po)chips.unshift('<span style="color:#92400e;font-weight:700">⏸ 멈춤 '+_pm+'분'+(_po?' (멈춤 중)':'')+'</span>');
   var _pgTxt=pg?'<span style="font-size:11px;color:#0f766e;font-weight:700">'+_bcEsc(pg)+'</span>':'<span style="font-size:11px;color:var(--txt3)">진도 없음</span>';
-  var _rfb='<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlRefresh(event)" title="학생 체크콜을 처음부터 다시 하게 초기화해요 (받은 스탬프는 빼요)">'+(_wl.rf?'…':'↻ 새로고침')+'</button>';
+  var _rfb='<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px;color:#b91c1c;border-color:#fca5a5" onclick="_wlRefresh(event)" title="학생 체크콜을 처음부터 다시 하게 초기화해요 (받은 스탬프는 빼요)">'+(_wl.rf?'…':'🗑 초기화')+'</button>'
+    +'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlReload(event)" title="학생 체크콜 기록을 다시 불러와요 (아무것도 지우지 않아요)">↻ 새로고침</button>';
   var _soB=(Array.isArray(s.ccSecOrd)&&s.ccSecOrd.length)?'<button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="_wlSoReset(event)" title="이 학생만 바꿔 둔 구역 순서를 계획표 기본 순서로 되돌려요">↕ 순서 초기화</button>':'';
   var head='<div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="_wlOpenToggle()"><b class="wl-head" style="margin:0;flex:1">📡 '+_bcEsc(s.name)+' · 체크콜'+(_wl.sess===2?((typeof _b2!=='undefined'&&_b2.on&&_b2OneClass(s,_wl.date))?' · ② 새 진도':' (2회차)'):'')+'</b>'+_pgTxt+'<span style="font-size:12px;color:var(--txt3)">'+(_wl.open?'▲':'▼')+'</span></div>'
     +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">'+_pb+_rfb+_soB+'<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:11px">'+_wlUnpBadge(L)+lbl+'</span></div>';
   var meta='';
   if(_wl.log){
     meta='<div style="margin-top:7px"><div style="height:7px;border-radius:5px;background:var(--surface2);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(pct>=100?'#0f766e':'#3b82f6')+'"></div></div>'
-      +'<div class="wl-meta" style="margin:5px 0 0">시작 <b>'+(_wlHM(L.startAt)||'--:--')+'</b> · 끝 <b>'+(_wlHM(L.endAt)||'--:--')+'</b>'
+      +'<div class="wl-meta" style="margin:5px 0 0"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>시작 <b>'+(_wlHM(L.startAt)||'--:--')+'</b> · 끝 <b>'+(_wlHM(L.endAt)||'--:--')+'</b></span>'+_smbk+'</div>'
       +(chips.length?'<div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px 10px">'+chips.map(function(c){return '<span>'+c+'</span>';}).join('')+'</div>':'')+'</div></div>';
   }else{
     meta='<div class="wl-meta" style="color:var(--txt3);margin:7px 0 0">아직 체크콜을 시작하지 않았어요 ('+_wl.date+')</div>';
@@ -34030,13 +34037,14 @@ function _hcToday(s){
   // 날짜가 바뀌어도(0시) 다음 일지가 저장되기 전까지는 지난 수업의 숙제가 그대로 보여요.
   try{
     var d=todayISO(),r=_hcLatest(s);   // 저장된 일지 + 일지 입력창에서 방금 고른 값
+    if(r&&r.date===d&&!_hcPreOk()){var _pv=_hcLatest(s,d);if(_pv)return _pv;}   // 오늘 일지를 저장했어도 숙제 마감 시각(기본 오전 9시) 전에는 지난 수업 숙제를 그대로 보여요
     if(r&&r.date===d){
       // 오늘 일지를 시간대별로 두 개 이상 썼고 레슨이 다르면, 먼저 한 수업을 ①로 삼고 나중 수업을 ②(_hcLes2)로 함께 내보내요
       try{var _ds=_hcDaySess(s);if(_ds.length>=2)return {studentId:s.id,date:d,level:_ds[0].level,progress:_ds[0].progress,_t:''};}catch(e){console.warn(e);}
       return r;
     }
     var pl=s.pgPlan;
-    if(pl&&pl.date===d&&pl.level&&pl.progress&&!(typeof reports!=='undefined'&&reports||[]).some(function(x){return x.studentId===s.id&&x.date===d&&x.absent;}))
+    if(pl&&pl.date===d&&pl.level&&pl.progress&&_hcPreOk()&&!(typeof reports!=='undefined'&&reports||[]).some(function(x){return x.studentId===s.id&&x.date===d&&x.absent;}))
       return {studentId:s.id,date:d,level:pl.level,progress:pl.progress,_t:''};   // 일지를 저장하기 전에 고른 오늘 진도
     return r;
   }catch(e){}
@@ -34048,6 +34056,12 @@ function _hcDueMin(){
   var c=window._hcCfg||{};if(c.on===0||c.on===false)return -1;
   var m=/^(\d{1,2}):(\d{2})$/.exec(String(c.due||'09:00'));
   return m?Math.min(23,+m[1])*60+Math.min(59,+m[2]):540;
+}
+// 오늘 날짜 진도(저장한 일지·저장 전에 골라 둔 진도·자동 진도 모두)를 홈체크에 써도 되는지: 숙제 마감 시각(기본 오전 9시)이 지났을 때만.
+// 그 전에는 지난 수업 숙제가 계속 보여요 (0시가 지나 일지 화면을 열어도 숙제가 바뀌지 않게)
+function _hcPreOk(){
+  var mn=_hcDueMin();if(mn<0)mn=540;
+  var n=new Date();return n.getHours()*60+n.getMinutes()>=mn;
 }
 function _hcDueFor(s,rdate){
   try{
@@ -34066,6 +34080,7 @@ function _hcLatest(s,beforeDate){
   });
   // 일지 입력창에서 방금 고른 단계·진도 (저장 전이라도 바로 홈체크에 보여 줘요)
   var lv=!beforeDate&&window._hcLive&&window._hcLive[s.id];
+  if(lv&&lv.date===d&&!_hcPreOk())lv=null;   // 오늘 진도를 저장 전에 골라 둔 것은 숙제 마감 시각(기본 오전 9시)이 지나야 홈체크에 반영해요
   if(lv&&lv.progress&&(!best||lv.date>=best.date))return {studentId:s.id,date:lv.date,level:lv.level,progress:lv.progress,_t:''};
   return best;
 }
