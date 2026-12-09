@@ -108,15 +108,6 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
 .pbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:7px 12px;border-radius:12px;background:#EEE8FA;color:#6B4FB5;font-weight:700;font-size:clamp(13px,3.5vw,15px);line-height:1.2;cursor:pointer;white-space:nowrap}
 .pbtn:active{background:#DDD2F3}.pbtn.off{background:var(--line2);color:var(--ink3);cursor:default}
 .pbtn input{display:none}
-.vr{position:fixed;inset:0;z-index:60;background:#0b1512;display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px;color:#fff}
-.vr.on{display:flex}
-.vr video{width:100%;max-width:560px;max-height:62vh;background:#000;border-radius:14px;object-fit:contain}
-.vr .vt{font-size:15px;font-weight:700;margin:10px 0 4px;text-align:center}
-.vr .vs{font-size:13px;color:#B9CBC2;text-align:center;min-height:18px}
-.vr .vb{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;justify-content:center;width:100%;max-width:560px}
-.vr .vb button{flex:0 0 auto;padding:10px clamp(12px,3.6vw,18px);border-radius:12px;font-size:14px;font-weight:800;background:#fff;color:#14302B;white-space:nowrap}
-.vr .vb button.rec{background:var(--red);color:#fff}.vr .vb button.pri{background:var(--g);color:#fff}
-.vr .vb button.flip{background:var(--g);color:#fff}.vr .vb button.cls{background:rgba(255,255,255,.14);color:#D5E4DC}
 .tmb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;background:#F2F8F5;border-bottom:1px solid var(--line2)}
 .tmb .tv{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;margin-right:auto;color:var(--g2)}
 .tmb .tv.ps{color:var(--amber)}
@@ -554,10 +545,9 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
   <div class="lvrow"><span class="lv" id="hLv" style="display:none"></span><span id="hLb"></span></div>
   <div class="net" id="net" role="status"></div>
   <div id="body"></div>
-<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1207-h</div>
+<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1209-a</div>
 </div></div>
 
-<div class="vr" id="vr"><div class="vt" id="vrT"></div><video id="vrV" playsinline muted></video><div class="vs" id="vrS"></div><div class="vb" id="vrB"></div></div>
 <div class="dlg" id="dlg"><div class="bx"><div class="dt2" id="dlgT"></div><div class="db"><button onclick="dlgNo()">취소</button><button class="dn" onclick="dlgYes()">지우기</button></div></div></div>
 <div class="dlg pk" id="pk"><div class="bx"><div id="pkA"><div class="dt2">🏁 숙제 레이싱</div>
 <ul class="gm"><li>숙제를 <b>모두 끝낸 날</b>마다 <b>한 칸</b> 앞으로 가요 (하루에 한 번)</li><li><b>12칸</b>을 돌아 한 바퀴를 마치면 도착!</li><li>도착하면 숙제한 증거 사진을 올려요. 선생님이 확인하고 <b>선물</b>을 줘요</li></ul>
@@ -575,7 +565,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
 var $=function(i){return document.getElementById(i);};
 var db=null,S=null,R=null,LOG={e:{}},pin='',busy=false,unsubR=null,unsubL=null,logKey='',saveT=null,pendingE=null;
 /* 사진 숙제: 숙제 전용 버킷을 만들면 이름만 여기에 적어요 (비워 두면 기본 저장 공간) */
-var HW_BUCKET='daily-report-5a26e-hw';var MAXP=5;var MAXV=2,VSEC=180,VMB=50;var authErr='';
+var HW_BUCKET='daily-report-5a26e-hw';var MAXP=5;var MAXV=2,VMB=95;   /* 영상 한 개 최대 95MB: 파일 보관소(Cloudflare 무료) 한 번 올리기 한도가 100MB라서 그 아래로 잡아요 */var authErr='';
 var UPL={},LP={},UPB={},UPP={},unsubU=null;
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function show(id){['sSetup','sLogin','sMain'].forEach(function(s){$(s).classList.toggle('on',s===id);});}
@@ -1351,10 +1341,17 @@ function spThVideoOk(){
 }
 function spRec(texts){
   spTx=(texts||[]).map(function(x){return String(x||'').slice(0,200);});
-  if(window.MediaRecorder&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){vrecOpen('sp-th');return;}
-  var i=document.createElement('input');i.type='file';i.accept='video/*';i.setAttribute('capture','user');
-  i.onchange=function(){pickVideo(i,'sp-th');};i.click();
+  vpkOpen();
 }
+/* 영상 고르기 창: Speak Pop 화면에서 부르면 버튼을 한 번 더 눌러야 휴대폰이 파일 선택 창을 열어 줘요 */
+function vpkOpen(){
+  vpkClose();var o=document.createElement('div');o.id='vpk';o.className='dlg on';o.style.zIndex='70';
+  o.innerHTML='<div class="bx"><div class="dt2">🎥 내 생각 말하기 영상을 보내 주세요</div>'
+    +'<div style="font-size:13px;color:var(--ink2);line-height:1.5;margin:-6px 0 14px">휴대폰으로 찍은 영상을 고르거나, 지금 바로 찍어도 돼요 (영상 하나에 '+VMB+'MB까지)</div>'
+    +'<div class="db"><button onclick="vpkClose()">취소</button><label style="flex:1;padding:13px 0;border-radius:14px;font-weight:800;font-size:15px;background:var(--g);color:#fff;cursor:pointer">영상 고르기<input type="file" accept="video/*" style="display:none" onchange="var i=this;pickVideo(i,\'sp-th\');vpkClose();"></label></div></div>';
+  document.body.appendChild(o);
+}
+function vpkClose(){var o=$('vpk');if(o)o.remove();}
 /* 내 생각 말하기 · 상황별 짧은 음성 녹음 → 선생님 숙제 확인 화면(homeUploads, kind:'audio') */
 async function spAud(d){
   function tell(s){try{if(spFrame)spFrame.contentWindow.postMessage({type:'speak-aud-state',i:d.i,s:s},'*');}catch(e){}}
@@ -1677,11 +1674,10 @@ function photoHtml(it,cls,open){
   var isV=it.link==='hwVideo',MX=isV?MAXV:MAXP;
   var ups=UPL[it.id]||[],on=!!LOG.e[it.id],n=ups.length,ub=!!UPB[it.id];
   var btn=ub?'<span class="pbtn off">올리는 중 '+(UPP[it.id]||0)+'%</span>'
-    :(n<MX?(isV?'<button type="button" class="pbtn ic" style="background:#E3F3EC;color:#16795F" aria-label="영상 녹화" onclick="vrecOpen(\''+esc(it.id)+'\')">🎥'+(n?'<small>'+n+'/'+MX+'</small>':'')+'</button>'
+    :(n<MX?(isV?'<label class="pbtn ic" style="background:#E3F3EC;color:#16795F" aria-label="영상 올리기">🎥'+(n?'<small>'+n+'/'+MX+'</small>':'')+'<input type="file" accept="video/*" onchange="pickVideo(this,\''+esc(it.id)+'\')"></label>'
       :'<label class="pbtn ic" aria-label="사진 올리기">📷'+(n?'<small>'+n+'/'+MX+'</small>':'')+'<input type="file" accept="image/*" multiple onchange="pickPhotos(this,\''+esc(it.id)+'\')"></label>')
     :'<span class="pbtn off">'+(isV?'영상 ':'사진 ')+MX+'/'+MX+'</span>');
   var h='<div class="itp'+(on?' on':'')+cls+'"><div class="it0"><span class="cb"'+tg+'><svg><use href="#i-check"/></svg></span><span class="tx"'+tg+'>'+esc(it.l)+(it.hint?'<em>'+esc(it.hint)+'</em>':'')+'</span>'+btn+'</div>';
-  if(isV&&!ub&&n<MX)h+='<div style="padding:0 16px 8px;text-align:right"><label style="font-size:12px;color:#51675F;font-weight:700;text-decoration:underline">녹화한 영상 파일 선택하여 보내기<input type="file" accept="video/*" style="display:none" onchange="pickVideo(this,\''+esc(it.id)+'\')"></label></div>';
   if(n){
     h+='<div class="ph">';
     ups.forEach(function(u){
@@ -1754,101 +1750,11 @@ async function delPhoto2(id,u,iid){
   catch(e){console.error(e);toast('지우지 못했어요. 다시 눌러 주세요');return;}
   if(!(UPL[iid]||[]).filter(function(x){return x.id!==id;}).length)setChecked(iid,false);
 }
-/* ── 영상 숙제: 앱 안에서 녹화 (360p · 3분) ── */
-var VR={face:'',multi:true,stream:null,rec:null,chunks:[],itemId:'',blob:null,mime:'',t0:0,tm:null,dur:0,url:'',busy:false};
-function vrMime(){
-  var c=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
-  try{for(var i=0;i<c.length;i++)if(MediaRecorder.isTypeSupported(c[i]))return c[i];}catch(e){}
-  return '';
-}
-function fmtT(sec){sec=Math.max(0,sec|0);return Math.floor(sec/60)+':'+('0'+sec%60).slice(-2);}
-function vrSet(t,s,btns){$('vrT').textContent=t;$('vrS').textContent=s||'';$('vrB').innerHTML=btns||'';}
-function vrStopStream(){if(VR.stream){VR.stream.getTracks().forEach(function(t){try{t.stop();}catch(e){}});VR.stream=null;}}
-function vrClose(){
-  clearInterval(VR.tm);
-  if(VR.rec&&VR.rec.state==='recording'){VR.rec.onstop=null;try{VR.rec.stop();}catch(e){}}
-  vrStopStream();var v=$('vrV');v.pause();v.srcObject=null;v.removeAttribute('src');v.load();
-  if(VR.url){URL.revokeObjectURL(VR.url);VR.url='';}
-  VR.blob=null;VR.rec=null;$('vr').classList.remove('on');
-}
-async function vrecOpen(itemId){
-  if(!R||!R.les)return;
-  if(!window.MediaRecorder||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('이 기기에서는 앱 안 녹화를 쓸 수 없어요. 아래 "녹화한 영상 파일 선택하여 보내기"를 눌러 주세요');return;}
-  VR.itemId=itemId;$('vr').classList.add('on');vrSet('카메라를 켜는 중...','',
-    '<button class="cls" onclick="vrClose()">닫기</button>');
-  await vrCam();
-}
-async function vrCam(){
-  vrStopStream();var v=$('vrV');v.controls=false;v.muted=true;
-  if(VR.url){URL.revokeObjectURL(VR.url);VR.url='';}v.removeAttribute('src');
-  try{
-    if(!VR.face){try{VR.face=localStorage.getItem('hc_vface')||'';}catch(e){}if(VR.face!=='environment')VR.face='user';}
-    VR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:VR.face},width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:30}},audio:true});
-    try{var _fm=VR.stream.getVideoTracks()[0].getSettings().facingMode;if(_fm==='user'||_fm==='environment')VR.face=_fm;}catch(e){}   // 실제로 켜진 카메라 방향
-  }catch(e){
-    console.warn(e);
-    vrSet('카메라를 켜지 못했어요','카메라와 마이크 사용을 허용해 주세요. 안 되면 "녹화한 영상 파일 선택하여 보내기"를 눌러 주세요','<button class="cls" onclick="vrClose()">닫기</button>');return;
-  }
-  v.srcObject=VR.stream;try{var pp=v.play();if(pp&&pp.catch)pp.catch(function(){});}catch(e){}
-  vrReady();
-}
-function vrCamId(){try{return VR.stream.getVideoTracks()[0].getSettings().deviceId||'';}catch(e){return '';}}
-function vrReady(){
-  vrSet('준비되면 녹화를 누르세요',(VR.face==='environment'?'뒤쪽 카메라 · ':'앞쪽 카메라 · ')+'최대 '+Math.round(VSEC/60)+'분까지 녹화돼요','<button class="rec" onclick="vrStart()">녹화 시작</button>'+'<button class="flip" onclick="vrFlip()">카메라 전환</button>'+'<button class="cls" onclick="vrClose()">닫기</button>');
-}
-async function vrFlip(){
-  var old=vrCamId(),want=VR.face==='environment'?'user':'environment',oldS=VR.stream;
-  VR.face=want;try{localStorage.setItem('hc_vface',want);}catch(e){}
-  if(!oldS||!oldS.getVideoTracks().length){await vrCam();return;}
-  $('vrS').textContent='카메라를 바꾸는 중...';Array.prototype.forEach.call($('vrB').querySelectorAll('button'),function(b){b.disabled=true;});
-  // 마이크는 그대로 두고 영상(카메라)만 바꿔요 → 마이크 허용을 다시 받지 않아서 더 빨라요
-  var au=oldS.getAudioTracks();oldS.getVideoTracks().forEach(function(t){try{t.stop();}catch(e){}});
-  var v=$('vrV');
-  try{
-    var vs=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:want},width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:30}},audio:false});
-    VR.stream=new MediaStream(vs.getVideoTracks().concat(au));
-    v.srcObject=VR.stream;try{var pp=v.play();if(pp&&pp.catch)pp.catch(function(){});}catch(e){}
-    try{var _fm=VR.stream.getVideoTracks()[0].getSettings().facingMode;if(_fm==='user'||_fm==='environment')VR.face=_fm;}catch(e){}
-  }catch(e){console.warn(e);await vrCam();return;}
-  var now=vrCamId();
-  if(old&&now&&old===now){VR.face=want==='user'?'environment':'user';try{localStorage.setItem('hc_vface',VR.face);}catch(e){}toast('이 기기에는 다른 카메라가 없어요');}
-  vrReady();
-}
-function vrStart(){
-  if(!VR.stream)return;
-  VR.chunks=[];VR.mime=vrMime();
-  var o={videoBitsPerSecond:800000,audioBitsPerSecond:64000};if(VR.mime)o.mimeType=VR.mime;
-  try{VR.rec=new MediaRecorder(VR.stream,o);}catch(e){try{VR.rec=new MediaRecorder(VR.stream);}catch(e2){toast('녹화를 시작하지 못했어요');return;}}
-  VR.rec.ondataavailable=function(e){if(e.data&&e.data.size)VR.chunks.push(e.data);};
-  VR.rec.onstop=vrDone;
-  VR.rec.start(1000);VR.t0=Date.now();
-  vrSet('● 녹화 중','남은 시간 '+fmtT(VSEC),'<button class="rec" onclick="vrStop()">녹화 끝내기</button>');
-  clearInterval(VR.tm);
-  VR.tm=setInterval(function(){
-    var sec=Math.floor((Date.now()-VR.t0)/1000);
-    $('vrS').textContent='남은 시간 '+fmtT(VSEC-sec);
-    if(sec>=VSEC)vrStop();
-  },250);
-}
-function vrStop(){clearInterval(VR.tm);if(VR.rec&&VR.rec.state==='recording')VR.rec.stop();}
-function vrDone(){
-  clearInterval(VR.tm);
-  VR.dur=Math.min(VSEC,Math.round((Date.now()-VR.t0)/1000));
-  var type=(VR.rec&&VR.rec.mimeType)||VR.mime||'video/mp4';
-  VR.blob=new Blob(VR.chunks,{type:type});vrStopStream();
-  var v=$('vrV');v.srcObject=null;VR.url=URL.createObjectURL(VR.blob);v.src=VR.url;v.muted=false;v.controls=true;
-  var mb=(VR.blob.size/1048576).toFixed(1);
-  if(VR.blob.size>VMB*1048576){vrSet('영상이 너무 커요','('+mb+'MB) 다시 짧게 찍어 주세요','<button onclick="vrCam()">다시 찍기</button><button class="cls" onclick="vrClose()">닫기</button>');return;}
-  vrSet('잘 찍혔는지 확인해 보세요',fmtT(VR.dur)+' · '+mb+'MB','<button onclick="vrCam()">다시 찍기</button><button class="pri" onclick="vrSend()">올리기</button>');
-}
-async function vrSend(){
-  var blob=VR.blob,dur=VR.dur,iid=VR.itemId;if(!blob)return;
-  vrClose();
-  await sendVideo(blob,dur,iid);
-}
+/* ── 영상 숙제: 휴대폰에 있는 영상 파일을 골라서 올려요 (앱 안 녹화는 없앴어요) ── */
+function fmtT(sec){sec=Math.max(0,sec|0);return Math.floor(sec/60)+':'+('0'+sec%60).slice(-2);}   // 숙제 시간 재기에서 써요
 async function pickVideo(inp,itemId){
   var f=inp.files&&inp.files[0];inp.value='';if(!f||!R||!R.les)return;
-  if(f.size>VMB*1048576){toast('영상이 너무 커요 ('+Math.round(f.size/1048576)+'MB). 앱 안 녹화를 쓰거나 '+VMB+'MB 이하로 올려 주세요',5000);return;}
+  if(f.size>VMB*1048576){toast('영상이 너무 커요 ('+Math.round(f.size/1048576)+'MB). '+VMB+'MB까지 올릴 수 있어요. 더 짧게 찍어 주세요',5000);if(itemId==='sp-th')spTell('fail');return;}
   await sendVideo(f,0,itemId);
 }
 async function sendVideo(blob,dur,itemId){
@@ -1921,7 +1827,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1207-h";
+var APP_BUILD="1209-a";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
@@ -1972,7 +1878,7 @@ var APP_BUILD="1207-h";
   }
   /* ▲ */
   var busy=false;
-  function idle(){var a=document.activeElement;return !(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'))&&!document.querySelector('.vr.on,.spf')&&!Object.keys(window.UPB||{}).some(function(k){return UPB[k];})&&!(window.RACE&&RACE.up)&&!pendingE;}   /* 녹화·업로드·저장 중이면 끊지 않아요 */
+  function idle(){var a=document.activeElement;return !(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'))&&!document.querySelector('#vpk,.spf')&&!Object.keys(window.UPB||{}).some(function(k){return UPB[k];})&&!(window.RACE&&RACE.up)&&!pendingE;}   /* 녹화·업로드·저장 중이면 끊지 않아요 */
   async function check(auto){
     if(!minRun){minTries=0;minCheck();}
     if(busy||location.protocol==='file:')return;busy=true;
