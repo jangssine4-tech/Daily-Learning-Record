@@ -355,7 +355,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1209-b</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1209-c</div>
   </div>
 </div>
 
@@ -880,6 +880,16 @@ function openSession(sid,data,sess){
   unsubRoster=db.collection('checkRoster').doc(sid).onSnapshot(function(d){
     if(!S||!d.exists)return;var x=d.data();
     S.data=x;S.plan=x.plan||null;S.ses=_sesOf(x);S.sx=!!(x.sx&&x.pg2&&x.lvl2);var _s2=(S.sess===2&&x.pg2&&x.lvl2);S.lvl=_s2?x.lvl2:(x.lvl||x.level||'');S.pg0=_s2?x.pg2:(x.pg||'');S.totalMin=x.totalMin||CC_DEFAULT_MINUTES;
+    // 1209-c: 오늘 도중 진도가 바뀌면 이전 진도의 구역 시작/끝 기록을 지워서 ▶ 시작이 다시 눌리게 해요
+    try{var _np=String(S.lvl||'')+'|'+String(S.pg0||'');
+      if(S.gotLog&&LOG&&LOG.pl&&LOG.pl!==_np&&!LOG.fin){
+        var _del=firebase.firestore.FieldValue.delete(),_ue={},_ut={};
+        Object.keys(LOG.e||{}).forEach(function(k){if(/^t[se]_/.test(k)){_ue[k]=_del;delete LOG.e[k];}});
+        if(LOG.tmr){Object.keys(LOG.tmr).forEach(function(k){_ut[k]=_del;});LOG.tmr={};}
+        var _u={pl:_np};LOG.pl=_np;if(Object.keys(_ue).length)_u.e=_ue;if(Object.keys(_ut).length)_u.tmr=_ut;
+        logRef().set(_u,{merge:true}).catch(function(e){console.warn(e);});
+      }
+    }catch(e){console.warn(e);}
     render();
   },function(e){console.warn(e);});
   setPresence('in');watchLock(sid);show('sMain');render();
@@ -2375,7 +2385,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1209-b";
+var APP_BUILD="1209-c";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
