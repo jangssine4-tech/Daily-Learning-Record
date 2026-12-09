@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1209-l";
+var APP_BUILD="1209-m";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -4015,6 +4015,18 @@ function _bcRender(){
   if(!act.length)h+='<div style="padding:14px 6px;font-size:12px;color:var(--txt3);text-align:center">대기 중인 학생이 없어요</div>';
   act.forEach(function(x,i){
     var called=x.status==='called';
+    if(x.kind==='shop'){   // 스탬프 교환 요청: 승인하면 그때 스탬프가 차감돼요
+      h+='<div class="bc-row" data-id="'+_bcEsc(x.id)+'" style="background:#fdf2f8">'
+        +'<span class="bc-no">'+(i+1)+'</span><span class="bc-nm">'+_bcEsc(x.studentName)+'</span>'
+        +'<span class="bc-it">🎁 '+_bcEsc(x.shopName||x.item)+(x.q>1?' × '+x.q:'')+' <b style="color:#be185d">⭐ '+(x.cost|0)+'개</b></span>'
+        +'<span class="bc-tag" style="color:#be185d">스탬프 교환</span>'
+        +((presMap[x.studentId]&&presMap[x.studentId].status==='out')?'<span class="bc-tag" style="color:#b45309">⚠ 로그아웃</span>':'')
+        +'<span style="margin-left:auto;display:flex;gap:4px">'
+        +'<button class="bc-b ok" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcShopOk(this.dataset.id)">승인</button>'
+        +'<button class="bc-b" style="background:#fee2e2;color:#991b1b" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcShopNo(this.dataset.id)">거절</button>'
+        +'</span></div>';
+      return;
+    }
     h+='<div class="bc-row'+(called?' called':'')+'" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcCall(this.dataset.id)">'
       +'<span class="bc-no">'+(i+1)+'</span>'
       +'<span class="bc-nm">'+_bcEsc(x.studentName)+'</span>'
@@ -4245,6 +4257,37 @@ function _autoSaveLvPg(){
   if(t.id==='r-level')delete window._pgAuto[_pgMemKey()];
 });});
 function _bcRef(id){return db.collection('bookChecks').doc(id);}
+// 스탬프 교환 승인: 요청과 스탬프북을 한 번에 처리해서(트랜잭션) 중복 승인·잔액 부족을 막아요
+async function _bcShopOk(id){
+  if(window._bcShopBusy||!db)return;
+  var x=(window._bcChecks||[]).find(function(z){return z.id===id;});if(!x||x.kind!=='shop'||x.status!=='waiting')return;
+  if(!confirm(x.studentName+' 학생에게 "'+(x.shopName||x.item)+(x.q>1?' × '+x.q+'개':'')+'"를 주고 스탬프 '+(x.cost|0)+'개를 차감할까요?'))return;
+  window._bcShopBusy=1;
+  try{
+    var sty=await _sbCurSty(),rr=_bcRef(id),dr=db.collection('stampBook').doc(x.studentId),mk=todayISO().slice(0,7);
+    var nb=await db.runTransaction(function(tx){return Promise.all([tx.get(rr),tx.get(dr)]).then(function(a){
+      var r=a[0].exists?a[0].data():null,d=a[1];
+      if(!r||r.status!=='waiting')throw new Error('이미 처리됐거나 취소된 요청이에요');
+      var cost=r.cost|0,q=r.q|0||1;if(!(cost>0))throw new Error('금액이 올바르지 않아요');
+      var b=d.exists?d.data():null;if(!b||!b.since)throw new Error('스탬프북이 아직 시작되지 않았어요');
+      var bal=b.bal||0;if(bal<cost)throw new Error('스탬프가 모자라요 (필요 '+cost+'개 · 현재 '+bal+'개)');
+      var log=_sbMonth(b.log).concat([{t:Date.now(),d:todayISO(),k:'buy',n:-cost,m:(r.shopName||'상품')+(q>1?' × '+q+'개':'')+' 교환',i:r.shopId||'',q:q}]);if(log.length>30)log=log.slice(-30);
+      var mo=JSON.parse(JSON.stringify(b.mo||{})),m=mo[mk]||{in:0,out:0};m.out=(m.out||0)+cost;mo[mk]=m;
+      tx.set(dr,{bal:bal-cost,log:log,mo:mo,sl:_slFix(b.sl,bal,bal-cost,sty),upd:Date.now()},{mergeFields:['bal','log','mo','sl','upd']});
+      tx.update(rr,{status:'done',doneBy:_bcTeacher(),doneAt:firebase.firestore.FieldValue.serverTimestamp(),bal:bal-cost});
+      return bal-cost;
+    });});
+    toast('✅ 교환 승인 · '+x.studentName+' 남은 스탬프 '+nb+'개');
+    try{if(_sb&&_sb.sid===x.studentId)_sbReload();}catch(e){}
+  }catch(e){console.warn(e);toast('⚠️ '+((e&&e.message)||e));}
+  window._bcShopBusy=0;
+}
+function _bcShopNo(id){
+  var x=(window._bcChecks||[]).find(function(z){return z.id===id;});if(!x||x.kind!=='shop'||x.status!=='waiting')return;
+  if(!confirm(x.studentName+' 학생의 교환 요청을 거절할까요? (스탬프는 차감되지 않아요)'))return;
+  _bcRef(id).update({status:'used',rej:true,doneBy:_bcTeacher(),doneAt:firebase.firestore.FieldValue.serverTimestamp()})
+    .then(function(){toast('교환 요청을 거절했어요');}).catch(function(e){toast('⚠️ 처리 실패');console.warn(e);});
+}
 function _bcCall(id){
   _bcRef(id).update({status:'called',calledBy:_bcTeacher(),calledAt:firebase.firestore.FieldValue.serverTimestamp(),ackAt:firebase.firestore.FieldValue.delete()})
     .then(function(){toast('📢 호출했어요');}).catch(function(e){toast('⚠️ 호출 실패');console.warn(e);});
@@ -6741,7 +6784,7 @@ async function _wlRefresh(ev){   // 처음부터 다시: 학생 체크·점수·
     var ded=0;
     if(got>0)await _sbChange(sid,function(f){var g=f.got[ref]|0;if(!g)return;ded=Math.min(g,f.bal);f.bal-=ded;delete f.got[ref];var m=f.mo[date.slice(0,7)];if(m)m.in=Math.max(0,(m.in||0)-g);if(ded>0)f.log.push({t:Date.now(),d:todayISO(),k:'adj',n:-ded,m:'체크콜 다시 하기'});});
     var q=await db.collection('bookChecks').where('studentId','==',sid).where('date','==',date).get(),bt=db.batch(),n=0;
-    q.forEach(function(d){var x=d.data();if((x.sess===2?2:1)!==sess)return;bt.delete(d.ref);n++;});
+    q.forEach(function(d){var x=d.data();if(x.kind==='shop'||(x.sess===2?2:1)!==sess)return;bt.delete(d.ref);n++;});
     if(n)await bt.commit();
     var lr=db.collection('checkLogs').doc(_ccDocId(date,sid,sess)),od=await lr.get(),o=od.exists?od.data():{};
     var nd={date:date,studentId:sid,studentName:o.studentName||nm,startAt:Date.now(),co:{d:'',n:0}};if(o.pl)nd.pl=o.pl;if(sess===2)nd.sess=2;
@@ -35546,7 +35589,7 @@ function _sbImgReset(){
 }
 /* ══ 운영 매뉴얼 > 🎁 스탬프 상점 (config/stampShop) ══
    items: [{id,cat,name,cost(필요 스탬프),price,qty,qr(1/0)}] · cap: 월 취득 가능 스탬프
-   상품마다 QR = 홈체크 주소 + ?buy=상품ID. 상품 이름·스탬프를 바꿔도 QR은 그대로 써요. */
+   상품마다 QR = 체크콜 주소 + ?buy=상품ID (학생이 교환을 요청하면 선생님이 '점검 받을 학생' 목록에서 승인해요). 상품 이름·스탬프를 바꿔도 QR은 그대로 써요. */
 var _shopEd={loaded:false,items:[],cap:20,dirty:false,filter:'',paste:false,sheet:false,rep:'',busy:false};
 var _SHOP_ST='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g fill="#F2A900"><circle cx="59.0" cy="32.0" r="4.6"/><circle cx="57.4" cy="41.2" r="4.6"/><circle cx="52.7" cy="49.4" r="4.6"/><circle cx="45.5" cy="55.4" r="4.6"/><circle cx="36.7" cy="58.6" r="4.6"/><circle cx="27.3" cy="58.6" r="4.6"/><circle cx="18.5" cy="55.4" r="4.6"/><circle cx="11.3" cy="49.4" r="4.6"/><circle cx="6.6" cy="41.2" r="4.6"/><circle cx="5.0" cy="32.0" r="4.6"/><circle cx="6.6" cy="22.8" r="4.6"/><circle cx="11.3" cy="14.6" r="4.6"/><circle cx="18.5" cy="8.6" r="4.6"/><circle cx="27.3" cy="5.4" r="4.6"/><circle cx="36.7" cy="5.4" r="4.6"/><circle cx="45.5" cy="8.6" r="4.6"/><circle cx="52.7" cy="14.6" r="4.6"/><circle cx="57.4" cy="22.8" r="4.6"/><circle cx="32" cy="32" r="27"/></g><circle cx="32" cy="32" r="22" fill="#FFD23F" stroke="#C77F00" stroke-width="2"/><circle cx="32" cy="32" r="16.5" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 3"/><path d="M22.5 33l6.5 6.5 13-15" fill="none" stroke="#B45309" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
 var _shopQrC={};
@@ -35557,7 +35600,7 @@ function _shopId(){var s='',i,a='abcdefghijkmnpqrstuvwxyz23456789';for(i=0;i<6;i
 function _shopNum(v){var n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n;}
 function _shopUnit(it){return (it.price>0&&it.qty>0)?Math.round(it.price/it.qty):null;}
 function _shopPer(it){var u=_shopUnit(it);return (u&&it.cost>0)?Math.round(u/it.cost):null;}
-function _shopUrl(id){var u=_bcTabletUrl('homecheck.html');return u?u+'&buy='+encodeURIComponent(id):null;}
+function _shopUrl(id){var u=_bcTabletUrl('checkcall.html');return u?u+'&buy='+encodeURIComponent(id):null;}
 function _shopQr(id,cell){
   var k=id+'|'+(cell||3);if(_shopQrC[k])return _shopQrC[k];
   var url=_shopUrl(id);if(!url)return '';
