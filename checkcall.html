@@ -355,7 +355,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1209-d</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1209-g</div>
   </div>
 </div>
 
@@ -798,7 +798,7 @@ function normTpl(t){
    checkPresence/{학생}에 '어느 태블릿(dev)이 쓰는 중인지'와 40초마다 갱신하는 확인 시각(hb)을 적어 둬요.
    다른 태블릿이 130초 안에 확인 시각을 갱신했으면 새 접속은 막혀요. 나가기를 누르거나 130초 동안 신호가 없으면 풀려요. */
 var DEV=(function(){try{var d=localStorage.getItem('cc_dev');if(!d){d='d'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem('cc_dev',d);}return d;}catch(e){return 'm'+Math.random().toString(36).slice(2,10);}})();
-var LOCK_TTL=130000,HB_MS=40000,PR=null,unsubPr=null,hbT=null;
+var LOCK_TTL=45000,HB_MS=15000,PR=null,unsubPr=null,hbT=null;
 var LOCK_MSG='이 학생은 다른 태블릿에서 사용 중이에요. 그 태블릿에서 나가기를 눌러 주세요';
 function _lockedByOther(x){return !!(x&&x.status==='in'&&x.dev&&x.dev!==DEV&&x.hb&&Date.now()-x.hb<LOCK_TTL);}
 async function claimLock(sid,name){
@@ -826,6 +826,7 @@ function watchLock(sid){
   clearInterval(hbT);hbT=setInterval(heartbeat,HB_MS);
 }
 document.addEventListener('visibilitychange',function(){if(!document.hidden)heartbeat();});
+window.addEventListener('pagehide',function(){try{if(S&&!(PR&&PR.dev&&PR.dev!==DEV))db.collection('checkPresence').doc(S.sid).set({status:'out',hb:0,dev:DEV},{merge:true});}catch(e){}});   // 1209-e: 창을 닫거나 새로고침하면 바로 자리를 비워요
 // 다른 태블릿에 자리를 뺏겼을 때: 아무것도 기록하지 않고 조용히 로그인 화면으로 돌아가요
 function forceOut(msg){
   pcClose();
@@ -861,7 +862,8 @@ function openSession(sid,data,sess){
     S.gotChk=true;render();
   },function(e){console.error(e);toast('연결이 끊겼어요. 잠시만 기다려 주세요');});
   unsubLog=logRef().onSnapshot(function(d){
-    if(!S)return;var x=d.exists?d.data():{};x.e=x.e||{};x.v=x.v||{};var _pf=!!(LOG&&LOG.fin);LOG=x;S.gotLog=true;try{showNudge(x.nudge);}catch(e){console.warn(e);}if(_pf&&!x.fin){SB.ok={};SB.res=null;try{if($('sDone').classList.contains('on'))show('sMain');if(RW.open)rwClose();}catch(e){}}render();try{rwRefresh();}catch(e){}
+    if(!S)return;var x=d.exists?d.data():{};x.e=x.e||{};x.v=x.v||{};var _pf=!!(LOG&&LOG.fin);LOG=x;S.gotLog=true;try{showNudge(x.nudge);}catch(e){console.warn(e);}var _rs=x.rst||0;if(S.rstSeen===undefined)S.rstSeen=_rs;else if(_rs!==S.rstSeen){S.rstSeen=_rs;setTimeout(function(){try{if(S&&LOG&&!LOG.fin)commit({},{});}catch(e){}},400);}   // 1209-g: 선생님이 구역을 초기화하면 일지 값·구역 시간을 다시 계산해 보내요
+    if(_pf&&!x.fin){S.finished=false;SB.ok={};SB.res=null;try{if($('sDone').classList.contains('on'))show('sMain');if(RW.open)rwClose();}catch(e){}}render();try{rwRefresh();}catch(e){}
   },function(e){console.error(e);});
   // 시작 시간 = 오늘 처음 로그인한 순간 (이미 있으면 유지), 끝 시간은 다시 비움
   logRef().get().then(function(snap){
@@ -960,8 +962,8 @@ function carryItems(base){
   });
   Object.keys(base.v||{}).forEach(function(id){
     var it=by[(base.ik||{})[id]],v=base.v[id];if(!it)return;
-    if(it.t==='number'&&v!==undefined&&v!==''&&v!=='skip'&&!isNaN(Number(v))){uv[it.id]=v;ik[it.id]=base.ik[id];n++;}
-    else if(it.t==='ox'&&(v==='O'||v==='X')){uv[it.id]=v;ik[it.id]=base.ik[id];n++;}
+    if(it.t==='number'&&v!==undefined&&v!==''&&v!=='skip'&&!isNaN(Number(v))){uv[it.id]=v;ik[it.id]=base.ik[id];ce[it.id]=1;n++;}
+    else if(it.t==='ox'&&(v==='O'||v==='X')){uv[it.id]=v;ik[it.id]=base.ik[id];ce[it.id]=1;n++;}
   });
   return {e:ue,v:uv,ik:ik,ce:ce,n:n};
 }
@@ -972,7 +974,7 @@ function logout(){
   try{rwClose();RW.prev=null;}catch(e){}
   if(S){try{
     var lu={fl:flagsDoc(true)};if(!LOG.endAt)lu.endAt=Date.now();
-    if(!LOG.fin&&!_atPc&&S.secs.length&&S.secs.every(secOk)){lu.fin=true;lu.ho=firebase.firestore.FieldValue.delete();lu.hold=firebase.firestore.FieldValue.delete();}   // 모두 마쳤는데 표시만 안 된 경우
+    if(!LOG.fin&&!_atPc&&S.secs.length&&S.secs.every(secOk)&&_didToday()){lu.fin=true;lu.fz={w:'lo',n:S.secs.length,d:S.secs.filter(secOk).length,pg:String(S.pg0||''),at:Date.now()};lu.ho=firebase.firestore.FieldValue.delete();lu.hold=firebase.firestore.FieldValue.delete();}   // 모두 마쳤는데 표시만 안 된 경우
     else if(!LOG.fin&&!_atPc){
       // 다 마치지 못하고 나갔어요: ① 공부 시간을 멈춤 상태로 두고(선생님 일지에도 '멈춤 중'으로 보여요) ② 다음 수업 진도를 넘기지 않게 표시해요
       // (체크한 내용은 누를 때마다 이미 저장돼 있고, 다음 수업에 '이어받기'로 다시 채워져요)
@@ -1467,7 +1469,7 @@ function render(){
   if(newCall){shownCall[newCall.id]=newCall.calledAt.toMillis();openCall(newCall);}
   else if(!anyCall&&$('call').classList.contains('on')){closeCall();}
   // 전부 완료
-  if(S.secs.length&&S.gotLog&&S.gotChk&&S.secs.every(secOk)&&!S.finished){S.finished=true;finishAll();}
+  if(S.secs.length&&S.gotLog&&S.gotChk&&S.secs.every(secOk)&&!S.finished&&(LOG.fin||_didToday())){S.finished=true;finishAll();}
   else paintScoreLeft();
   repLater();
 }
@@ -1632,6 +1634,12 @@ function _secMs(sec,s,e){   // s~e 사이에 멈춰 있던 시간 (전체 멈춤
 }
 // 구역 오른편 ▶ 시작: 이 버튼을 누른 순간부터가 이 구역의 공부 시간이에요 (앞 구역이 끝난 뒤 쉬거나 준비한 시간은 들어가지 않아요)
 // 1209-d: 기록에는 '모두 마침(fin)'인데 실제로는 안 끝난 구역이 남아 있으면(진도가 바뀌었거나 옛 기록) 다시 열어요. 그러지 않으면 ▶ 시작이 아무 반응이 없어요
+// 1209-f: 오늘 학생이 직접 한 것이 있는지 (지난 수업에서 이어받은 것·자동 통과는 빼요). 없으면 '마쳤어요'로 처리하지 않아요
+function _didToday(){
+  var ce=LOG.ce||{},au=LOG.au||{},ok=function(k){return !ce[k]&&!au[k];};
+  if(Object.keys(LOG.e||{}).some(ok)||Object.keys(LOG.v||{}).some(ok))return true;
+  return Object.keys(checks||{}).some(function(k){var c=checks[k];return c&&c.kind!=='ask'&&c.status&&c.status!=='none'&&!c.carried;});
+}
 function _reopenStale(){
   if(!S||!LOG.fin||S.noPlan||!S.secs.length||S.secs.every(secOk))return false;
   var del=firebase.firestore.FieldValue.delete(),u={date:S.date,studentId:S.sid,studentName:S.name,fin:del,pl:String(S.lvl||'')+'|'+String(S.pg0||''),ho:true,hold:{lv:String(S.lvl||''),pg:String(S.pg0||''),at:Date.now()}};
@@ -2273,7 +2281,7 @@ function finishAll(){
   pcClose();
   $('dName').textContent=S.name+', 수고했어요';
   if(!LOG.endAt){LOG.endAt=Date.now();}
-  try{var _fu={endAt:LOG.endAt,fin:true,ho:firebase.firestore.FieldValue.delete(),hold:firebase.firestore.FieldValue.delete()};if(_psOpen()){_fu.ps=_psClosed();LOG.ps=_fu.ps;}try{var _q=ccqBuild(true);if(_q)_fu.ccq=_q;}catch(e){}logRef().set(_fu,{merge:true});}catch(e){}
+  try{var _fu={fz:{w:'fa',n:S.secs.length,d:S.secs.filter(secOk).length,pg:String(S.pg0||''),at:Date.now()},endAt:LOG.endAt,fin:true,ho:firebase.firestore.FieldValue.delete(),hold:firebase.firestore.FieldValue.delete()};if(_psOpen()){_fu.ps=_psClosed();LOG.ps=_fu.ps;}try{var _q=ccqBuild(true);if(_q)_fu.ccq=_q;}catch(e){}logRef().set(_fu,{merge:true});}catch(e){}
   try{leftSave(false);}catch(e){console.warn(e);}   // fin: 이 회차 점검을 모두 마침
   try{pdNow({t1:LOG.endAt,fin:true});}catch(e){}
   show('sDone');
@@ -2397,7 +2405,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1209-d";
+var APP_BUILD="1209-g";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
