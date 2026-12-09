@@ -2180,7 +2180,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1209-g";
+var APP_BUILD="1209-i";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14239,10 +14239,12 @@ async function deleteStudent(){
 }
 
 // ══ CLASSES ══
+/* 설정 > 수업 구성 > 모듈 관리 목록 */
+function _renderClassRef(){var el=$('class-list-ref');if(el){if(!classes.length){el.innerHTML='<div class="empty"><div class="ei">🏫</div><div class="et">모듈이 없습니다</div></div>';}else{el.innerHTML=classes.map(function(cls2){var stuCount=students.filter(function(s){return s.classId===cls2.id;}).length;return'<div class="card" style="padding:14px;cursor:pointer;margin-bottom:10px" onclick="openClassModal(\''+cls2.id+'\')"><div style="display:flex;align-items:center;justify-content:space-between"><div><div style="font-size:14px;font-weight:700">'+cls2.name+'</div><div style="font-size:11px;color:var(--txt3);margin-top:2px">담임: '+(cls2.teacher||'-')+' · 학생: '+stuCount+'명</div></div><span class="badge bg-gray">'+(cls2.evalModule||'평가 없음')+'</span></div></div>';}).join('');}};}
 async function renderClasses(){var el=$('class-list');if(!classes.length){el.innerHTML='<div class="empty"><div class="ei">🏫</div><div class="et">모듈이 없습니다</div></div>';return;}el.innerHTML=classes.map(function(cls2){var stuCount=students.filter(function(s){return s.classId===cls2.id;}).length;return'<div class="card" style="padding:14px;cursor:pointer;margin-bottom:10px" onclick="openClassModal(\''+cls2.id+'\')"><div style="display:flex;align-items:center;justify-content:space-between"><div><div style="font-size:14px;font-weight:700">'+cls2.name+'</div><div style="font-size:11px;color:var(--txt3);margin-top:2px">담임: '+(cls2.teacher||'-')+' · 학생: '+stuCount+'명</div></div><span class="badge bg-gray">'+(cls2.evalModule||'평가 없음')+'</span></div></div>';}).join('');}
 async function openClassModal(id){var cls2=id?classes.find(function(x){return x.id===id;}):null;$('cls-id').value=id||'';$('cls-modal-title').textContent=id?'모듈 수정':'모듈 추가';$('cls-del-wrap').style.display=id?'block':'none';$('cls-name').value=cls2?.name||'';$('cls-eval').value=cls2?.evalModule||'';var userTeachers=users.filter(function(u){return['teacher','admin'].includes(u.role);}).map(function(u){return u.name;});var all=[...new Set([...teachers,...userTeachers])].filter(Boolean);var opts=all.map(function(t){return'<option value="'+t+'">'+t+'</option>';}).join('');$('cls-teacher').innerHTML=opts;$('cls-asst').innerHTML='<option value="">없음</option>'+opts;$('cls-teacher').value=cls2?.teacher||'';$('cls-asst').value=cls2?.assistantTeacher||'';$('modal-class').style.display='flex';}
-async function saveClass(){var name=$('cls-name').value.trim();if(!name){toast('⚠️ 모듈명 필수');return;}loading(true);var id=$('cls-id').value;var cnt=id?0:classes.length;var data={name:name,teacher:$('cls-teacher').value,assistantTeacher:$('cls-asst').value,evalModule:$('cls-eval').value,sortOrder:id?(classes.find(function(c){return c.id===id;})?.sortOrder||0):cnt,updatedAt:new Date().toISOString()};if(id)await db.collection('classes').doc(id).update(data);else await db.collection('classes').add({...data,createdAt:new Date().toISOString()});await loadClasses();renderClasses();_fullyPopulated=false;closeM('class');loading(false);saveCacheDebounced();toast('✅ 저장됨');}
-async function deleteClass(){var id=$('cls-id').value;if(!id)return;var _cm=await showConfirm('삭제?',true);if(!_cm)return;loading(true);await db.collection('classes').doc(id).delete();await loadClasses();renderClasses();closeM('class');loading(false);saveCacheDebounced();toast('🗑 삭제됨');}
+async function saveClass(){var name=$('cls-name').value.trim();if(!name){toast('⚠️ 모듈명 필수');return;}loading(true);var id=$('cls-id').value;var cnt=id?0:classes.length;var data={name:name,teacher:$('cls-teacher').value,assistantTeacher:$('cls-asst').value,evalModule:$('cls-eval').value,sortOrder:id?(classes.find(function(c){return c.id===id;})?.sortOrder||0):cnt,updatedAt:new Date().toISOString()};if(id)await db.collection('classes').doc(id).update(data);else await db.collection('classes').add({...data,createdAt:new Date().toISOString()});await loadClasses();renderClasses();try{_renderClassRef();}catch(e){}_fullyPopulated=false;closeM('class');loading(false);saveCacheDebounced();toast('✅ 저장됨');}
+async function deleteClass(){var id=$('cls-id').value;if(!id)return;var _cm=await showConfirm('삭제?',true);if(!_cm)return;loading(true);await db.collection('classes').doc(id).delete();await loadClasses();renderClasses();try{_renderClassRef();}catch(e){}closeM('class');loading(false);saveCacheDebounced();toast('🗑 삭제됨');}
 
 // ══ MAKEUP ══
 function prevMakeupMonth(){makeupViewMonth--;if(makeupViewMonth<0){makeupViewMonth=11;makeupViewYear--;}renderMakeupCalendar();}
@@ -27853,7 +27855,7 @@ function renderTuitionTable(){
   el.innerHTML='<div style="font-size:13px;color:var(--txt3);margin-bottom:10px">교육비 기준표를 한눈에 확인할 수 있습니다. 수정은 <b>교육비 기준</b> 탭에서 하세요.</div>'
     +'<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px">'+thead+tbody+'</table></div>';
 }
-function switchRefTab(tab){if(_SET_TAB[tab]&&window._curView!=='settings'){window._setWant=tab;goto('settings');return;}if(tab!==currentRefTab&&!window._unsavedPass){var _ul=_unsavedList();if(_ul.length){_unsavedBubble(_ul,function(){_unsavedDiscard();window._unsavedPass=1;try{switchRefTab(tab);}finally{window._unsavedPass=0;}});return;}}if(_SET_TAB[tab]){_setGrp=_SET_TAB[tab];_setLast[_setGrp]=tab;}_ccTabVis();if(tab==='ccset'&&!_ccCanAny())tab='fees';if(tab==='hcset'&&!_ccCan('cc_plan'))tab='fees';if(tab==='goals'&&!_ccCan('cc_plan'))tab='fees';if(tab==='rwset'&&!_ccCan('cc_plan'))tab='fees';if(tab==='spset'&&!_ccCanSp())tab='fees';if(tab==='shop'&&!_ccCan('cc_plan'))tab='fees';currentRefTab=tab;['fees','tuitiontable','curriculum','eval','classes','guides','goals','ccset','hcset','rwset','spset','shop'].forEach(function(t){var btn=$('reftab-'+t);if(btn)btn.classList.toggle('active',t===tab);var pn=$('ref-panel-'+t);if(pn)pn.style.display=t===tab?'':'none';});if(tab==='fees')renderRefFees();else if(tab==='tuitiontable')renderTuitionTable();else if(tab==='curriculum')renderRefCurriculum();else if(tab==='eval')renderEvalModulesPage();else if(tab==='guides')renderRefGuides();else if(tab==='ccset')renderCcSet();else if(tab==='hcset')renderHcSet();else if(tab==='goals')renderLgSet();else if(tab==='rwset')renderRwSet();else if(tab==='spset')renderSpSet();else if(tab==='shop')renderShop();else if(tab==='classes'){var el=$('class-list-ref');if(el){if(!classes.length){el.innerHTML='<div class="empty"><div class="ei">🏫</div><div class="et">모듈이 없습니다</div></div>';}else{el.innerHTML=classes.map(function(cls2){var stuCount=students.filter(function(s){return s.classId===cls2.id;}).length;return'<div class="card" style="padding:14px;cursor:pointer;margin-bottom:10px" onclick="openClassModal(\''+cls2.id+'\')"><div style="display:flex;align-items:center;justify-content:space-between"><div><div style="font-size:14px;font-weight:700">'+cls2.name+'</div><div style="font-size:11px;color:var(--txt3);margin-top:2px">담임: '+(cls2.teacher||'-')+' · 학생: '+stuCount+'명</div></div><span class="badge bg-gray">'+(cls2.evalModule||'평가 없음')+'</span></div></div>';}).join('');}};}}
+function switchRefTab(tab){if(_SET_TAB[tab]&&window._curView!=='settings'){window._setWant=tab;goto('settings');return;}if(tab!==currentRefTab&&!window._unsavedPass){var _ul=_unsavedList();if(_ul.length){_unsavedBubble(_ul,function(){_unsavedDiscard();window._unsavedPass=1;try{switchRefTab(tab);}finally{window._unsavedPass=0;}});return;}}if(_SET_TAB[tab]){_setGrp=_SET_TAB[tab];_setLast[_setGrp]=tab;}_ccTabVis();if(tab==='ccset'&&!_ccCanAny())tab='fees';if(tab==='hcset'&&!_ccCan('cc_plan'))tab='fees';if(tab==='goals'&&!_ccCan('cc_plan'))tab='fees';if(tab==='rwset'&&!_ccCan('cc_plan'))tab='fees';if(tab==='spset'&&!_ccCanSp())tab='fees';if(tab==='shop'&&!_ccCan('cc_plan'))tab='fees';currentRefTab=tab;['fees','tuitiontable','curriculum','eval','classes','guides','goals','ccset','hcset','rwset','spset','shop'].forEach(function(t){var btn=$('reftab-'+t);if(btn)btn.classList.toggle('active',t===tab);var pn=$('ref-panel-'+t);if(pn)pn.style.display=t===tab?'':'none';});if(tab==='fees')renderRefFees();else if(tab==='tuitiontable')renderTuitionTable();else if(tab==='curriculum')renderRefCurriculum();else if(tab==='eval')renderEvalModulesPage();else if(tab==='guides')renderRefGuides();else if(tab==='ccset')renderCcSet();else if(tab==='hcset')renderHcSet();else if(tab==='goals')renderLgSet();else if(tab==='rwset')renderRwSet();else if(tab==='spset')renderSpSet();else if(tab==='shop')renderShop();else if(tab==='classes')_renderClassRef();}
 // ── 운영안 Firestore 연동 ──────────────────────────────
 var _opGuides = null; // Firestore에서 불러온 운영안 목록
 var _opGuidesLoaded = false;
@@ -29634,7 +29636,7 @@ function renderEvalModulesPage(){
       var items=sec.items.map(function(it){return'<span style="font-size:11px;background:var(--surface2);padding:2px 8px;border-radius:10px">'+it.label+'</span>';}).join('');
       return '<div style="margin-bottom:6px"><div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:3px">'+sec.title+'</div><div style="display:flex;flex-wrap:wrap;gap:3px">'+items+'</div></div>';
     }).join('');
-    html+='<div class="card" style="padding:14px;margin-bottom:10px">'
+    html+='<div class="card em-card" data-k="'+_emEsc(key)+'" style="padding:14px;margin-bottom:10px;transition:box-shadow .3s">'
       +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">'
       +'<strong style="font-size:15px">'+_emEsc(mod.label)+'</strong><span class="badge '+(isBuiltIn?'bg-gray':'bg-mint')+'">'+(isBuiltIn?'기본':'사용자')+'</span>'
       +'<div style="display:flex;gap:4px;margin-left:4px">'
@@ -29708,6 +29710,7 @@ async function saveEvalModule(existingKey){
   var label=$('em-label').value.trim();
   if(!label){toast('모듈 이름을 입력하세요');return;}
   var key=existingKey||label.toUpperCase().replace(/\s+/g,'_');
+  if(!existingKey&&EVAL_MODULES[key]){toast('⚠️ 같은 이름의 모듈('+EVAL_MODULES[key].label+')이 이미 있어요. 다른 이름을 써 주세요',4000);return;}   // 새로 만들 때 기존 모듈을 덮어쓰지 않게
   // Get existing module to preserve item keys
   var prevMod=EVAL_MODULES[key];
   var prevKeyMap={};
@@ -29766,7 +29769,11 @@ async function saveEvalModule(existingKey){
   loading(false);
   document.querySelector('.mo:last-child')?.remove();
   renderEvalModulesPage();
-  toast('✅ 평가 모듈 저장됨');
+  try{   // 저장한 모듈로 화면을 옮기고 잠깐 강조해요 (새 모듈은 목록 맨 아래에 붙어요)
+    var _c=[].slice.call(document.querySelectorAll('#eval-modules-area .em-card')).filter(function(c){return c.dataset.k===key;})[0];
+    if(_c){_c.scrollIntoView({behavior:'smooth',block:'center'});_c.style.boxShadow='0 0 0 3px #10b981';setTimeout(function(){_c.style.boxShadow='';},2500);}
+  }catch(e){}
+  toast('✅ 평가 모듈 저장됨: '+label);
 }
 async function deleteEvalModule(key){
   var _cm=await showConfirm(EVAL_MODULES[key]?.label+' 모듈을 삭제할까요?',true);if(!_cm)return;
