@@ -355,7 +355,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1209-c</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1209-d</div>
   </div>
 </div>
 
@@ -1415,6 +1415,7 @@ function render(){
     curSec=f<0?0:f;
   }
   if(curSec>=S.secs.length)curSec=0;
+  if(!S.reopenChk&&S.gotLog&&S.gotChk&&S.secs.length){S.reopenChk=true;try{_reopenStale();}catch(e){console.warn(e);}}   // 1209-d: 로그인했는데 '마쳤어요'로 남아 있고 안 한 구역이 있으면 다시 열어요
   // 탭
   var curDone=S.secs[curSec]&&_passed(S.secs[curSec]);   // 검사 받기는 호출만 눌렀으면 다음으로 갈 수 있어요
   var nextIdx=-1;
@@ -1630,9 +1631,20 @@ function _secMs(sec,s,e){   // s~e 사이에 멈춰 있던 시간 (전체 멈춤
   return t;
 }
 // 구역 오른편 ▶ 시작: 이 버튼을 누른 순간부터가 이 구역의 공부 시간이에요 (앞 구역이 끝난 뒤 쉬거나 준비한 시간은 들어가지 않아요)
+// 1209-d: 기록에는 '모두 마침(fin)'인데 실제로는 안 끝난 구역이 남아 있으면(진도가 바뀌었거나 옛 기록) 다시 열어요. 그러지 않으면 ▶ 시작이 아무 반응이 없어요
+function _reopenStale(){
+  if(!S||!LOG.fin||S.noPlan||!S.secs.length||S.secs.every(secOk))return false;
+  var del=firebase.firestore.FieldValue.delete(),u={date:S.date,studentId:S.sid,studentName:S.name,fin:del,pl:String(S.lvl||'')+'|'+String(S.pg0||''),ho:true,hold:{lv:String(S.lvl||''),pg:String(S.pg0||''),at:Date.now()}};
+  if(S.sess===2)u.sess=2;
+  LOG.fin=false;S.finished=false;S.reopenChk=true;LOG.pl=u.pl;
+  try{if($('sDone').classList.contains('on'))show('sMain');rwClose();}catch(e){}
+  logRef().set(u,{merge:true}).catch(function(e){console.warn(e);});
+  return true;
+}
 function secStart(){
   initAudio();
-  if(!S||!S.gotLog||LOG.fin)return;
+  if(!S||!S.gotLog)return;
+  if(LOG.fin&&!_reopenStale())return;
   var sec=S.secs[curSec],ts=_tsOf(sec),te=sec&&sec.items.filter(function(i){return i.role==='te';})[0];
   if(!sec||!sec.tm||!ts)return;
   if(LOG.e[ts.id]){toast(te&&LOG.e[te.id]?'이 구역은 끝났어요':'이미 시작했어요. 멈추려면 시계 옆 ⏸ 를 눌러요');return;}
@@ -2385,7 +2397,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1209-c";
+var APP_BUILD="1209-d";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
