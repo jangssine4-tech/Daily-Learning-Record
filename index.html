@@ -2199,7 +2199,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1210-d";
+var APP_BUILD="1210-e";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14534,7 +14534,7 @@ function _pdProfile(s){
   }
   var pf={v:PD_VER,on:true,name:s.name||'',grade:s.grade||'',lv:lv,pg:pg,sibs:_pdSibs(s),upd:Date.now()};
   try{pf.sched=_pdSched(s);}catch(e){}
-  try{if(window._pdNc)pf.nc=window._pdNc;}catch(e){}   // 새로 만든 링크에도 게시 중인 가정통신문을 넣어요
+  try{if(window._pdNc)pf.nc=ntcForStudent(window._pdNc,s.id);}catch(e){}   // 새로 만든 링크에도 게시 중인 가정통신문을 넣어요
   try{if(window._lg)pf.goal=_lgFor(lv,pg);}catch(e){}
   if(window._pdAc){var D2=firebase.firestore.FieldValue.delete(),a=window._pdAc;pf.ac={ph:a.ph||D2,kk:a.kk||D2,hr:a.hr||D2,nt:a.nt};}
   return pf;
@@ -36812,7 +36812,7 @@ async function ntcSave(silent){
   try{
     var col=db.collection('notices'),ref=n.id?col.doc(n.id):col.doc(),now=Date.now();
     if(!n.createdAt)n.createdAt=now;n.updatedAt=now;
-    var data=JSON.parse(JSON.stringify({title:n.title,tpl:n.tpl||'notice',theme:n.theme||'navy',academy:n.academy||'',badge:n.badge||'',sub:n.sub||'',footerNote:n.footerNote||'',blocks:n.blocks||[],createdAt:n.createdAt,updatedAt:n.updatedAt,by:(currentUser&&currentUser.name)||'',pub:!!n.pub,pubAt:n.pubAt||0}));
+    var data=JSON.parse(JSON.stringify({title:n.title,tpl:n.tpl||'notice',theme:n.theme||'navy',academy:n.academy||'',badge:n.badge||'',sub:n.sub||'',footerNote:n.footerNote||'',blocks:n.blocks||[],createdAt:n.createdAt,updatedAt:n.updatedAt,by:(currentUser&&currentUser.name)||'',pub:!!n.pub,pubAt:n.pubAt||0,pubTo:Array.isArray(n.pubTo)?n.pubTo:null}));
     await ref.set(data);n.id=ref.id;NTC.dirty=false;
     var c=JSON.parse(JSON.stringify(n)),k=NTC.list.findIndex(function(x){return x.id===n.id;});
     if(k>=0)NTC.list[k]=c;else NTC.list.unshift(c);
@@ -36829,12 +36829,12 @@ function ntcRenderBox(){
   root.innerHTML='<div style="overflow-y:auto;flex:1;padding:14px 16px">'
     +(NTC.loaded?'':'<div style="font-size:12px;color:var(--txt3);padding:8px 0">불러오는 중입니다…</div>')
     +(NTC.loaded&&!NTC.list.length?'<div style="font-size:13px;color:var(--txt2);padding:30px 0;text-align:center">저장한 가정통신문이 없습니다. 「작성」 탭에서 만들어 저장해 주십시오.</div>':'')
-    +NTC.list.map(function(n){return '<div class="ntc-boxrow"><div style="flex:1;min-width:180px"><div style="font-size:14px;font-weight:700;color:var(--navy)">'+_bcEsc(n.title||'(제목 없음)')+'</div><div style="font-size:11px;color:var(--txt3);margin-top:2px">'+tn(n.tpl)+' · 수정 '+fd(n.updatedAt)+(n.pub?' · <b style="color:#0f9d7a">📲 학부모 앱 게시 중</b>':'')+'</div></div>'
+    +NTC.list.map(function(n){return '<div class="ntc-boxrow"><div style="flex:1;min-width:180px"><div style="font-size:14px;font-weight:700;color:var(--navy)">'+_bcEsc(n.title||'(제목 없음)')+'</div><div style="font-size:11px;color:var(--txt3);margin-top:2px">'+tn(n.tpl)+' · 수정 '+fd(n.updatedAt)+(n.pub?' · <b style="color:#0f9d7a">📲 학부모 앱 게시 중'+(Array.isArray(n.pubTo)?' ('+n.pubTo.length+'명)':'')+'</b>':'')+'</div></div>'
       +'<button class="btn btn-green btn-sm" onclick="ntcOpen(\''+n.id+'\')">열기</button><button class="btn btn-outline btn-sm" onclick="ntcDup(\''+n.id+'\')">복제</button><button class="btn btn-outline btn-sm" style="color:#dc2626" onclick="ntcRemove(\''+n.id+'\')">삭제</button></div>';}).join('')
     +(NTC.loaded?'<div style="font-size:11px;color:var(--txt3);padding:8px 0">최근 20건까지 표시합니다.</div>':'')+'</div>';
 }
 function ntcOpen(id){var n=NTC.list.filter(function(x){return x.id===id;})[0];if(!n)return;NTC.cur=JSON.parse(JSON.stringify(n));NTC.dirty=false;NTC.pubDirty=false;NTC.pane='edit';ntcTab('write');}
-function ntcDup(id){var n=NTC.list.filter(function(x){return x.id===id;})[0];if(!n)return;var c=JSON.parse(JSON.stringify(n));c.id=null;c.createdAt=0;c.updatedAt=0;c.pub=false;c.pubAt=0;NTC.pubDirty=false;c.title=(c.title||'')+' (복사)';NTC.cur=c;NTC.dirty=true;NTC.pane='edit';ntcTab('write');ntcState('저장 전 (💾를 눌러 주십시오)');}
+function ntcDup(id){var n=NTC.list.filter(function(x){return x.id===id;})[0];if(!n)return;var c=JSON.parse(JSON.stringify(n));c.id=null;c.createdAt=0;c.updatedAt=0;c.pub=false;c.pubAt=0;c.pubTo=null;NTC.pubDirty=false;c.title=(c.title||'')+' (복사)';NTC.cur=c;NTC.dirty=true;NTC.pane='edit';ntcTab('write');ntcState('저장 전 (💾를 눌러 주십시오)');}
 async function ntcRemove(id){
   if(!(await showConfirm('이 가정통신문을 삭제하시겠습니까?','삭제','취소',true)))return;
   try{await db.collection('notices').doc(id).delete();NTC.list=NTC.list.filter(function(x){return x.id!==id;});if(NTC.cur&&NTC.cur.id===id)NTC.cur=null;ntcRenderBox();toast('🗑 삭제했습니다');}
@@ -36845,31 +36845,112 @@ async function ntcRemove(id){
    게시: config/parentNotices {list: 최근 3건} 에 저장하고, 링크가 있는 학생의 parentDigest/{토큰}.nc 에 같은 목록을 넣습니다 (학원 공지와 같은 방식).
    읽음: 학부모 앱이 noticeReads/{통신문번호}_{토큰} 문서를 한 번 만듭니다. 현황은 이 문서를 학생별로 확인합니다. */
 function ntcTargets(){return (students||[]).filter(function(s){return s.parentToken&&s.status!=='퇴원';});}
+/* 대상이 정해진 통신문은 config 목록에만 to(학생 번호 목록)를 두고, 학부모 앱 문서에는 해당 학생의 것만 to 없이 넣습니다 */
+function ntcForStudent(list,sid){
+  return (list||[]).filter(function(x){return x&&(!Array.isArray(x.to)||x.to.indexOf(sid)>=0);}).map(function(x){var c=Object.assign({},x);delete c.to;return c;});
+}
+function ntcAudience(n){
+  var tg=ntcTargets();
+  return Array.isArray(n&&n.pubTo)?tg.filter(function(s){return n.pubTo.indexOf(s.id)>=0;}):tg;
+}
 function ntcPackParent(n){
-  return JSON.parse(JSON.stringify({i:n.id,t:String(n.title||'').slice(0,80),at:Date.now(),th:n.theme||'navy',ac:String(n.academy||'').slice(0,60),bd:String(n.badge||'').slice(0,60),sb:String(n.sub||'').slice(0,500),fn:String(n.footerNote||'').slice(0,600),b:n.blocks||[]}));
+  return JSON.parse(JSON.stringify({to:Array.isArray(n.pubTo)?n.pubTo:undefined,i:n.id,t:String(n.title||'').slice(0,80),at:Date.now(),th:n.theme||'navy',ac:String(n.academy||'').slice(0,60),bd:String(n.badge||'').slice(0,60),sb:String(n.sub||'').slice(0,500),fn:String(n.footerNote||'').slice(0,600),b:n.blocks||[]}));
 }
 function ntcPubUi(){
   var n=NTC.cur,b=$('ntc-pubbtn'),r=$('ntc-readbtn');if(!b||!n)return;
   var on=!!n.pub&&!NTC.pubDirty;
-  b.textContent=!n.pub?'📲 학부모 앱에 게시':(NTC.pubDirty?'📲 수정 내용 다시 게시':'✅ 게시 중');
+  b.textContent=!n.pub?'📲 학부모 앱에 게시':(NTC.pubDirty?'📲 수정 내용 다시 게시':'✅ 게시 중'+(Array.isArray(n.pubTo)?' ('+n.pubTo.length+'명)':''));
   b.style.borderColor=on?'#0f9d7a':'';b.style.color=on?'#0f9d7a':'';
   if(r)r.style.display=n.pub?'':'none';
 }
 async function ntcPush(list){
   await db.collection('config').doc('parentNotices').set({list:list,updatedAt:Date.now()});
   window._pdNc=list;
-  var tg=ntcTargets(),fail=0,upd={nc:list};
+  var tg=ntcTargets(),fail=0;
   for(var i=0;i<tg.length;i+=10){
-    await Promise.all(tg.slice(i,i+10).map(function(s){return db.collection('parentDigest').doc(s.parentToken).update(upd).catch(function(e){if(!(e&&e.code==='not-found'))fail++;});}));
+    await Promise.all(tg.slice(i,i+10).map(function(s){return db.collection('parentDigest').doc(s.parentToken).update({nc:ntcForStudent(list,s.id)}).catch(function(e){if(!(e&&e.code==='not-found'))fail++;});}));
   }
   return {n:tg.length,fail:fail};
+}
+/* 게시 대상 선택 창: 학년·단계 묶음, 이름 검색, 개별 체크 */
+function ntcPubDlg(n,tg){
+  return new Promise(function(resolve){
+    var A=_bcEsc,all=tg.slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''),'ko');});
+    var on={},pre=n.pub?(Array.isArray(n.pubTo)?n.pubTo:all.map(function(s){return s.id;})):[];
+    pre.forEach(function(id){on[id]=1;});
+    var gr={},lv={};
+    all.forEach(function(s){
+      var g=s.grade||'';if(g){(gr[g]=gr[g]||[]).push(s.id);}
+      var c='';try{c=getLevelCategory(getStudentLevel(s))||'';}catch(e){}
+      if(c){(lv[c]=lv[c]||[]).push(s.id);}
+    });
+    var gOrd=['초1','초2','초3','초4','초5','초6','중1','중2','중3','고1','고2','고3'];
+    var gk=Object.keys(gr).sort(function(a,b){var x=gOrd.indexOf(a),y=gOrd.indexOf(b);return (x<0?99:x)-(y<0?99:y);});
+    var lk=Object.keys(lv).sort(function(a,b){return String(a).localeCompare(String(b),'ko');});
+    var q='',old=$('modal-ntcpub');if(old)old.remove();
+    var m=document.createElement('div');m.id='modal-ntcpub';m.className='mo';m.dataset.dynamic='1';m.style.display='flex';
+    var chipCss='display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border:1px solid var(--border);border-radius:16px;font-size:12px;font-weight:600;cursor:pointer;background:var(--surface);color:var(--txt2);margin:0 4px 6px 0;user-select:none';
+    var chipOn='background:var(--navy);color:#fff;border-color:var(--navy)';
+    m.innerHTML='<div class="ms" style="max-width:480px;width:94vw;max-height:90vh;display:flex;flex-direction:column">'
+      +'<div class="mt">📲 학부모 앱 게시 대상</div>'
+      +'<div style="font-size:12px;color:var(--txt2);line-height:1.6;margin:2px 0 8px">「'+A(n.title)+'」을(를) 볼 학생을 선택해 주십시오. 처음에는 본인 자녀나 테스트용 학생 1명만 선택해서 확인해 보시기를 권합니다.</div>'
+      +'<div id="npd-chips" style="margin-bottom:4px"></div>'
+      +'<input id="npd-q" class="fi" placeholder="이름 검색" style="margin:2px 0 6px">'
+      +'<div id="npd-list" style="flex:1;min-height:120px;max-height:36vh;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:2px 10px"></div>'
+      +'<div id="npd-sum" style="font-size:13px;font-weight:800;margin:10px 0 2px;color:var(--navy)"></div>'
+      +'<div style="font-size:11px;color:var(--txt3);margin-bottom:8px">전체를 선택하면 이후 새로 링크를 받는 학부모에게도 표시됩니다.</div>'
+      +'<div style="display:flex;gap:8px"><button class="btn btn-outline" style="flex:1" id="npd-cancel">취소</button><button class="btn btn-green" style="flex:2" id="npd-ok"></button></div></div>';
+    document.body.appendChild(m);
+    function ids(){return all.filter(function(s){return on[s.id];}).map(function(s){return s.id;});}
+    function grp(list){return {n:list.length,full:list.length>0&&list.every(function(id){return on[id];})};}
+    function paint(){
+      var ch='<span class="npd-c" data-k="all" style="'+chipCss+(grp(all.map(function(s){return s.id;})).full?';'+chipOn:'')+'">전체 '+all.length+'</span>'
+        +'<span class="npd-c" data-k="none" style="'+chipCss+'">선택 해제</span>';
+      if(gk.length)ch+='<div style="font-size:11px;color:var(--txt3);margin:4px 0 4px">학년</div>'+gk.map(function(k){return '<span class="npd-c" data-k="g:'+A(k)+'" style="'+chipCss+(grp(gr[k]).full?';'+chipOn:'')+'">'+A(k)+' '+gr[k].length+'</span>';}).join('');
+      if(lk.length)ch+='<div style="font-size:11px;color:var(--txt3);margin:4px 0 4px">단계</div>'+lk.map(function(k){return '<span class="npd-c" data-k="l:'+A(k)+'" style="'+chipCss+(grp(lv[k]).full?';'+chipOn:'')+'">'+A(k)+' '+lv[k].length+'</span>';}).join('');
+      $('npd-chips').innerHTML=ch;
+      var rows=all.filter(function(s){return !q||String(s.name||'').indexOf(q)>=0;});
+      $('npd-list').innerHTML=rows.length?rows.map(function(s){
+        var lvn='';try{lvn=getStudentLevel(s)||'';}catch(e){}
+        return '<label style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer"><input type="checkbox" class="npd-s" data-id="'+A(s.id)+'"'+(on[s.id]?' checked':'')+' style="width:18px;height:18px"><span style="flex:1;font-size:13px;font-weight:600">'+A(s.name)+'</span><span style="font-size:11px;color:var(--txt3)">'+A((s.grade||'')+(lvn?' · '+lvn:''))+'</span></label>';
+      }).join(''):'<div style="font-size:12px;color:var(--txt3);padding:10px 0">검색 결과가 없습니다.</div>';
+      var c=ids().length,full=c===all.length;
+      $('npd-sum').textContent=c?(full?'전체 '+c+'명에게 게시':'선택 '+c+'명 / 링크 있는 학부모 '+all.length+'명'):'대상을 선택해 주십시오';
+      var ok=$('npd-ok');ok.textContent=c?((n.pub?'게시 반영':'게시')+' ('+c+'명)'):'게시';ok.disabled=!c;ok.style.opacity=c?'':'.5';
+    }
+    function setG(list,val){list.forEach(function(id){if(val)on[id]=1;else delete on[id];});}
+    function done(v){m.remove();resolve(v);}
+    m.addEventListener('click',function(e){
+      var t=e.target;
+      if(t===m){done(null);return;}
+      var c=t.closest&&t.closest('.npd-c');
+      if(c){
+        var k=c.dataset.k,list=null;
+        if(k==='none'){on={};paint();return;}
+        if(k==='all')list=all.map(function(s){return s.id;});
+        else if(k.indexOf('g:')===0)list=gr[k.slice(2)];
+        else if(k.indexOf('l:')===0)list=lv[k.slice(2)];
+        if(list){setG(list,!grp(list).full);paint();}
+      }
+    });
+    m.addEventListener('change',function(e){var t=e.target;if(t&&t.classList.contains('npd-s')){if(t.checked)on[t.dataset.id]=1;else delete on[t.dataset.id];paint2();}});
+    function paint2(){   // 체크 변경 시에는 목록을 다시 그리지 않고 묶음 표시와 합계만 갱신합니다
+      var keep=$('npd-list').scrollTop;paint();$('npd-list').scrollTop=keep;
+    }
+    $('npd-q').addEventListener('input',function(){q=this.value.trim();paint();});
+    $('npd-cancel').onclick=function(){done(null);};
+    $('npd-ok').onclick=function(){var v=ids();if(!v.length)return;done(v.length===all.length?'all':v);};
+    paint();
+  });
 }
 async function ntcPublish(){
   var n=NTC.cur;if(!n)return;
   if(!(n.title||'').trim()){toast('⚠️ 제목을 입력해 주십시오');return;}
   var tg=ntcTargets();
   if(!tg.length){toast('⚠️ 학부모 앱 링크가 발급된 학생이 없습니다. 학생 정보에서 링크를 먼저 만들어 주십시오',5000);return;}
-  if(!(await showConfirm('「'+n.title+'」을(를) 학부모 앱에 게시하시겠습니까? 링크가 있는 학부모 '+tg.length+'명의 앱에 표시됩니다.','게시','취소')))return;
+  var sel=await ntcPubDlg(n,tg);   // 선택한 학생 번호 목록 / 'all' / null(취소)
+  if(!sel)return;
+  n.pubTo=(sel==='all')?null:sel;
   await ntcSave(true);if(!n.id){return;}
   var item=ntcPackParent(n);
   if(JSON.stringify(item).length>40000){toast('⚠️ 내용이 너무 깁니다. 블록을 줄여 주십시오',5000);return;}
@@ -36879,7 +36960,7 @@ async function ntcPublish(){
     list=list.filter(function(x){return x&&x.i!==n.id;});list.unshift(item);list=list.slice(0,3);   // 학부모 앱에는 최근 3건만 둡니다
     var r=await ntcPush(list);
     n.pub=true;n.pubAt=item.at;NTC.pubDirty=false;await ntcSave(true);ntcPubUi();
-    toast(r.fail?('⚠️ '+r.fail+'명에게는 반영하지 못했습니다'):('✅ 학부모 '+r.n+'명의 앱에 게시했습니다'),4000);
+    var cnt=Array.isArray(n.pubTo)?ntcAudience(n).length:r.n;toast(r.fail?('⚠️ '+r.fail+'명에게는 반영하지 못했습니다'):('✅ 학부모 '+cnt+'명의 앱에 게시했습니다'),4000);
   }catch(e){console.error(e);toast('❌ 게시에 실패했습니다 — '+((e&&e.message)||e),5000);}
   finally{loading(false);}
 }
@@ -36890,7 +36971,7 @@ async function ntcUnpublish(){
   loading(true);
   try{
     var d=await db.collection('config').doc('parentNotices').get(),list=((d.exists&&d.data().list)||[]).filter(function(x){return x&&x.i!==n.id;});
-    await ntcPush(list);n.pub=false;n.pubAt=0;NTC.pubDirty=false;await ntcSave(true);ntcPubUi();toast('🗑 학부모 앱에서 내렸습니다');
+    await ntcPush(list);n.pub=false;n.pubAt=0;n.pubTo=null;NTC.pubDirty=false;await ntcSave(true);ntcPubUi();toast('🗑 학부모 앱에서 내렸습니다');
   }catch(e){console.error(e);toast('❌ 내리기에 실패했습니다 — '+((e&&e.message)||e),5000);}
   finally{loading(false);}
 }
@@ -36900,7 +36981,7 @@ function ntcClip(t,ok){
 }
 async function ntcReadStatus(){
   var n=NTC.cur;if(!n||!n.id||!n.pub)return;
-  var tg=ntcTargets();if(!tg.length){toast('학부모 앱 링크가 발급된 학생이 없습니다');return;}
+  var tg=ntcAudience(n);if(!tg.length){toast('게시 대상 중 학부모 앱 링크가 있는 학생이 없습니다');return;}
   loading(true);var got={},err=null;
   try{
     for(var i=0;i<tg.length;i+=10){
@@ -36918,7 +36999,7 @@ async function ntcReadStatus(){
   m.onclick=function(e){if(e.target===m)m.remove();};
   m.innerHTML='<div class="ms" style="max-width:460px;width:94vw;max-height:86vh;overflow-y:auto"><div class="mt">👀 읽음 현황 · '+A(n.title)+'</div>'
     +'<div style="font-size:15px;font-weight:800;margin:4px 0 4px">읽음 '+rd.length+' / '+tg.length+'명 <span style="font-size:12px;color:var(--txt3);font-weight:600">('+pct+'%)</span></div>'
-    +(nolink?'<div style="font-size:11px;color:var(--txt3);margin-bottom:8px">링크가 없는 재원생 '+nolink+'명은 제외했습니다.</div>':'')
+    +(Array.isArray(n.pubTo)?'<div style="font-size:11px;color:var(--txt3);margin-bottom:4px">게시 대상으로 선택한 학생만 집계합니다.</div>':(nolink?'<div style="font-size:11px;color:var(--txt3);margin-bottom:8px">링크가 없는 재원생 '+nolink+'명은 제외했습니다.</div>':''))
     +'<div class="sec">아직 읽지 않음 ('+un.length+')</div>'
     +(un.length?un.map(function(s){return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)"><span style="flex:1;font-size:13px;font-weight:600">'+A(s.name)+'</span><button class="btn btn-outline btn-sm" data-sid="'+A(s.id)+'" onclick="ntcRemind(this.dataset.sid)">안내 문구 복사</button></div>';}).join(''):'<div style="font-size:12px;color:var(--txt3);padding:6px 0">모두 읽었습니다.</div>')
     +'<div class="sec">읽음 ('+rd.length+')</div>'
