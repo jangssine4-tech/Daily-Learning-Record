@@ -387,7 +387,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1210-a</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1210-b</div>
   </div>
 </div>
 
@@ -1013,7 +1013,7 @@ function logout(){
   try{rwClose();RW.prev=null;}catch(e){}
   if(S){try{
     var lu={fl:flagsDoc(true)};if(!LOG.endAt)lu.endAt=Date.now();
-    if(!LOG.fin&&!_atPc&&S.secs.length&&S.secs.every(secOk)&&_didToday()){lu.fin=true;lu.fz={w:'lo',n:S.secs.length,d:S.secs.filter(secOk).length,pg:String(S.pg0||''),at:Date.now()};lu.ho=firebase.firestore.FieldValue.delete();lu.hold=firebase.firestore.FieldValue.delete();}   // 모두 마쳤는데 표시만 안 된 경우
+    if(!LOG.fin&&!_atPc&&S.secs.length&&S.secs.every(secOk)&&_didToday()){lu.fin=true;lu.fz={w:'lo',n:S.secs.length,d:S.secs.filter(secOk).length,pg:String(S.pg0||''),at:Date.now()};try{var _rl2=_rawLP();if(_rl2.pg)lu.fpl={lv:String(_rl2.lv||''),pg:String(_rl2.pg)};}catch(e){}lu.ho=firebase.firestore.FieldValue.delete();lu.hold=firebase.firestore.FieldValue.delete();}   // 모두 마쳤는데 표시만 안 된 경우
     else if(!LOG.fin&&!_atPc){
       // 다 마치지 못하고 나갔어요: ① 공부 시간을 멈춤 상태로 두고(선생님 일지에도 '멈춤 중'으로 보여요) ② 다음 수업 진도를 넘기지 않게 표시해요
       // (체크한 내용은 누를 때마다 이미 저장돼 있고, 다음 수업에 '이어받기'로 다시 채워져요)
@@ -1485,7 +1485,7 @@ function render(){
       }
     }
     // 구역의 '끝'은 마지막 항목까지 하면 자동으로 눌려요 (직접 눌러도 돼요)
-    var _rvT='';try{_rvT=_ccRevShort(_ccRevScope(S.plan,LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:'')));}catch(e){}
+    var _rvT='';try{_rvT=_ccRevShort(_ccRevScope(S.plan,_effLP().pg));}catch(e){}
     h+='<div class="now">'+(sec.grp?esc(sec.grp):'지금 단계')+'</div><div class="sttw"><div class="stt">'+esc(_hdTitle(sec))+'</div>'+_tb+((_rvT&&sec.k!=='hw'&&!/수업 준비/.test(String(sec.title||'')))?'<span class="rgp">'+esc(_rvT)+'</span>':'')+'<div class="sttr"><div class="tmrw" id="tmrw" style="display:none"><div class="tmr" id="tmr"></div><button class="tpz" id="tpz" onclick="secPause()"></button></div></div></div>';
     sec.items.forEach(function(it,ii){if(it.role)return;var _ih=itemHtml(it,curSec,ii);if(it.t!=='call'?_orderLocked(sec,it,true):!!_prevCall(sec,it))_ih=_ih.replace(/^(<\w+ class=")/,'$1lk ');h+=_ih;});
   }
@@ -1547,10 +1547,13 @@ function reportNoPlan(){
   LOG.np=v;
   logRef().set(u,{merge:true}).catch(function(e){console.warn(e);});
 }
+// 지금 점검 화면이 따르는 단계·진도. 모두 마친 뒤에는 '마칠 때의 진도(fpl)'로 고정해서, 나중에 일지 진도가 바뀌어도 체크한 기록이 다른 계획표로 읽혀 풀려 보이지 않게 해요
+function _rawLP(){return {lv:LOG.lv||S.lvl,pg:LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:'')};}
+function _effLP(){var f=(LOG.fin&&LOG.fpl&&LOG.fpl.pg)?LOG.fpl:null;return f?{lv:f.lv||S.lvl,pg:f.pg}:_rawLP();}
 // 오늘 일지의 단계·진도에 맞는 점검 항목 (계획표 기준). 맞는 계획표가 없으면 안내를 띄워요
 function applySecs(){
   var t=null;
-  try{t=ccResolve(S.plan,LOG.lv||S.lvl,LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:''));}catch(e){}
+  try{var _lp=_effLP();t=ccResolve(S.plan,_lp.lv,_lp.pg);}catch(e){}
   var secs=normTpl(t);
   try{secs=_ccSoApply(secs,S.data&&S.data.so);}catch(e){console.warn(e);}   // 이 학생만 바꾼 구역 순서
   S.noPlan=!secs.length;
@@ -1784,7 +1787,7 @@ function paintBar(){
       sw.style.display='inline-flex';
     }else{sw.style.display='none';sw.dataset.h='';}
   }
-  var lv=[LOG.lv||S.lvl,LOG.pg||((!LOG.lv||LOG.lv===S.lvl)?S.pg0:'')].filter(function(x){return x&&String(x).trim();}).join(' · '),el=$('hLv');
+  var _lp2=_effLP(),lv=[_lp2.lv,_lp2.pg].filter(function(x){return x&&String(x).trim();}).join(' · '),el=$('hLv');
   if(el){el.textContent=lv;el.style.display=lv?'inline-flex':'none';}
   var st=_t0(),en=LOG.endAt;
   $('tStart').textContent=st?hm(st):'--:--';
@@ -2322,7 +2325,7 @@ function finishAll(){
   pcClose();
   $('dName').textContent=S.name+', 수고했어요';
   if(!LOG.endAt){LOG.endAt=Date.now();}
-  try{var _fu={fz:{w:'fa',n:S.secs.length,d:S.secs.filter(secOk).length,pg:String(S.pg0||''),at:Date.now()},endAt:LOG.endAt,fin:true,ho:firebase.firestore.FieldValue.delete(),hold:firebase.firestore.FieldValue.delete()};if(_psOpen()){_fu.ps=_psClosed();LOG.ps=_fu.ps;}try{var _q=ccqBuild(true);if(_q)_fu.ccq=_q;}catch(e){}logRef().set(_fu,{merge:true});}catch(e){}
+  try{var _fu={fz:{w:'fa',n:S.secs.length,d:S.secs.filter(secOk).length,pg:String(S.pg0||''),at:Date.now()},endAt:LOG.endAt,fin:true,ho:firebase.firestore.FieldValue.delete(),hold:firebase.firestore.FieldValue.delete()};try{var _rl=_rawLP();if(_rl.pg){_fu.fpl={lv:String(_rl.lv||''),pg:String(_rl.pg)};LOG.fpl=_fu.fpl;}}catch(e){}if(_psOpen()){_fu.ps=_psClosed();LOG.ps=_fu.ps;}try{var _q=ccqBuild(true);if(_q)_fu.ccq=_q;}catch(e){}logRef().set(_fu,{merge:true});}catch(e){}
   try{leftSave(false);}catch(e){console.warn(e);}   // fin: 이 회차 점검을 모두 마침
   try{pdNow({t1:LOG.endAt,fin:true});}catch(e){}
   show('sDone');
@@ -2524,7 +2527,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1210-a";
+var APP_BUILD="1210-b";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
