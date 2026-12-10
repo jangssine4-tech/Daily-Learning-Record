@@ -2198,7 +2198,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1211-a";
+var APP_BUILD="1211-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -36830,12 +36830,14 @@ function ntcRenderWrite(){
   var n=NTC.cur;
   if(!n){
     root.innerHTML='<div style="overflow-y:auto;flex:1"><div style="padding:16px 16px 0;font-size:12px;color:var(--txt2)">만들 가정통신문의 종류를 선택해 주십시오. 선택 후 내용을 자유롭게 고칠 수 있습니다.</div><div class="ntc-tpls">'
-      +NTC_TPLS.map(function(t){return '<button type="button" class="ntc-tpl" onclick="ntcNew(\''+t.k+'\')"><div class="ic">'+t.ic+'</div><b>'+t.n+'</b><span>'+t.d+'</span></button>';}).join('')+'</div></div>';
+      +NTC_TPLS.map(function(t){return '<button type="button" class="ntc-tpl" onclick="ntcNew(\''+t.k+'\')"><div class="ic">'+t.ic+'</div><b>'+t.n+'</b><span>'+t.d+'</span></button>';}).join('')+'</div><div id="ntc-my" style="padding:6px 0 24px"></div></div>';
+    ntcMyPaint();ntcMyLoad().then(ntcMyPaint);
     return;
   }
   root.innerHTML='<div class="ntc-bar">'
     +'<button class="btn btn-outline btn-sm" onclick="ntcBack()">← 템플릿</button>'
     +'<button class="btn btn-green btn-sm" onclick="ntcSave()">💾 저장</button><span class="ntc-state" id="ntc-state">'+(n.id?'저장됨':'저장 전')+'</span>'
+    +'<button class="btn btn-outline btn-sm" onclick="ntcMySave()" title="지금 내용을 내 템플릿으로 저장합니다">📑 템플릿으로 저장</button>'
     +'<span class="ntc-seg"><button type="button" id="ntc-m-card" onclick="ntcMode(\'card\')">📱 모바일·카톡</button><button type="button" id="ntc-m-consult" onclick="ntcMode(\'consult\')">📄 상담·블로그</button></span>'
     +'<span class="ntc-psw"><button type="button" id="ntc-p-edit" onclick="ntcPane(\'edit\')">✏️ 편집</button><button type="button" id="ntc-p-prev" onclick="ntcPane(\'prev\')">👁 미리보기</button></span>'
     +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'
@@ -36859,6 +36861,81 @@ function ntcPane(p){
   ['edit','prev'].forEach(function(k){var b=$('ntc-p-'+k);if(b)b.classList.toggle('on',k===p);});
 }
 function ntcPaint(){var b=$('ntc-prev-box');if(b&&NTC.cur)b.innerHTML=ntcRender(NTC.cur,NTC.mode);}
+/* ── 내 템플릿: 자주 보내는 통신문을 저장해 두고 불러 쓰기 ──
+   저장 위치: Firestore config/noticeTpls {list:[…최대 20개]}. 선택 화면을 처음 열 때 1회만 읽고(그 뒤로는 기기 메모리), 저장·삭제할 때만 쓰기가 일어납니다. */
+var NTC_MY_MAX=20;
+async function ntcMyLoad(force){
+  if(NTC.tpls&&!force)return NTC.tpls;
+  try{var d=await db.collection('config').doc('noticeTpls').get();NTC.tpls=(d.exists&&Array.isArray(d.data().list))?d.data().list:[];NTC.tplErr=false;}
+  catch(e){console.error(e);NTC.tpls=NTC.tpls||[];NTC.tplErr=true;}
+  return NTC.tpls;
+}
+function ntcMyPaint(){
+  var box=$('ntc-my');if(!box)return;
+  var A=_bcEsc,L=NTC.tpls;
+  var head='<div style="padding:8px 16px 8px;font-size:12px;font-weight:800;color:var(--txt2)">📑 내 템플릿'+(L?' ('+L.length+')':'')+'</div>';
+  if(!L){box.innerHTML=head+'<div style="padding:0 16px;font-size:12px;color:var(--txt3)">불러오는 중입니다…</div>';return;}
+  if(!L.length){box.innerHTML=head+'<div style="padding:0 16px;font-size:12px;color:var(--txt3);line-height:1.6">'+(NTC.tplErr?'⚠️ 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.':'저장된 템플릿이 없습니다. 통신문을 작성한 뒤 「📑 템플릿으로 저장」을 누르면 여기에 모입니다.')+'</div>';return;}
+  box.innerHTML=head+L.map(function(t){
+    var d=new Date(t.at||Date.now()),id=A(t.id);
+    return '<div style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:0 16px 8px;flex-wrap:wrap">'
+      +'<div style="flex:1;min-width:160px"><b style="font-size:13px;color:var(--navy)">'+A(t.name)+'</b><div style="font-size:11px;color:var(--txt3);margin-top:2px">'+A(t.title||'')+' · '+(d.getMonth()+1)+'/'+d.getDate()+' 저장</div></div>'
+      +'<button class="btn btn-green btn-sm" data-id="'+id+'" onclick="ntcMyUse(this.dataset.id)">사용</button>'
+      +'<button class="btn btn-outline btn-sm" data-id="'+id+'" onclick="ntcMyRename(this.dataset.id)">✎ 이름</button>'
+      +'<button class="btn btn-outline btn-sm" style="color:#dc2626" data-id="'+id+'" onclick="ntcMyDel(this.dataset.id)">🗑</button></div>';
+  }).join('');
+}
+/* 최신 목록을 읽어 고친 뒤 저장합니다 (다른 선생님이 방금 추가한 템플릿을 덮어쓰지 않도록) */
+async function ntcMyWrite(fn){
+  loading(true);
+  try{
+    var list=await ntcMyLoad(true);
+    if(NTC.tplErr)throw new Error('템플릿 목록을 불러오지 못했습니다');
+    list=fn(list.slice());
+    await db.collection('config').doc('noticeTpls').set({list:list,updatedAt:Date.now()});
+    NTC.tpls=list;return true;
+  }catch(e){console.error(e);toast('⚠️ 저장하지 못했습니다: '+((e&&e.message)||e),5000);return false;}
+  finally{loading(false);}
+}
+async function ntcMySave(){
+  var n=NTC.cur;if(!n)return;
+  if(!String(n.title||'').trim()&&!(n.blocks||[]).length){toast('저장할 내용이 없습니다');return;}
+  var def=String(n.title||'').trim().slice(0,30),name=prompt('내 템플릿 이름을 입력해 주십시오 (예: 방학 특강 안내)',def);
+  if(name==null)return;name=name.trim().slice(0,30);
+  if(!name){toast('이름을 입력해 주십시오');return;}
+  var data=JSON.parse(JSON.stringify({id:'T'+Date.now().toString(36),name:name,tpl:n.tpl||'notice',theme:n.theme||'navy',badge:n.badge||'',title:n.title||'',sub:n.sub||'',footerNote:n.footerNote||'',blocks:n.blocks||[],at:Date.now()}));
+  if(JSON.stringify(data).length>40000){toast('⚠️ 내용이 너무 길어서 템플릿으로 저장할 수 없습니다',5000);return;}
+  await ntcMyLoad();
+  var same=(NTC.tpls||[]).filter(function(t){return t.name===name;})[0];
+  if(same){if(!(await showConfirm('같은 이름의 템플릿이 있습니다. 새 내용으로 바꾸시겠습니까?','바꾸기','취소')))return;}
+  else if((NTC.tpls||[]).length>=NTC_MY_MAX){toast('⚠️ 템플릿은 최대 '+NTC_MY_MAX+'개까지 저장할 수 있습니다. 안 쓰는 템플릿을 지워 주십시오',5000);return;}
+  var ok=await ntcMyWrite(function(list){
+    var i=list.findIndex(function(t){return t.name===name;});
+    if(i>=0){data.id=list[i].id;list[i]=data;}
+    else if(list.length>=NTC_MY_MAX)throw new Error('템플릿은 최대 '+NTC_MY_MAX+'개입니다');
+    else list.unshift(data);
+    return list;
+  });
+  if(ok)toast('✅ 내 템플릿에 저장했습니다 — 「← 템플릿」 화면에서 불러 쓸 수 있습니다',4000);
+}
+function ntcMyUse(id){
+  var t=(NTC.tpls||[]).filter(function(x){return x.id===id;})[0];if(!t)return;
+  var c=JSON.parse(JSON.stringify(t));
+  NTC.cur={id:null,tpl:c.tpl||'notice',theme:c.theme||'navy',academy:ntcAcademyName(),badge:c.badge||'',title:c.title||'',sub:c.sub||'',footerNote:c.footerNote||'',blocks:c.blocks||[]};
+  NTC.dirty=false;NTC.pane='edit';ntcRenderWrite();
+  toast('📑 「'+t.name+'」 템플릿으로 새 통신문을 만들었습니다. 날짜와 내용을 확인해 주십시오',4000);
+}
+async function ntcMyRename(id){
+  var t=(NTC.tpls||[]).filter(function(x){return x.id===id;})[0];if(!t)return;
+  var name=prompt('새 이름을 입력해 주십시오',t.name);if(name==null)return;name=name.trim().slice(0,30);if(!name||name===t.name)return;
+  if((NTC.tpls||[]).some(function(x){return x.name===name&&x.id!==id;})){toast('같은 이름의 템플릿이 이미 있습니다');return;}
+  if(await ntcMyWrite(function(list){list.forEach(function(x){if(x.id===id)x.name=name;});return list;}))ntcMyPaint();
+}
+async function ntcMyDel(id){
+  var t=(NTC.tpls||[]).filter(function(x){return x.id===id;})[0];if(!t)return;
+  if(!(await showConfirm('「'+t.name+'」 템플릿을 삭제하시겠습니까? 이미 만든 통신문에는 영향이 없습니다.','삭제','취소',true)))return;
+  if(await ntcMyWrite(function(list){return list.filter(function(x){return x.id!==id;});})){ntcMyPaint();toast('🗑 삭제했습니다');}
+}
 function ntcNew(key){NTC.cur=ntcTpl(key);NTC.dirty=false;NTC.pane='edit';ntcRenderWrite();}
 async function ntcBack(){
   if(NTC.cur&&!NTC.cur.id&&NTC.dirty&&!(await showConfirm('저장하지 않은 내용은 사라집니다. 템플릿 선택으로 돌아가시겠습니까?','돌아가기','취소',true)))return;
