@@ -2198,7 +2198,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1211-d";
+var APP_BUILD="1211-f";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -36658,7 +36658,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 /* ═══════════ 가정통신문 (notice) ═══════════
-   템플릿 선택 → 항목 입력 → 모바일·카톡 / 상담·블로그 미리보기 → 이미지·텍스트로 내보내기
+   템플릿 선택 → 항목 입력 → 모바일·카톡 / 포스터·A4 미리보기 → 이미지·텍스트로 내보내기
    저장: Firestore notices (보관함 진입 시에만 최근 20건 읽음) · 학원 연락처: config/parentAcademy */
 var NTC={list:[],loaded:false,cur:null,mode:'card',tab:'write',pane:'edit',ac:null,t:null,saving:false,dirty:false};
 var NTC_TYPES={info:'안내 정보',step:'단계 제목',prog:'프로그램',text:'문단',list:'목록',sched:'일정표'};
@@ -36791,7 +36791,7 @@ function ntcE(s){return _bcEsc(s);}
 function ntcBr(s){return _bcEsc(s).replace(/\n/g,'<br>');}
 function ntcLines(s){return String(s||'').split('\n').map(function(x){return x.trim();}).filter(Boolean);}
 function ntcRows(b){return (b.rows||[]).filter(function(r){return (r.k||'').trim()||(r.v||'').trim();});}
-function ntcBrand(){var b={};try{b=_brandGet()||{};}catch(e){}return b.logo||(b.name?'':(typeof _BRAND_DEF!=='undefined'?_BRAND_DEF:''));}
+function ntcBrand(){var g=NTC.logo||{};if(g.mode==='none')return '';if(g.mode==='img'&&g.img)return g.img;var b={};try{b=_brandGet()||{};}catch(e){}return b.logo||(b.name?'':(typeof _BRAND_DEF!=='undefined'?_BRAND_DEF:''));}
 function ntcNewBlock(t){
   if(t==='info'||t==='sched')return {t:t,h:'',rows:[{k:'',v:''}]};
   if(t==='step')return {t:t,step:'STEP 1',emoji:'📘',title:''};
@@ -36854,10 +36854,65 @@ function ntcTpl(key){
 /* ── 화면: 진입·탭 ── */
 async function ntcInit(){
   ntcTab(NTC.tab||'write');
-  if(!NTC.ac){
-    try{var d=await db.collection('config').doc('parentAcademy').get();NTC.ac=d.exists?d.data():{};}catch(e){NTC.ac={};}
-    if(NTC.cur&&NTC.tab==='write')ntcPaint();
+  if(!NTC.ac||!NTC.logo){
+    if(!NTC.ac){try{var d=await db.collection('config').doc('parentAcademy').get();NTC.ac=d.exists?d.data():{};}catch(e){NTC.ac={};}}
+    if(!NTC.logo){try{var g=await db.collection('config').doc('noticeLogo').get();NTC.logo=g.exists?g.data():{mode:'app'};}catch(e){NTC.logo={mode:'app'};}}
+    if(NTC.cur&&NTC.tab==='write'){ntcPaint();ntcLogoUi();}
   }
+}
+/* ── 통신문 로고: 앱 로고 사용 / 표시 안 함 / 이미지 직접 선택 ──
+   저장 위치: Firestore config/noticeLogo {mode:'app'|'none'|'img', img:(작게 줄인 이미지 데이터)} · 작성기를 열 때 1회만 읽고, 저장할 때만 씁니다. 학부모 앱에는 전달되지 않습니다. */
+function ntcLogoSummary(){var g=NTC.logo||{};return g.mode==='none'?'표시 안 함':(g.mode==='img'&&g.img)?'직접 선택한 이미지':'앱 로고 사용';}
+function ntcLogoUi(){var e=$('ntc-logo-sum');if(e)e.textContent=ntcLogoSummary();}
+var _lgDraft=null;
+function ntcLogoOpen(){
+  var g=NTC.logo||{};_lgDraft={mode:g.mode||'app',img:g.img||''};
+  var old=$('modal-ntclogo');if(old)old.remove();
+  var m=document.createElement('div');m.id='modal-ntclogo';m.className='mo';m.dataset.dynamic='1';m.style.display='flex';
+  m.onclick=function(e){if(e.target===m)m.remove();};
+  m.innerHTML='<div class="ms" style="max-width:460px;width:94vw"><div class="mt">통신문 로고</div><div id="lg-body"></div></div>';
+  document.body.appendChild(m);ntcLogoPaint();
+}
+function ntcLogoPaint(){
+  var b=$('lg-body');if(!b||!_lgDraft)return;var d=_lgDraft;
+  var r=function(v,t,sub){return '<label style="display:flex;gap:8px;align-items:flex-start;padding:8px 0;cursor:pointer;font-size:13px"><input type="radio" name="ntc-lg" value="'+v+'"'+(d.mode===v?' checked':'')+' onchange="ntcLogoMode(this.value)" style="margin-top:3px"><span><b>'+t+'</b><br><span style="font-size:11.5px;color:var(--txt3)">'+sub+'</span></span></label>';};
+  b.innerHTML='<div style="font-size:12px;color:var(--txt2);line-height:1.7;margin-bottom:6px">통신문 상단에 표시할 로고를 고릅니다. 한 번 저장하면 이후 모든 통신문에 적용됩니다.</div>'
+    +r('app','앱 로고 사용','사이드바 로고를 그대로 씁니다. 로고를 누르면 앱 로고를 바꿀 수 있습니다(관리자).')
+    +r('none','표시 안 함','학원명 글자만 표시합니다.')
+    +r('img','이미지 직접 선택','통신문에만 쓸 로고 그림 파일을 올립니다.')
+    +(d.mode==='img'?'<div style="margin:2px 0 6px 24px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="background:#0b2c5c;border-radius:10px;padding:10px 14px;min-width:150px;min-height:44px;display:flex;align-items:center;justify-content:center">'
+      +(d.img?'<img src="'+d.img+'" style="max-height:40px;max-width:180px;object-fit:contain;background:#fff;border-radius:6px;padding:3px 6px">':'<span style="font-size:12px;color:#cbd5e1">선택된 이미지 없음</span>')+'</div>'
+      +'<label class="btn btn-outline btn-sm" style="cursor:pointer">이미지 선택<input type="file" accept="image/*" style="display:none" onchange="ntcLogoPick(this)"></label></div>'
+      +'<div style="font-size:11px;color:var(--txt3);margin-top:4px">가로로 긴 PNG를 권장합니다. 통신문에는 흰 바탕 위에 표시됩니다.</div></div>':'')
+    +'<div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-navy" onclick="ntcLogoSave()">저장</button><button class="btn btn-outline" onclick="$(\'modal-ntclogo\').remove()">닫기</button></div>';
+}
+function ntcLogoMode(v){if(_lgDraft){_lgDraft.mode=v;ntcLogoPaint();}}
+function ntcLogoPick(inp){
+  var f=inp.files&&inp.files[0];if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var im=new Image();
+    im.onload=function(){
+      var sc=Math.min(1,480/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.width*sc));cv.height=Math.max(1,Math.round(im.height*sc));
+      var cx=cv.getContext('2d');cx.drawImage(im,0,0,cv.width,cv.height);
+      var url=cv.toDataURL('image/png');
+      if(url.length>200000){cx.globalCompositeOperation='destination-over';cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);url=cv.toDataURL('image/jpeg',0.85);}
+      if(url.length>300000){toast('⚠️ 이미지가 너무 큽니다. 더 작은 이미지를 사용해 주십시오');return;}
+      _lgDraft.img=url;_lgDraft.mode='img';ntcLogoPaint();
+    };
+    im.onerror=function(){toast('⚠️ 이미지를 읽지 못했습니다');};
+    im.src=rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+async function ntcLogoSave(){
+  var d=_lgDraft;if(!d)return;
+  if(d.mode==='img'&&!d.img){toast('⚠️ 이미지를 선택해 주십시오');return;}
+  var v={mode:d.mode,img:d.mode==='img'?d.img:'',updatedAt:new Date().toISOString()};
+  try{
+    await db.collection('config').doc('noticeLogo').set(v);
+    NTC.logo=v;var m=$('modal-ntclogo');if(m)m.remove();ntcPaint();ntcLogoUi();toast('✅ 통신문 로고를 저장했습니다');
+  }catch(e){toast('⚠️ 저장 실패: '+((e&&e.message)||e));}
 }
 function ntcTab(t){
   NTC.tab=t;
@@ -36885,7 +36940,7 @@ function ntcRenderWrite(){
     +'<button class="btn btn-green btn-sm" onclick="ntcSave()">💾 저장</button><span class="ntc-state" id="ntc-state">'+(n.id?'저장됨':'저장 전')+'</span>'
     +'<button class="btn btn-outline btn-sm" onclick="ntcMySave()" title="지금 내용을 내 템플릿으로 저장합니다">📑 템플릿으로 저장</button>'
     +'<button class="btn btn-outline btn-sm" onclick="ntcAiOpen(\'draft\')" title="핵심만 적으면 정중한 문장으로 초안을 만들어 줍니다">✨ AI 초안</button>'
-    +'<span class="ntc-seg"><button type="button" id="ntc-m-card" onclick="ntcMode(\'card\')">📱 모바일·카톡</button><button type="button" id="ntc-m-consult" onclick="ntcMode(\'consult\')">📄 상담·블로그</button><button type="button" id="ntc-m-poster" onclick="ntcMode(\'poster\')">🖼 포스터·A4</button></span>'
+    +'<span class="ntc-seg"><button type="button" id="ntc-m-card" onclick="ntcMode(\'card\')">📱 모바일·카톡</button><button type="button" id="ntc-m-poster" onclick="ntcMode(\'poster\')">🖼 포스터·A4</button></span>'
     +'<span class="ntc-psw"><button type="button" id="ntc-p-edit" onclick="ntcPane(\'edit\')">✏️ 편집</button><button type="button" id="ntc-p-prev" onclick="ntcPane(\'prev\')">👁 미리보기</button></span>'
     +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'
     +'<button class="btn btn-outline btn-sm" id="ntc-pubbtn" onclick="ntcPublish()"></button>'
@@ -36899,8 +36954,9 @@ function ntcRenderWrite(){
   ntcMode(NTC.mode,true);ntcPane(NTC.pane,true);ntcPubUi();
 }
 function ntcMode(m,quiet){
+  if(m!=='poster')m='card';
   NTC.mode=m;
-  ['card','consult','poster'].forEach(function(k){var b=$('ntc-m-'+k);if(b)b.classList.toggle('on',k===m);});
+  ['card','poster'].forEach(function(k){var b=$('ntc-m-'+k);if(b)b.classList.toggle('on',k===m);});
   if(!quiet)ntcPaint();else ntcFit();
 }
 function ntcPane(p){
@@ -37093,7 +37149,8 @@ function ntcEditHtml(){
   var f=function(k,lab,ph){return '<div class="field"><div class="fl">'+lab+'</div><input class="fi" value="'+A(n[k])+'" placeholder="'+A(ph||'')+'" oninput="ntcSet(\''+k+'\',this.value)"></div>';};
   var t=function(k,lab,rows,ph){return '<div class="field"><div class="fl">'+lab+'</div><textarea class="fi" rows="'+rows+'" placeholder="'+A(ph||'')+'" oninput="ntcSet(\''+k+'\',this.value)" style="resize:vertical">'+A(n[k])+'</textarea></div>';};
   var th='<div class="field"><div class="fl">색상 테마</div><select class="fi" onchange="ntcSet(\'theme\',this.value)">'
-    +[['navy','네이비·골드'],['green','딥그린·민트'],['coral','코랄·슬레이트']].map(function(o){return '<option value="'+o[0]+'"'+(n.theme===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>';
+    +[['navy','네이비·골드'],['green','딥그린·민트'],['coral','코랄·슬레이트']].map(function(o){return '<option value="'+o[0]+'"'+(n.theme===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>'
+    +'<div class="field"><div class="fl">로고</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="ntc-logo-sum" style="font-size:12px;color:var(--txt2)">'+ntcLogoSummary()+'</span><button type="button" class="btn btn-outline btn-sm" onclick="ntcLogoOpen()">🖼 로고 바꾸기</button></div></div>';
   var h=f('title','제목','예) 겨울방학 휴원 안내')+f('badge','상단 문구','예) 2026 집중 특강 커리큘럼')+t('sub','부제',2)+f('academy','학원명','설정 › 👪 학부모 앱에서 학원명을 등록하면 자동으로 채워집니다')+th
     +'<div class="sec">내용 블록</div>'+(n.blocks||[]).map(ntcBlockHtml).join('')
     +'<div class="ntc-add">'+Object.keys(NTC_TYPES).map(function(k){return '<button type="button" class="btn btn-outline btn-sm" onclick="ntcAdd(\''+k+'\')">+ '+NTC_TYPES[k]+'</button>';}).join('')+'</div>'
@@ -37342,7 +37399,7 @@ function ntcRemind(sid){
 /* ── 미리보기 렌더링 ── */
 function ntcRender(n,mode,exp){
   var th=n.theme||'navy',cls='ntc-sheet'+(exp?' ntc-x':'');
-  return '<div class="'+cls+'" data-theme="'+th+'">'+(mode==='consult'?ntcDoc(n):mode==='poster'?ntcPoster(n):ntcCard(n))+'</div>';
+  return '<div class="'+cls+'" data-theme="'+th+'">'+(mode==='poster'?ntcPoster(n):ntcCard(n))+'</div>';
 }
 function ntcHead(n){
   var L=ntcBrand();
@@ -37372,25 +37429,6 @@ function ntcCard(n){
     return '<div class="ntc-box">'+(b.h?'<h3>'+ntcE(b.h)+'</h3>':'')+'<div class="ntc-p">'+ntcBr(b.body)+'</div></div>';
   }).join('');
   return '<div class="ntc-card">'+ntcHead(n)+'<div class="ntc-body">'+body+'</div>'+ntcFoot(n)+'</div>';
-}
-function ntcDoc(n){
-  var out='',open=false,close=function(){if(open){out+='</tbody></table>';open=false;}};
-  (n.blocks||[]).forEach(function(b){
-    if(b.t==='prog'){
-      if(!open){out+='<table class="ntc-tbl"><colgroup><col style="width:19%"><col style="width:14%"><col style="width:23%"><col style="width:31%"><col style="width:13%"></colgroup><thead><tr><th>프로그램</th><th>수강 대상</th><th>이런 친구에게 추천</th><th>학습 목표·구성</th><th class="r">교육비<br>(비회원)</th></tr></thead><tbody>';open=true;}
-      var f=ntcFee(b);
-      out+='<tr><td><b style="font-size:13.5px;color:#0f172a">'+ntcE(b.name)+'</b>'+(b.sub?'<div style="font-size:11.5px;font-weight:700;color:var(--ac)">'+ntcE(b.sub)+'</div>':'')+'</td><td>'+ntcChips(b)+'</td><td style="color:var(--ac);font-weight:600">'+ntcBr(b.recommend)+'</td><td style="color:#475569">'+ntcBr(b.content)+'</td><td class="r"><b style="font-size:14px;color:var(--p)">'+ntcE(f.main)+'</b>'+(f.non?'<div style="font-size:11px;color:#64748b">('+ntcE(f.non)+')</div>':'')+'</td></tr>';
-      return;
-    }
-    close();
-    if(b.t==='info')out+='<div class="ntc-chips">'+ntcRows(b).map(function(r){return '<span><b>'+ntcE(r.k)+'</b> '+ntcBr(r.v)+'</span>';}).join('')+'</div>';
-    else if(b.t==='step')out+='<div class="ntc-band"><span class="ntc-stepbadge">'+ntcE(b.step)+'</span>'+ntcE(b.emoji)+' '+ntcE(b.title)+'</div>';
-    else if(b.t==='list')out+='<div class="ntc-sec">'+(b.h?'<h2>'+ntcE(b.h)+'</h2>':'')+ntcLines(b.items).map(function(x){return '<div class="ntc-li">• '+ntcE(x)+'</div>';}).join('')+'</div>';
-    else if(b.t==='sched')out+='<div class="ntc-sec">'+(b.h?'<h2>'+ntcE(b.h)+'</h2>':'')+ntcRows(b).map(function(r){return '<div class="ntc-kv"><b>'+ntcE(r.k)+'</b><span>'+ntcBr(r.v)+'</span></div>';}).join('')+'</div>';
-    else out+='<div class="ntc-sec">'+(b.h?'<h2>'+ntcE(b.h)+'</h2>':'')+'<div class="ntc-p">'+ntcBr(b.body)+'</div></div>';
-  });
-  close();
-  return '<div class="ntc-doc">'+ntcHead(n)+'<div class="ntc-body">'+out+'</div>'+ntcFoot(n)+'</div>';
 }
 /* 포스터·A4: 794px(A4 폭) 고정. 단계 블록마다 왼쪽에 번호, 오른쪽에 2열 카드로 그립니다 */
 function ntcStepNo(b,k){var m=String(b&&b.step||'').match(/\d+/),v=m?parseInt(m[0],10):(k+1);return (v<10?'0':'')+v;}
@@ -37443,7 +37481,7 @@ function ntcBlob(cb){
   var n=NTC.cur;if(!n)return;toast('📷 이미지를 만들고 있습니다…');
   ntcLoadH2C(function(){
     var box=document.createElement('div');
-    box.style.cssText='position:fixed;top:0;left:-10000px;width:'+(NTC.mode==='poster'?794:NTC.mode==='consult'?800:390)+'px;background:#fff;z-index:-1';
+    box.style.cssText='position:fixed;top:0;left:-10000px;width:'+(NTC.mode==='poster'?794:390)+'px;background:#fff;z-index:-1';
     box.innerHTML=ntcRender(n,NTC.mode,true);document.body.appendChild(box);
     setTimeout(function(){
       html2canvas(box.firstElementChild,{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false}).then(function(c){
@@ -37491,7 +37529,7 @@ function ntcCopyText(){
 function ntcPrint(){
   var n=NTC.cur;if(!n)return;
   var w=window.open('','_blank');if(!w){toast('⚠️ 팝업이 차단되어 있습니다. 팝업을 허용해 주십시오');return;}
-  w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>'+ntcE(n.title||'가정통신문')+'</title><style>'+NTC_CSS+(NTC.mode==='poster'?'@page{size:A4;margin:0}body{margin:0;padding:0;':'@page{margin:10mm}body{margin:0;padding:10px;')+'font-family:Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ntc-card,.ntc-doc,.ntc-pst{box-shadow:none}.pst-cd,.pst-g{break-inside:avoid}</style></head><body>'+ntcRender(n,NTC.mode)+'<script>setTimeout(function(){var e=document.querySelector(\'.ntc-pst\');if(e&&e.offsetHeight>1122&&e.offsetHeight<1400)e.style.zoom=1122/e.offsetHeight;window.print();},500);<\/script></body></html>');
+  w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>'+ntcE(n.title||'가정통신문')+'</title><style>'+NTC_CSS+(NTC.mode==='poster'?'@page{size:A4;margin:0}body{margin:0;padding:0;':'@page{margin:10mm}body{margin:0;padding:10px;')+'font-family:Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ntc-card,.ntc-pst{box-shadow:none}.pst-cd,.pst-g{break-inside:avoid}</style></head><body>'+ntcRender(n,NTC.mode)+'<script>setTimeout(function(){var e=document.querySelector(\'.ntc-pst\');if(e&&e.offsetHeight>1122&&e.offsetHeight<1400)e.style.zoom=1122/e.offsetHeight;window.print();},500);<\/script></body></html>');
   w.document.close();
 }
 </script>
