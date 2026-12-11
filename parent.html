@@ -202,7 +202,7 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1210-a';
+var APP_BUILD='p-1211-a';
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -530,7 +530,14 @@ function ncMarkRead(n){
   ncSend(n.i,m);
 }
 function ncFlush(){var m=ncReadMap();ncList().forEach(function(n){if(m[n.i]&&m[n.i].w!==1)ncSend(n.i,m);});}
-function ncBr(s){return esc(s).replace(/\n/g,'<br>');}
+/* 글자 서식: 굵게 **글자**, 색·크기 {c=#e11d48,s=lg|글자} (Nexall 가정통신문 작성기와 같은 규칙. 허용된 색·크기 값만 해석합니다) */
+var NC_TOK=/\{((?:c=#[0-9a-fA-F]{6}|s=(?:sm|lg|xl))(?:,(?:c=#[0-9a-fA-F]{6}|s=(?:sm|lg|xl)))*)\|([^{}]*)\}/g,NC_SZ={sm:'.85em',lg:'1.25em',xl:'1.6em'};
+function ncFmt(h){
+  var prev,k=0;
+  do{prev=h;h=h.replace(NC_TOK,function(m,at,t){var st='';at.split(',').forEach(function(a){st+=a.charAt(0)==='c'?'color:'+a.slice(2)+';':'font-size:'+NC_SZ[a.slice(2)]+';';});return '<span style="'+st+'">'+t+'</span>';});}while(h!==prev&&++k<6);
+  return h.replace(/\*\*([^*\n]+?)\*\*/g,'<b>$1</b>');
+}
+function ncBr(s){return ncFmt(esc(s)).replace(/\n/g,'<br>');}
 function ncLines(s){return String(s||'').split('\n').map(function(x){return x.trim();}).filter(Boolean);}
 function ncRows(b){return (b.rows||[]).filter(function(r){return String(r.k||'').trim()||String(r.v||'').trim();});}
 function ncChips(t){return String(t||'').split(',').map(function(x){return x.trim();}).filter(Boolean).map(function(x){return '<span class="nc-chip">'+esc(x)+'</span>';}).join('');}
@@ -543,7 +550,7 @@ function ncCard(n){
       return '<div class="nc-box"><div class="nc-pn">'+esc(b.name)+'</div>'+(b.sub?'<div class="nc-ps">'+esc(b.sub)+'</div>':'')+'<div>'+ncChips(b.target)+'</div>'
         +(b.recommend?'<div class="nc-rec">💡 '+ncBr(b.recommend)+'</div>':'')+(b.content?'<div class="nc-pc">'+ncBr(b.content)+'</div>':'')
         +'<div class="nc-fee"><span>교육비</span><span><b>'+esc(f||(m?'-':'별도 문의'))+'</b>'+(m?' (비회원 '+esc(m)+')':'')+'</span></div></div>';}
-    if(b.t==='list')return '<div class="nc-box">'+(b.h?'<h3>'+esc(b.h)+'</h3>':'')+ncLines(b.items).map(function(x){return '<div class="nc-li">• '+esc(x)+'</div>';}).join('')+'</div>';
+    if(b.t==='list')return '<div class="nc-box">'+(b.h?'<h3>'+esc(b.h)+'</h3>':'')+ncLines(b.items).map(function(x){return '<div class="nc-li">• '+ncFmt(esc(x))+'</div>';}).join('')+'</div>';
     if(b.t==='sched')return '<div class="nc-box">'+(b.h?'<h3>'+esc(b.h)+'</h3>':'')+ncRows(b).map(function(r){return '<div class="nc-kv"><b>'+esc(r.k)+'</b><span>'+ncBr(r.v)+'</span></div>';}).join('')+'</div>';
     return '<div class="nc-box">'+(b.h?'<h3>'+esc(b.h)+'</h3>':'')+'<div class="nc-p">'+ncBr(b.body)+'</div></div>';
   }).join('');
