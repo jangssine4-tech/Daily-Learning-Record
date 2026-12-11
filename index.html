@@ -2198,7 +2198,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1211-g";
+var APP_BUILD="1211-h";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3890,7 +3890,7 @@ function _bcSubscribeToday(){
       window._bcChecks=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});
       if(!_bcFirst){
         var fresh=false,freshAsk=false;
-        snap.docChanges().forEach(function(c){if(c.type==='added'&&!c.doc.metadata.hasPendingWrites&&c.doc.data().status==='waiting'){if(c.doc.data().kind==='ask')freshAsk=true;else fresh=true;}});
+        snap.docChanges().forEach(function(c){if((c.type==='added'||(c.type==='modified'&&c.doc.data().kind==='ask'&&String(c.doc.data().item||'').indexOf('질문')>=0))&&!c.doc.metadata.hasPendingWrites&&c.doc.data().status==='waiting'){if(c.doc.data().kind==='ask')freshAsk=true;else fresh=true;}});
         if(fresh)_bcBeep();
         if(freshAsk)_bcAskChime(fresh?.7:0);   // 동시에 들어오면 검사 받기 소리 뒤에 이어서
       }
@@ -4049,11 +4049,11 @@ function _bcRender(){
       +'<span class="bc-no">'+(i+1)+'</span>'
       +'<span class="bc-nm">'+_bcEsc(x.studentName)+'</span>'
       +(x.sess===2?'<span class="bc-tag" style="color:#7c3aed;font-weight:800">2회차</span>':'')
-      +'<span class="bc-it">'+(x.kind==='ask'?(x.item.indexOf('화장실')>=0?'🚻 ':'💧 '):'')+_bcEsc(x.item)+'</span>'
+      +'<span class="bc-it">'+(x.kind==='ask'?(x.item.indexOf('화장실')>=0?'🚻 ':(x.item.indexOf('질문')>=0?'🙋 ':'💧 ')):'')+_bcEsc(x.item)+'</span>'
       +(x.kind==='ask'?'<span class="bc-tag" style="color:#b45309">학생 요청</span>':_bcCallTag(x))
       +((presMap[x.studentId]&&presMap[x.studentId].status==='out')?'<span class="bc-tag" style="color:#b45309">⚠ 로그아웃</span>':'')
       +'<span style="margin-left:auto;display:flex;gap:4px">'
-      +'<button class="bc-b call" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcCall(this.dataset.id)">'+(x.kind==='ask'?(called?'다시 알림':'허락'):(called?'다시 호출':'호출'))+'</button>'
+      +'<button class="bc-b call" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcCall(this.dataset.id)">'+(x.kind==='ask'?(called?'다시 알림':(x.item.indexOf('질문')>=0?'가요':'허락')):(called?'다시 호출':'호출'))+'</button>'
       +(x.kind==='ask'?'':'<button class="bc-b" style="background:#e0e7ff;color:#3730a3" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcOpenJournal(this.dataset.id)" title="이 학생의 일지 열기">일지</button>')
       +(x.kind==='ask'?(called?'<button class="bc-b ok" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcAskDone(this.dataset.id)">완료</button>':''):'<button class="bc-b ok" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcDone(this.dataset.id)">완료</button>')
       +((x.kind!=='ask'&&/스토리북/.test(x.item)&&!/1\s*$/.test(x.item))?'<button class="bc-b" style="background:#fef3c7;color:#92400e" data-id="'+_bcEsc(x.id)+'" onclick="event.stopPropagation();_bcPractice(this.dataset.id)" title="연습이 더 필요해요">연습</button>':'')
@@ -4342,7 +4342,7 @@ function _bcGoJournal(x){
   try{window.scrollTo(0,0);var c=$('content');if(c)c.scrollTop=0;}catch(err){}
 }
 // 물·화장실 요청: 허락한 뒤 '완료'를 누르면 목록에서 빠져요 (학생이 태블릿에서 확인을 누르지 않아도 됩니다)
-// 'used'로 남기므로 학생은 오늘 같은 요청을 다시 할 수 없습니다 (하루 1회 규칙 유지)
+// 'used'로 남기므로 학생은 오늘 화장실·물 요청을 다시 할 수 없습니다 (하루 1회 규칙 유지). 질문은 예외로, 학생이 다시 누를 수 있어요
 function _bcAskDone(id){
   _bcRef(id).update({status:'used',usedBy:_bcTeacher(),usedAt:firebase.firestore.FieldValue.serverTimestamp()})
     .then(function(){toast('✅ 완료했습니다');}).catch(function(e){toast('⚠️ 처리 실패');console.warn(e);});

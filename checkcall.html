@@ -387,7 +387,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div class="ask" id="ask"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
-    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1211-a</div>
+    <div class="hint" id="hint"></div><div style="text-align:center;font-size:11px;color:#A3A7B3;margin:18px 0 6px">체크콜 1211-b</div>
   </div>
 </div>
 
@@ -1815,15 +1815,16 @@ function paintBar(){
   var pct=0;if(st){var _en=en||Date.now();if(_en<st)_en=st;pct=Math.max(0,Math.min(100,(_en-st-_psMs(st,_en))/(S.totalMin*60000)*100));}
   $('tFill').style.width=pct+'%';
 }
-var ASKS=[{k:'화장실 가고 싶어요',ic:'🚻',ok:'화장실 다녀오세요 🚻'},{k:'물 마시고 싶어요',ic:'💧',ok:'물 마시고 오세요 💧'}];
+var ASKS=[{k:'화장실 가고 싶어요',ic:'🚻',ok:'화장실 다녀오세요 🚻'},{k:'물 마시고 싶어요',ic:'💧',ok:'물 마시고 오세요 💧'},{k:'질문 있어요',ic:'🙋',ok:'선생님이 곧 가요 🙋',multi:1}];   // multi: 횟수 제한 없이 누를 수 있어요 (선생님이 완료하면 다시 활성화)
 function paintAsk(){
-  var el=$('ask');if(!el)return;var h='',note='화장실 가기와 물 마시기는 하루에 한 번만 갈 수 있어요',cls='nt';
+  var el=$('ask');if(!el)return;var h='',note='화장실·물은 하루에 한 번, 질문은 몇 번이든 눌러도 돼요',cls='nt';
   ASKS.forEach(function(a,i){
     var c=checks[a.k],st=c?c.status:'none';
-    var nm=a.k.indexOf('화장실')>=0?'화장실':'물 마시기';
+    if(a.multi&&st==='used')st='none';   // 질문은 선생님이 끝내면 바로 다시 누를 수 있어요
+    var nm=a.multi?'질문':(a.k.indexOf('화장실')>=0?'화장실':'물 마시기');
     h+='<button class="'+(st==='waiting'?'wait':st==='used'?'used':'')+'"'+(st==='none'||st==='waiting'?'':' disabled')+' onclick="askT('+i+')" aria-label="'+esc(a.k)+(st==='waiting'?' (누르면 취소)':'')+'" title="'+esc(a.k)+'">'+a.ic+'</button>';
     if(st==='waiting'){note=nm+' 요청을 선생님께 전달했어요 (다시 누르면 취소)';cls='nt st';}
-    else if(st==='called'){note='선생님이 허락했어요';cls='nt st';}
+    else if(st==='called'){note=a.multi?'선생님이 곧 가요':'선생님이 허락했어요';cls='nt st';}
   });
   el.innerHTML=h+'<div class="'+cls+'">'+note+'</div>';
 }
@@ -1833,7 +1834,7 @@ async function askT(i){
     try{await db.collection('bookChecks').doc(c.id).delete();toast('요청을 취소했어요');}catch(e){toast('취소하지 못했어요');}
     return;
   }
-  if(c&&c.status!=='none')return;
+  if(c&&c.status!=='none'&&!(a.multi&&c.status==='used'))return;   // 질문은 끝난(used) 뒤에 다시 보낼 수 있어요
   try{await db.collection('bookChecks').doc(S.date+'_'+S.sid+'_'+safeId(a.k)).set({date:S.date,studentId:S.sid,studentName:S.name,item:a.k,kind:'ask',callTo:'tablet',section:'요청',status:'waiting',requestedAt:firebase.firestore.FieldValue.serverTimestamp()});toast('선생님께 전달했어요');}
   catch(e){console.error(e);toast('전달하지 못했어요. 다시 눌러 주세요');}
 }
@@ -2542,7 +2543,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1211-a";
+var APP_BUILD="1211-b";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
