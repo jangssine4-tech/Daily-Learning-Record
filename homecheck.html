@@ -545,7 +545,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
   <div class="lvrow"><span class="lv" id="hLv" style="display:none"></span><span id="hLb"></span></div>
   <div class="net" id="net" role="status"></div>
   <div id="body"></div>
-<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1214-a</div>
+<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1214-b</div>
 </div></div>
 
 <div class="dlg" id="dlg"><div class="bx"><div class="dt2" id="dlgT"></div><div class="db"><button onclick="dlgNo()">취소</button><button class="dn" onclick="dlgYes()">지우기</button></div></div></div>
@@ -569,7 +569,7 @@ var HW_BUCKET='daily-report-5a26e-hw';var MAXP=5;var MAXV=2,VMB=300;   /* 영상
 var UPL={},LP={},UPB={},UPP={},unsubU=null;
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function show(id){['sSetup','sLogin','sMain'].forEach(function(s){$(s).classList.toggle('on',s===id);});}
-var _tt=null;function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(_tt);_tt=setTimeout(function(){t.style.display='none';},2600);}
+var _tt=null;function toast(m,ms){var t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(_tt);_tt=setTimeout(function(){t.style.display='none';},ms||2600);}
 
 /* ── 레이싱 보드: 숙제를 완벽하게 한 날 1칸 전진, 한 바퀴 돌아 출발 칸에 도착! ── */
 var RN=12;  /* 칸 수: 말판 그림의 칸 11개 + 출발 칸으로 돌아오면 도착 */
@@ -1706,7 +1706,7 @@ function photoHtml(it,cls,open){
   cls=cls||'';var tg=open?' onclick="tog(\''+esc(it.id)+'\')"':'';
   var isV=it.link==='hwVideo',MX=isV?MAXV:MAXP;
   var ups=UPL[it.id]||[],on=!!LOG.e[it.id],n=ups.length,ub=!!UPB[it.id];
-  var btn=ub?'<span class="pbtn off">올리는 중 '+(UPP[it.id]||0)+'%</span>'
+  var btn=ub?'<span class="pbtn off">'+(UPS[it.id]?'영상 줄이는 중 ':'올리는 중 ')+(UPP[it.id]||0)+'%</span>'
     :(n<MX?(isV?'<label class="pbtn ic" style="background:#E3F3EC;color:#16795F" aria-label="영상 올리기">🎥'+(n?'<small>'+n+'/'+MX+'</small>':'')+'<input type="file" accept="video/*" onchange="pickVideo(this,\''+esc(it.id)+'\')"></label>'
       :'<label class="pbtn ic" aria-label="사진 올리기">📷'+(n?'<small>'+n+'/'+MX+'</small>':'')+'<input type="file" accept="image/*" multiple onchange="pickPhotos(this,\''+esc(it.id)+'\')"></label>')
     :'<span class="pbtn off">'+(isV?'영상 ':'사진 ')+MX+'/'+MX+'</span>');
@@ -1790,15 +1790,81 @@ async function pickVideo(inp,itemId){
   if(f.size>VMB*1048576){toast('영상이 너무 커요 ('+Math.round(f.size/1048576)+'MB). '+VMB+'MB까지 올릴 수 있어요. 더 짧게 찍어 주세요',5000);if(itemId==='sp-th')spTell('fail');return;}
   await sendVideo(f,0,itemId);
 }
+/* ── 영상 용량 줄이기: 올리기 전에 휴대폰에서 720p로 다시 저장해요.
+   못 줄이는 휴대폰·영상이면 원본을 그대로 올려요 (숙제가 막히지 않게) ── */
+var VZ_LIB='mediabunny-1.66.7.min.js';
+var VZ_MIN=25*1048576,VZ_SIDE=720,VZ_VBPS=2000000,VZ_STALL=45000;
+var UPS={},_vzLib=null;
+function vzLoad(){
+  if(window.Mediabunny)return Promise.resolve(window.Mediabunny);
+  if(!_vzLib)_vzLib=new Promise(function(res,rej){
+    var s=document.createElement('script');
+    var t=setTimeout(function(){fail();},20000);
+    function fail(){clearTimeout(t);_vzLib=null;s.remove();rej(new Error('압축 도구를 못 불러왔어요'));}
+    s.src=VZ_LIB;s.onload=function(){clearTimeout(t);window.Mediabunny?res(window.Mediabunny):fail();};s.onerror=fail;
+    document.head.appendChild(s);
+  });
+  return _vzLib;
+}
+/* 줄인 영상(Blob)을 돌려주고, 줄일 필요가 없거나 실패하면 null */
+async function vzShrink(file,onProg){
+  if(file.size<=VZ_MIN||!window.VideoEncoder||!window.VideoDecoder)return null;
+  var input=null,conv=null,timer=null;
+  try{
+    var M=await vzLoad();
+    input=new M.Input({formats:M.ALL_FORMATS,source:new M.BlobSource(file)});
+    var vt=await input.getPrimaryVideoTrack();if(!vt)return null;
+    var at=await input.getPrimaryAudioTrack();
+    var dur=await input.computeDuration();
+    var w=await vt.getDisplayWidth(),h=await vt.getDisplayHeight(),short=Math.min(w,h);
+    if(!dur||!w||!h)return null;
+    if(short<=VZ_SIDE&&file.size*8/dur<=VZ_VBPS*1.3)return null;   /* 이미 충분히 작은 영상 */
+    var video={codec:'avc',bitrate:VZ_VBPS,forceTranscode:true,keyFrameInterval:2};
+    if(short>VZ_SIDE){if(w<h)video.width=VZ_SIDE;else video.height=VZ_SIDE;}
+    if((await vt.computePacketStats(90)).averagePacketRate>31)video.frameRate=30;
+    var out=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
+    /* 소리(AAC)는 원본 그대로 옮겨요. 그럴 수 없으면 아래에서 원본 영상을 올려요 */
+    conv=await M.Conversion.init({input:input,output:out,video:video,audio:{codec:'aac'},showWarnings:false});
+    var used=conv.utilizedTracks;
+    if(!conv.isValid||used.indexOf(vt)<0||(at&&used.indexOf(at)<0))return null;   /* 화면이나 소리가 빠지면 원본을 올려요 */
+    var last=Date.now();
+    conv.onProgress=function(x){last=Date.now();onProg(Math.min(99,Math.floor(x*100)));};
+    var stall=new Promise(function(_,rej){timer=setInterval(function(){
+      if(document.hidden){last=Date.now();return;}
+      if(Date.now()-last>VZ_STALL)rej(new Error('압축이 멈췄어요'));
+    },3000);});
+    await Promise.race([conv.execute(),stall]);
+    var buf=out.target.buffer;
+    if(!buf||buf.byteLength>file.size*.9)return null;
+    return new Blob([buf],{type:'video/mp4'});
+  }catch(e){
+    console.warn('[영상 줄이기] 원본을 올려요',e);
+    if(conv)try{conv.cancel().catch(function(){});}catch(_){}
+    return null;
+  }finally{
+    if(timer)clearInterval(timer);
+    if(input)try{input.dispose();}catch(_){}
+  }
+}
 async function sendVideo(blob,dur,itemId){
   var U=null;try{U=firebase.auth().currentUser;}catch(e){}
   if(!U){toast('로그인이 안 됐어요. 새로고침해 주세요');return;}
-  var it=findItem(itemId);if(!it)return;
+  var it=findItem(itemId);if(!it||UPB[itemId])return;
   if((UPL[itemId]||[]).length>=MAXV){toast('영상은 '+MAXV+'개까지 올릴 수 있어요');return;}
   UPB[itemId]=true;UPP[itemId]=0;render();if(itemId==='sp-th')spTell('up');
   var wl=null;try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen');}catch(e){}   // 올리는 동안 화면이 꺼지지 않게
+  var sid=S,lk=logKey,orig=blob.size;
+  if(orig>VZ_MIN){
+    toast('영상을 줄인 다음 올려요. 화면을 켜고 기다려 주세요',5000);
+    UPS[itemId]=true;render();
+    var small=await vzShrink(blob,function(p){if(UPP[itemId]!==p){UPP[itemId]=p;render();}});
+    UPS[itemId]=false;UPP[itemId]=0;
+    if(S!==sid||logKey!==lk){UPB[itemId]=false;if(wl)try{wl.release();}catch(e){}return;}   // 그사이에 나갔거나 숙제가 바뀌면 올리지 않아요
+    if(small)blob=small;
+    render();
+  }
   if(blob.size>R2_PART)toast('큰 영상이에요. 다 올라갈 때까지 화면을 켜 두세요');
-  try{await uploadVideo(blob,dur,it,U);toast('영상을 올렸어요');}
+  try{await uploadVideo(blob,dur,it,U);toast(blob.size<orig?'영상을 올렸어요 ('+Math.round(orig/1048576)+'MB → '+Math.round(blob.size/1048576)+'MB)':'영상을 올렸어요');}
   catch(e){console.error(e);toast('영상을 올리지 못했어요. 인터넷을 확인하고 다시 해 주세요 ('+String((e&&(e.code||e.message))||e).slice(0,60)+')');if(itemId==='sp-th')spTell('fail');}
   if(wl)try{wl.release();}catch(e){}
   UPB[itemId]=false;render();
@@ -1863,7 +1929,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1214-a";
+var APP_BUILD="1214-b";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
