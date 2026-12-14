@@ -2143,9 +2143,10 @@ function rwFacts(){
   var f={hw:[],quiz:null,hasQuiz:false,dict:null,hasDict:false};
   S.secs.forEach(function(sec){sec.items.forEach(function(it){
     var v=LOG.v[it.id];
-    if(it.t==='number'&&(it.link==='quiz'||/level ?test|레벨 ?테스트/i.test(String(it.l||'')))){f.hasQuiz=true;var q=parseFloat(v);if(v!==undefined&&v!==''&&v!=='skip'&&!isNaN(q))f.quiz=f.quiz===null?q:Math.max(f.quiz,q);}
+    if(it.t==='number'&&(it.link==='quiz'||/level ?test|레벨 ?테스트|(quiz|퀴즈).*점수/i.test(String(it.l||'')))){f.hasQuiz=true;var q=parseFloat(v);if(v!==undefined&&v!==''&&v!=='skip'&&!isNaN(q))f.quiz=f.quiz===null?q:Math.max(f.quiz,q);}
     if(it.t==='dict'&&(it.link==='dict'||(!it.link&&!it.nl))){f.hasDict=true;if(v&&+v.t>0&&v.c!==undefined&&v.c!=='')f.dict=Math.round(+v.c/+v.t*100);}
   });});
+  if(f.hasQuiz&&f.quiz===null){var jq=parseFloat((LOG.j||{}).quiz);if(!isNaN(jq))f.quiz=jq;}   // 칸에서 못 읽으면 일지로 넘긴 점수를 써요
   var _H0=S&&S.data&&S.data.hw,_own=!!(_H0&&_H0.cats&&_H0.cats.indexOf('hwBook')>=0&&RW.hw);   // 홈체크에 교재 숙제가 있으면 홈체크 결과가 우선
   var na=hwNaList();f.hwNone=na.length>0;
   if(!_own&&na.indexOf('hwBook')<0)S.secs.forEach(function(sec){sec.items.forEach(function(it){if(it.link==='hwBook'){if(it.t==='check')f.hw.push(!!LOG.e[it.id]);else if(it.t==='ox')f.hw.push(LOG.v[it.id]==='O');}});});   // 체크콜 '교재 숙제' O/X
@@ -2216,6 +2217,7 @@ function rwEval(){
     return {ok:false};
   }
   var rows=c.conds.filter(function(x){return x.on;}).map(function(x){var r=t(x.t,x.min);r.c=x;return r;}).filter(function(r){return !r.na;});
+  if(/^테스트\s*[12]$/.test(String((S&&S.name)||'').trim()))rows.forEach(function(r){if(r.c.t==='quiz'&&!r.ok)r.c=Object.assign({},r.c,{l:r.c.l+' (읽은 점수: '+(f.quiz===null?'없음':f.quiz)+')'});});
   var pend=rows.some(function(r){return r.c.req&&r.pend;}),all=!pend&&rows.filter(function(r){return r.c.req;}).every(function(r){return r.ok;});
   var n=0,n0=0,na=0;(c.stamps||[]).forEach(function(s){if(!s.on)return;var r=t(s.t,s.min);if(!r.na&&r.ok)n+=(s.n||1);if(s.t==='att')na+=(s.n||1);else if(!r.na&&r.ok)n0+=(s.n||1);});
   var allNA=rows.filter(function(r){return r.c.req&&r.c.t!=='att';}).every(function(r){return r.ok;}),attReq=rows.some(function(r){return r.c.req&&r.c.t==='att';});
@@ -2544,7 +2546,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1215-a";
+var APP_BUILD="1215-b";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
