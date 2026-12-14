@@ -2062,7 +2062,7 @@ function initFb(cfg){
   db.settings({cacheSizeBytes:50*1024*1024,merge:true});
   db.enablePersistence({synchronizeTabs:true}).catch(function(){});
   try{_brandStart();}catch(e){}
-  _authGate(function(){setTimeout(async function(){
+  _authGate(function(){try{_closeStart();}catch(e){}setTimeout(async function(){
     $('setup-screen').style.display='none';
     var ok=false;try{ok=await _sessRestore();}catch(e){}
     if(ok){   // 1시간 안에 다시 열면 로그인 없이 바로 들어가요
@@ -2198,7 +2198,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1214-b";
+var APP_BUILD="1215-a";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -36531,14 +36531,23 @@ function _brandApply(b){
 }
 // ── 학원 휴원일(전체 학생 진도 정지) ──
 window._closed=window._closed||{};
-function _closeStart(){
-  try{db.collection('config').doc('closures').onSnapshot(function(d){
-    window._closed=(d.exists&&d.data().days)||{};
-    var m=document.getElementById('cl-modal');if(m)_clDraw();
+window._clState='loading';   // loading · ok · fail
+var _clUn=null;
+function _closeStart(){   // 학원 계정 로그인 뒤에 불러요
+  if(_clUn){try{_clUn();}catch(e){}_clUn=null;}
+  window._clState='loading';_clDraw();
+  function fail(e){console.warn('[휴원일] 불러오기 실패:',e);window._clState='fail';_clDraw();toast('⚠️ 휴원일을 불러오지 못했어요');}
+  try{_clUn=db.collection('config').doc('closures').onSnapshot({includeMetadataChanges:true},function(d){
+    if(!d.exists&&d.metadata.fromCache)return;   // 서버 확인 전의 빈 값은 '없음'으로 보지 않아요
+    var days=(d.exists&&d.data().days)||{};
+    var same=window._clState==='ok'&&JSON.stringify(days)===JSON.stringify(window._closed);
+    window._closed=days;window._clState='ok';if(same)return;
+    _clDraw();
     try{var e=$('r-student-id');if(e&&e.value&&$('r-progress')&&!$('r-progress').value&&$('r-level')&&$('r-level').value)populateProgressDropdown($('r-level').value,'',$('r-date').value,false);}catch(x){}
-  },function(){});}catch(e){}
+  },fail);}catch(e){fail(e);}
 }
-function _clSave(){return db.collection('config').doc('closures').set({days:window._closed});}
+// 목록 전체를 덮어쓰지 않고 그 날짜 하나만 넣거나 빼요
+function _clSave(d,v){var days={};days[d]=v;return db.collection('config').doc('closures').set({days:days},{merge:true});}
 function _clOpen(){
   var m=document.getElementById('cl-modal');if(m)m.remove();
   m=document.createElement('div');m.id='cl-modal';
@@ -36551,17 +36560,25 @@ function _clOpen(){
 }
 function _clDraw(){
   var l=document.getElementById('cl-list');if(!l)return;
+  if(window._clState!=='ok'){l.innerHTML=window._clState==='fail'
+    ?'<div style="font-size:12px;color:#dc2626;text-align:center;padding:6px">휴원일을 불러오지 못했어요<br><button class="btn btn-sm" style="margin-top:6px" onclick="_closeStart()">다시 불러오기</button></div>'
+    :'<div style="font-size:12px;color:#999;text-align:center;padding:6px">휴원일을 불러오는 중이에요…</div>';return;}
   var ks=Object.keys(window._closed||{}).sort().reverse();
   l.innerHTML=ks.length?ks.map(function(k){return '<div style="display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid #eee;font-size:12px"><b>'+k+'</b><span style="flex:1;color:#666">'+_bcEsc(window._closed[k]||'')+'</span><button class="btn btn-sm" style="font-size:11px" onclick="_clDel(\''+k+'\')">등록 취소</button></div>';}).join(''):'<div style="font-size:12px;color:#999;text-align:center;padding:6px">등록된 휴원일이 없어요</div>';
 }
 function _clAdd(){
+  if(window._clState!=='ok'){toast('⚠️ 휴원일을 불러온 뒤에 등록할 수 있어요');return;}
   var d=$('cl-date').value;if(!d){toast('⚠️ 날짜를 선택하세요');return;}
-  window._closed[d]=($('cl-why').value||'').trim();$('cl-why').value='';
-  _clSave().then(function(){toast('✅ '+d+' 휴원일로 등록했어요');}).catch(function(){toast('⚠️ 저장 실패');});_clDraw();
+  var why=($('cl-why').value||'').trim();$('cl-why').value='';
+  window._closed[d]=why;
+  _clSave(d,why).then(function(){toast('✅ '+d+' 휴원일로 등록했어요');}).catch(function(){toast('⚠️ 저장 실패');});_clDraw();
 }
-function _clDel(k){delete window._closed[k];_clSave().then(function(){toast('↩️ '+k+' 휴원일 등록을 취소했어요');}).catch(function(){toast('⚠️ 취소 저장 실패');});_clDraw();}
+function _clDel(k){
+  if(window._clState!=='ok'){toast('⚠️ 휴원일을 불러온 뒤에 취소할 수 있어요');return;}
+  delete window._closed[k];
+  _clSave(k,firebase.firestore.FieldValue.delete()).then(function(){toast('↩️ '+k+' 휴원일 등록을 취소했어요');}).catch(function(){toast('⚠️ 취소 저장 실패');});_clDraw();
+}
 function _brandStart(){
-  try{_closeStart();}catch(e){}
   try{
     db.collection('config').doc('branding').onSnapshot(function(d){
       var b=d.exists?d.data():{};
