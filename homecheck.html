@@ -604,7 +604,11 @@ function raceWatch(){
     pkClose();rewClose();raceLoad();
   },function(){});}catch(e){console.warn('[레이싱] 초기화 확인 실패',e);}
 }
+/* 테스트 1·2 학생: 결승 1등 장면만 미리 보여 주고, 레이스 기록은 서버에도 기기에도 남기지 않아요 */
+function isTestName(n){return /^테스트\s*[12]$/.test(String(n||'').trim());}
+function raceTest(){return isTestName(R&&R.name);}
 function raceSave(){
+  if(raceTest())return;
   var o={sid:S,name:(R&&R.name)||'',ch:RACE.ch,pos:RACE.pos,round:RACE.round,days:RACE.days.slice(-90),fin:RACE.fin||0,t0:RACE.t0||0,upd:Date.now()};
   if(RACE.rst)o.rst=RACE.rst;
   try{localStorage.setItem(rkey(),JSON.stringify(o));}catch(e){}
@@ -618,19 +622,20 @@ async function raceClassLoad(force){
   var old=RACE.cm;RACE.cm={};
   try{
     var d=await db.collection('homeRace').doc('class__'+R.cid).get(),m=(d.exists&&d.data().m)||{};
-    R.mates.forEach(function(x){var e=m[x.id];RACE.cm[x.id]=(e&&e.ch!=null&&e.ch>=0)?{n:x.n,st:1,ch:e.ch,pos:Math.min(RN,e.pos||0),fin:e.fin||0}:{n:x.n,st:0};});
+    R.mates.forEach(function(x){if(isTestName(x.n))return;var e=m[x.id];RACE.cm[x.id]=(e&&e.ch!=null&&e.ch>=0)?{n:x.n,st:1,ch:e.ch,pos:Math.min(RN,e.pos||0),fin:e.fin||0}:{n:x.n,st:0};});
     RACE.cmAt=Date.now();
   }catch(e){RACE.cm=old||{};console.warn('[레이싱] 반 불러오기 실패',e);}
 }
 /* 반에서 가장 먼저 도착한 학생에게 보너스: 반 문서에 '먼저 왔다'를 한 명만 적을 수 있게 트랜잭션으로 처리 */
 async function raceClaim(){
+  if(raceTest())return RACE.fin?1:0;
   if(!RACE.fin||!(R&&R.cid&&R.mates&&R.mates.length))return 0;
   var rd=RACE.round;if(RACE.fr[rd]!==undefined)return RACE.fr[rd]?1:0;
   var ref=db.collection('homeRace').doc('class__'+R.cid),res=0;
   try{
     res=await db.runTransaction(function(t){return t.get(ref).then(function(d){
       var f=(d.exists&&d.data().first)||{};
-      if(f[rd]&&f[rd].sid!==S)return 0;
+      if(f[rd]&&f[rd].sid!==S&&!(R.mates||[]).some(function(m){return m.id===f[rd].sid&&isTestName(m.n);}))return 0;
       if(f[rd]&&f[rd].sid===S)return 1;
       var u={first:{}};u.first[rd]={sid:S,at:Date.now()};t.set(ref,u,{merge:true});return 1;
     });});
@@ -646,7 +651,9 @@ function raceStreak(){
   while(set[w]){n++;w--;}return n;
 }
 function raceAdvance(k){   /* 수업(숙제)마다 한 칸: 두 번째 수업은 날짜 뒤에 _2 를 붙여 따로 세요 */
-  if(!RACE.loaded)return 0;var t=ymd()+(k===2?'_2':'');if(RACE.days.indexOf(t)>=0)return 0;
+  if(!RACE.loaded)return 0;
+  if(raceTest()){RACE.pos=RN;RACE.fin=Date.now();RS_shown=RN-1;RACE.fr[RACE.round]=1;return 2;}   // 마지막 칸에서 결승으로 1등 도착
+  var t=ymd()+(k===2?'_2':'');if(RACE.days.indexOf(t)>=0)return 0;
   RACE.days.push(t);var r=1;if(!RACE.t0&&!RACE.fin&&RACE.pos===0)RACE.t0=Date.now();
   if(RACE.pos<RN&&!RACE.fin){RACE.pos++;if(RACE.pos>=RN){RACE.fin=Date.now();r=2;RACE.ev=0;}}else r=0;
   raceSave();return r;
@@ -711,6 +718,7 @@ async function raceEvCount(){
   try{var q=await db.collection('homeUploads').where('lk','==',raceLk()).get();var n=0;q.forEach(function(d){if((d.data().itemId||'')==='race'+RACE.round&&(d.data().at||0)>(RACE.rst||0))n++;});RACE.ev=n;render();}catch(e){console.warn('[증거 수]',e);}
 }
 async function raceEvPick(inp){
+  if(raceTest()){inp.value='';toast('테스트 학생은 사진을 올리지 않아요');return;}
   var files=Array.prototype.slice.call(inp.files||[]);inp.value='';if(!files.length)return;
   var U=null;try{U=firebase.auth().currentUser;}catch(e){}
   if(!U){toast('로그인이 안 됐어요. 새로고침해 주세요');return;}
@@ -778,7 +786,7 @@ function ptBind(root){
 function ptFlip(el){var c=el.classList?el:null;if(!c)return;var root=el.closest('.pt');el.classList.toggle('flip');if(root&&el.classList.contains('flip')){root.classList.add('pop');setTimeout(function(){root.classList.remove('pop');},1200);}}
 
 function platCfg(){var p=R&&R.plat;return (p&&p.on&&Array.isArray(p.rules)&&p.rules.length)?p:null;}
-function platNeed(){var p=platCfg();return p?Math.max(0,Math.min(5,+p.ev||0)):0;}
+function platNeed(){var p=platCfg();return p&&!raceTest()?Math.max(0,Math.min(5,+p.ev||0)):0;}
 function platIco(n,r){if(r&&r.ic)return r.ic;n=String(n||'');var m=[[/치킨/,'🍗'],[/피자/,'🍕'],[/상품권|기프티/,'💳'],[/스탬프/,'⭐'],[/쿠폰/,'🎟️'],[/황금카드/,'🎴'],[/문구|펜|노트|연필/,'✏️'],[/책/,'📚'],[/아이스크림|빙수/,'🍦'],[/간식|과자|사탕|캔디|젤리|초콜/,'🍫'],[/특별|원장/,'🏆']];for(var i=0;i<m.length;i++)if(m[i][0].test(n))return m[i][1];return '🎁';}
 /* 이번 판의 시작 시각: 기록해 둔 값, 없으면(예전 판) 12일 전 숙제 완료일로 짐작해요 */
 function platT0(){if(RACE.t0)return RACE.t0;var d=RACE.days||[];if(d.length>=RN){var t=Date.parse(String(d[d.length-RN]).split('_')[0]+'T00:00:00');if(!isNaN(t))return t;}return 0;}
@@ -815,7 +823,7 @@ function platTap(){
   if((RACE.ev||0)<platNeed()){toast('먼저 증거 사진을 '+platNeed()+'장 올려 주세요');return;}
   var x=platRoll();if(!x){toast('선생님께 알려 주세요');return;}
   RACE.plat=RACE.plat||{};RACE.plat[rd]=x;
-  try{var u={plat:{}};u.plat[rd]=x;db.collection('homeRace').doc(S).set(u,{merge:true}).catch(function(e){console.warn('[플래티넘 저장]',e);toast('저장하지 못했어요. 인터넷을 확인해 주세요');});}catch(e){}
+  try{var u={plat:{}};u.plat[rd]=x;if(!raceTest())db.collection('homeRace').doc(S).set(u,{merge:true}).catch(function(e){console.warn('[플래티넘 저장]',e);toast('저장하지 못했어요. 인터넷을 확인해 주세요');});}catch(e){}
   var w=$('ptw');
   if(w){w.innerHTML=platCard(null,false);ptBind(w);setTimeout(function(){
     w.innerHTML=ptCard({prize:x.n,ico:x.i,lab:x.lab,leg:x.leg,no:rd,name:(R&&R.name)||'',click:'platTap()'});ptBind(w);
@@ -1511,7 +1519,7 @@ function render(){
   if(!_entRew&&LOG.ld&&RACE.loaded){
     _entRew=true;
     var _all=LS.two?(dn[1]&&dn[2]):dn[1];
-    if(_all&&!fired&&chOk(RACE.ch)&&!$('rew').classList.contains('on')&&!$('pk').classList.contains('on'))rewOpen(0);
+    if(_all&&!fired&&(chOk(RACE.ch)||raceTest())&&!$('rew').classList.contains('on')&&!$('pk').classList.contains('on')){if(raceTest())gameStart(raceAdvance(1));else rewOpen(0);}
   }
   amAfter();
 }
@@ -1929,7 +1937,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1214-b";
+var APP_BUILD="1215-a";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
