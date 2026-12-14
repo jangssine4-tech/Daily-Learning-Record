@@ -545,7 +545,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
   <div class="lvrow"><span class="lv" id="hLv" style="display:none"></span><span id="hLb"></span></div>
   <div class="net" id="net" role="status"></div>
   <div id="body"></div>
-<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1209-c</div>
+<div style="text-align:center;color:#8A9C95;font-size:11px;margin-top:6px">홈체크 1214-a</div>
 </div></div>
 
 <div class="dlg" id="dlg"><div class="bx"><div class="dt2" id="dlgT"></div><div class="db"><button onclick="dlgNo()">취소</button><button class="dn" onclick="dlgYes()">지우기</button></div></div></div>
@@ -565,7 +565,7 @@ button{font-family:inherit;cursor:pointer;border:none;color:inherit}
 var $=function(i){return document.getElementById(i);};
 var db=null,S=null,R=null,LOG={e:{}},pin='',busy=false,unsubR=null,unsubL=null,logKey='',saveT=null,pendingE=null;
 /* 사진 숙제: 숙제 전용 버킷을 만들면 이름만 여기에 적어요 (비워 두면 기본 저장 공간) */
-var HW_BUCKET='daily-report-5a26e-hw';var MAXP=5;var MAXV=2,VMB=95;   /* 영상 한 개 최대 95MB: 파일 보관소(Cloudflare 무료) 한 번 올리기 한도가 100MB라서 그 아래로 잡아요 */var authErr='';
+var HW_BUCKET='daily-report-5a26e-hw';var MAXP=5;var MAXV=2,VMB=300;   /* 영상 한 개 최대 300MB. 파일 보관소(Cloudflare 무료)는 한 번에 100MB까지만 받아서, 큰 영상은 20MB씩 나눠 올려요 */var authErr='';
 var UPL={},LP={},UPB={},UPP={},unsubU=null;
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function show(id){['sSetup','sLogin','sMain'].forEach(function(s){$(s).classList.toggle('on',s===id);});}
@@ -1640,16 +1640,47 @@ async function saveLog(){
 var R2_URL='https://academy-r2.jangssine4.workers.dev';
 function r2Enc(k){return String(k).split('/').map(encodeURIComponent).join('/');}
 function r2Tok(){var u=firebase.auth().currentUser;if(!u)return Promise.reject(new Error('로그인 필요'));return u.getIdToken();}
+var R2_PART=20*1048576;   /* 이보다 큰 파일은 이 크기씩 나눠 올려요 (마지막 조각 말고는 크기가 같아야 해요) */
+function r2Send(method,url,body,type,onProg){
+  return r2Tok().then(function(t){return new Promise(function(res,rej){
+    var x=new XMLHttpRequest();x.open(method,url);x.setRequestHeader('Authorization','Bearer '+t);
+    if(type)x.setRequestHeader('Content-Type',type);
+    if(onProg)x.upload.onprogress=function(e){onProg(e.loaded);};
+    x.onload=function(){
+      if(x.status>=200&&x.status<300){var j={};try{j=JSON.parse(x.responseText)||{};}catch(e){}res(j);}
+      else{var er=new Error('R2 '+x.status);er.st=x.status;rej(er);}
+    };
+    x.onerror=function(){rej(new Error('R2 연결 실패'));};x.send(body);
+  });});
+}
+/* 인터넷이 잠깐 끊겨도 그 조각만 다시 보내요 */
+function r2Retry(fn,left){
+  left=left===undefined?4:left;
+  return fn().catch(function(e){
+    if(left<=0||e.st===403||e.st===413)throw e;
+    return new Promise(function(r){setTimeout(r,(5-left)*2000);}).then(function(){return r2Retry(fn,left-1);});
+  });
+}
+async function r2Big(key,blob,type,report){
+  var u=function(kind,q){return R2_URL+'/'+kind+'/'+r2Enc(key)+(q||'');};
+  var made=await r2Retry(function(){return r2Send('POST',u('mpu-new','?type='+encodeURIComponent(type)));});
+  if(!made.uploadId)throw new Error('보관소 코드가 옛 버전이에요');
+  var q='?uploadId='+encodeURIComponent(made.uploadId),parts=[];
+  try{
+    for(var off=0,n=1;off<blob.size;off+=R2_PART,n++){
+      var piece=blob.slice(off,off+R2_PART);
+      var r=await r2Retry(function(){return r2Send('PUT',u('mpu-part',q+'&n='+n),piece,'application/octet-stream',function(l){report(off+l);});});
+      parts.push({partNumber:r.partNumber,etag:r.etag});report(off+piece.size);
+    }
+    await r2Retry(function(){return r2Send('POST',u('mpu-done',q),JSON.stringify({parts:parts}),'application/json');});
+  }catch(e){r2Send('DELETE',u('mpu-part',q)).catch(function(){});throw e;}
+  return {};
+}
 function r2Storage(){return {ref:function(key){return {
   put:function(blob,meta){
-    var cbs=[],p=new Promise(function(res,rej){
-      r2Tok().then(function(t){
-        var x=new XMLHttpRequest();x.open('PUT',R2_URL+'/up/'+r2Enc(key));
-        x.setRequestHeader('Authorization','Bearer '+t);x.setRequestHeader('Content-Type',(meta&&meta.contentType)||blob.type||'application/octet-stream');
-        x.upload.onprogress=function(e){cbs.forEach(function(f){try{f({bytesTransferred:e.loaded,totalBytes:e.total});}catch(_){}});};
-        x.onload=function(){(x.status>=200&&x.status<300)?res({}):rej(new Error('R2 '+x.status));};
-        x.onerror=function(){rej(new Error('R2 연결 실패'));};x.send(blob);
-      }).catch(rej);});
+    var cbs=[],type=(meta&&meta.contentType)||blob.type||'application/octet-stream';
+    var report=function(sent){cbs.forEach(function(f){try{f({bytesTransferred:sent,totalBytes:blob.size});}catch(_){}});};
+    var p=blob.size>R2_PART?r2Big(key,blob,type,report):r2Send('PUT',R2_URL+'/up/'+r2Enc(key),blob,type,report);
     p.on=function(ev,f){cbs.push(f);return p;};return p;},
   delete:function(){return r2Tok().then(function(t){return fetch(R2_URL+'/f/'+r2Enc(key),{method:'DELETE',headers:{Authorization:'Bearer '+t}});}).then(function(r){if(!r.ok&&r.status!==404)throw new Error('R2 '+r.status);});},
   getDownloadURL:function(){return r2Tok().then(function(t){return R2_URL+'/f/'+r2Enc(key)+'?t='+encodeURIComponent(t);});}
@@ -1765,8 +1796,11 @@ async function sendVideo(blob,dur,itemId){
   var it=findItem(itemId);if(!it)return;
   if((UPL[itemId]||[]).length>=MAXV){toast('영상은 '+MAXV+'개까지 올릴 수 있어요');return;}
   UPB[itemId]=true;UPP[itemId]=0;render();if(itemId==='sp-th')spTell('up');
+  var wl=null;try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen');}catch(e){}   // 올리는 동안 화면이 꺼지지 않게
+  if(blob.size>R2_PART)toast('큰 영상이에요. 다 올라갈 때까지 화면을 켜 두세요');
   try{await uploadVideo(blob,dur,it,U);toast('영상을 올렸어요');}
-  catch(e){console.error(e);toast('영상을 올리지 못했어요. 인터넷을 확인하고 다시 해 주세요',4000);if(itemId==='sp-th')spTell('fail');}
+  catch(e){console.error(e);toast('영상을 올리지 못했어요. 인터넷을 확인하고 다시 해 주세요 ('+String((e&&(e.code||e.message))||e).slice(0,60)+')');if(itemId==='sp-th')spTell('fail');}
+  if(wl)try{wl.release();}catch(e){}
   UPB[itemId]=false;render();
 }
 function vthumb(blob){
@@ -1829,7 +1863,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1209-c";
+var APP_BUILD="1214-a";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
