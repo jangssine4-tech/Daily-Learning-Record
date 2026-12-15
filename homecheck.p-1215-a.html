@@ -993,7 +993,6 @@ async function ensureAuth(){
   try{var A=firebase.auth();if(A.currentUser)return A.currentUser;await A.signInAnonymously();return A.currentUser;}
   catch(e){console.warn('[auth]',e);authErr=(e&&(e.code||e.message))||'오류';return null;}
 }
-var PIN_FALLBACK=true;
 var BAD=0,LOCK=0;
 try{BAD=+localStorage.getItem('hc_bad')||0;LOCK=+localStorage.getItem('hc_lock')||0;}catch(e){}
 async function tryLogin(){
@@ -1001,14 +1000,10 @@ async function tryLogin(){
   busy=true;$('err').textContent='';
   try{
     if(!(await ensureAuth())){fail('로그인 준비에 실패했어요. 새로고침해 주세요 ('+authErr+')');return;}
-    var sidFound='';
-    try{var pd=await db.collection('homePins').doc(pin).get();if(pd.exists){var ps=String((pd.data()||{}).sid||'');if(ps){var rd=await db.collection('homeRoster').doc(ps).get();if(rd.exists)sidFound=ps;}}}
-    catch(e){console.warn('[homePins]',(e&&e.code)||e);}
-    /* 전환 기간용: homePins에 아직 없으면 예전 방식(목록 검색)으로 한 번 더 찾아요. 규칙을 조인 뒤에는 PIN_FALLBACK=false 로 바꿔요 */
-    if(!sidFound&&PIN_FALLBACK){var snap=await db.collection('homeRoster').where('pin','==',pin).get();if(!snap.empty)sidFound=snap.docs[0].id;}
-    if(!sidFound){BAD++;if(BAD>=5){LOCK=Date.now()+60000*Math.min(30,Math.pow(2,BAD-5));}try{localStorage.setItem('hc_bad',BAD);localStorage.setItem('hc_lock',LOCK);}catch(e){}fail(BAD>=5?'여러 번 틀렸어요. 잠시 후에 다시 눌러 주세요':'없는 번호예요. 다시 눌러 주세요');return;}
+    var snap=await db.collection('homeRoster').where('pin','==',pin).get();
+    if(snap.empty){BAD++;if(BAD>=5){LOCK=Date.now()+60000*Math.min(30,Math.pow(2,BAD-5));}try{localStorage.setItem('hc_bad',BAD);localStorage.setItem('hc_lock',LOCK);}catch(e){}fail(BAD>=5?'여러 번 틀렸어요. 잠시 후에 다시 눌러 주세요':'없는 번호예요. 다시 눌러 주세요');return;}
     BAD=0;LOCK=0;try{localStorage.removeItem('hc_bad');localStorage.removeItem('hc_lock');}catch(e){}
-    start(sidFound);
+    var d=snap.docs[0];start(d.id);
   }catch(e){console.error(e);var cd=(e&&e.code)||'';fail(cd==='permission-denied'?'앱을 새로고침해 주세요 (권한 오류)':'연결이 불안정해요. 잠시 후 다시 눌러 주세요'+(cd?' ('+cd+')':''));}
   busy=false;
 }
@@ -1942,7 +1937,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1215-b";
+var APP_BUILD="1215-a";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}

@@ -2198,7 +2198,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1215-a";
+var APP_BUILD="1215-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -34520,6 +34520,37 @@ function _hcClsHtml(){
   }
   return '<div style="margin-top:8px;border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:var(--navy)">🏁 레이싱 반</b><span style="color:var(--txt3);flex:1;min-width:200px">'+(_hcSzW()?('레벨이 비슷한 학생 '+_hcSzW()+'명이 한 반 · '+_hcSzW()+'명이 안 되면 남은 학생끼리 한 반 · 새 학생은 비슷한 반에 자동 배정'):'전체 학생이 한 반 · 새 학생도 같은 반에 자동 배정')+'</span><button class="btn btn-outline btn-xs" onclick="_hcReform()">반 다시 편성</button></div>'+body+'</div>';
 }
+/* 홈체크 로그인용 안내 목록: homePins/{학생번호} = {sid} — 학생 폰이 명단 전체를 읽지 않고 번호로 자기 문서를 찾게 해요.
+   같은 번호를 쓰는 학생이 둘 이상이면 아무도 등록하지 않고 알려요(남의 계정으로 들어가는 것을 막기 위해). */
+var _hcPinLast=null;
+async function _hcSyncPins(want,man){
+  var out={dup:[]};
+  try{
+    if(_hcPinLast===null||man){
+      _hcPinLast={};
+      var q=await db.collection('homePins').get();
+      q.forEach(function(d){_hcPinLast[d.id]=String((d.data()||{}).sid||'');});
+    }
+    var byPin={};
+    Object.keys(want).forEach(function(id){var p=String(want[id].pin||'').trim();if(!p)return;(byPin[p]=byPin[p]||[]).push(id);});
+    var wp={};
+    Object.keys(byPin).forEach(function(p){
+      if(byPin[p].length===1)wp[p]=byPin[p][0];
+      else out.dup.push(byPin[p].map(function(id){var s=students.find(function(z){return z.id===id;});return s?s.name:id;}).join('·')+'('+p+')');
+    });
+    var ops=[];
+    Object.keys(wp).forEach(function(p){if(_hcPinLast[p]!==wp[p])ops.push({t:'set',p:p,sid:wp[p]});});
+    Object.keys(_hcPinLast).forEach(function(p){if(!wp[p])ops.push({t:'del',p:p});});
+    for(var i=0;i<ops.length;i+=400){
+      var b=db.batch(),part=ops.slice(i,i+400);
+      part.forEach(function(o){var r=db.collection('homePins').doc(o.p);if(o.t==='set')b.set(r,{sid:o.sid});else b.delete(r);});
+      await b.commit();
+      part.forEach(function(o){if(o.t==='set')_hcPinLast[o.p]=o.sid;else delete _hcPinLast[o.p];});
+    }
+  }catch(e){console.warn('homePins 동기화 실패',e);_hcPinLast=null;}
+  if(out.dup.length)console.warn('[홈체크] 같은 학생번호:',out.dup);
+  return out;
+}
 function _hcSyncSoon(){clearTimeout(_hcTimer);_hcTimer=setTimeout(function(){_hcSyncRoster(false);},3000);}
 async function _hcSyncRoster(manual){
   if(window._hcForceReform&&!_hcBusy&&db&&currentUser&&students.length){window._hcForceReform=0;manual='reform';}
@@ -34553,7 +34584,8 @@ async function _hcSyncRoster(manual){
       ops.slice(i,i+400).forEach(function(o){if(o.t==='set')_hcLast[o.id]=o.c;else delete _hcLast[o.id];});
       ops.slice(i,i+400).forEach(function(o){if(o.t==='set'&&o.d.pt)_pdHwSend(o.id,o.d);});
     }
-    if(man)toast('✅ 홈체크 명단 '+Object.keys(want).length+'명 저장'+(manual==='reform'?' · 반 다시 편성':''));
+    var _pn=await _hcSyncPins(want,man);
+    if(man)toast('✅ 홈체크 명단 '+Object.keys(want).length+'명 저장'+(manual==='reform'?' · 반 다시 편성':'')+(_pn&&_pn.dup.length?' · ⚠️ 같은 번호: '+_pn.dup.join(', ')+' (번호를 바꿔 주세요)':''));
   }catch(e){console.warn('homeRoster 동기화 실패',e);if(man)toast('⚠️ 홈체크 명단 저장 실패: '+((e&&e.message)||e));}
   _hcBusy=false;
 }
