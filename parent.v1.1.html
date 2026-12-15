@@ -207,7 +207,7 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1215-b';   // V1.1 안정화
+var APP_BUILD='p-1215-c';   // V1.1 안정화
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -287,7 +287,8 @@ function normalizeRecord(raw){
 }
 
 /* 수업 회차 기록인가 (스탬프·홈체크만 있는 날은 수업으로 세지 않아요). 출석 여부와는 별개예요 */
-function hasSession(n){return !!(n.a||n.t0||n.t1||n.fin||n.min!==null||n.pg||n.lv||n.q!==null||n.dt||n.cn||n.tl.length);}
+/* 점검 항목 수(cn)만 있고 아무것도 하지 않은 회차는 수업으로 보지 않아요 */
+function hasSession(n){return !!(n.a||n.t0||n.t1||n.fin||n.min||n.pg||n.lv||n.q!==null||n.dt||n.cd||n.tl.length);}
 function isClass(r){return !!r&&hasSession(normalizeRecord(r));}
 function validKey(k){
   var m=/^(\d{4})-(\d{2})-(\d{2})(_2)?$/.exec(k);if(!m)return false;
@@ -305,10 +306,7 @@ function resolveSessionState(n,date,now,schedule,policy){
   policy=policy||POLICY;
   var td=ymd(now);
   if(date>td)return 'future';
-  if(n.a==='a'){
-    if(n.t0||n.t1)return 'conflict';
-    return 'absent';
-  }
+  if(n.a==='a')return 'absent';   // 학생 카드에서 입력한 결석이 우선 (체크콜 기록이 있어도)
   if(!(n.a||n.t0||n.t1))return 'pending';   // 진도·시간·fin 만으로는 출석 확정 안 함
   if(n.t1||n.fin)return 'completed';
   if(date===td&&n.t0)return 'live';
@@ -400,7 +398,9 @@ function render(){
     +(DOC.lv?'<span class="lvb">'+esc(DOC.lv)+'</span>':'')+(DOC.pg?'<div class="pg">📖 '+esc(DOC.pg)+'</div>':'')
     +'</div><button class="rf" id="rf" aria-label="새로고침" data-act="refresh">↻</button></div>';
   if(DOC.sibs&&DOC.sibs.length){
-    html+='<div class="sib"><button class="on">'+esc(DOC.name)+'</button>'+DOC.sibs.map(function(s,i){return '<button data-act="sib" data-i="'+i+'">'+esc(s&&s.n)+'</button>';}).join('')+'</div>';
+    var mates=[{n:DOC.name,i:-1}].concat(DOC.sibs.map(function(x,i){return {n:x&&x.n,i:i};}))
+      .sort(function(a,b){return String(a.n).localeCompare(String(b.n),'ko',{numeric:true});});   // 누구를 보든 같은 순서
+    html+='<div class="sib">'+mates.map(function(m){return m.i<0?'<button class="on" aria-pressed="true">'+esc(m.n)+'</button>':'<button data-act="sib" data-i="'+m.i+'">'+esc(m.n)+'</button>';}).join('')+'</div>';
   }
   html+='</div></div><div class="wrap main">';
   if(OFFLINE)html+='<div class="card" style="background:var(--asoft);box-shadow:none"><span class="warn" style="font-size:13.5px;font-weight:700">인터넷이 불안정해서 마지막으로 받은 내용을 보여드려요.'+(LASTFETCH?' (마지막 서버 확인 '+hhmm(LASTFETCH)+')':'')+'</span></div>';
@@ -481,7 +481,6 @@ function dayCard(r,date,nth,t){
   var at0=sc.length?sc[Math.min(r.round,sc.length)-1]:'', early=isToday&&at0&&hhmm(Date.now())<at0;
   if(st==='future'){title=dlab+' 수업은 아직 시작 전이에요';chips='<span class="chip gr">예정</span>';}
   else if(st==='absent'){title=early?'오늘 '+at0+' 수업은 결석으로 등록되어 있어요':dlab+'은 결석이었어요';chips='<span class="chip gr">결석</span>';}
-  else if(st==='conflict'){title=dlab+' 출결을 확인하고 있어요';chips='<span class="chip am">출결 확인 중</span>';sub='결석 표시와 도착 기록이 함께 있어 학원 확인이 필요해요.';}
   else if(st==='pending'){title=name+' 학생의 '+dlab+' 수업 기록이에요';chips='<span class="chip gr">출결 확인 중</span>';}
   else if(live){title=name+' 학생이 지금 수업 중이에요';chips='<span class="chip"><span class="live"></span>수업 중</span>';}
   else if(st==='completed'){title=name+' 학생이 '+dlab+' 수업을 마쳤어요';chips='<span class="chip">출석</span>';}
@@ -492,7 +491,7 @@ function dayCard(r,date,nth,t){
   if(!sub&&r.t0)sub=hm(r.t0)+' 도착'+(r.t1?' · '+hm(r.t1)+' 마침':'');
   var o='<div class="card hero"><h2>'+esc(title)+'</h2>'+(sub?'<div class="sub">'+esc(sub)+'</div>':'')+'<div class="chips">'+chips+(r.pg?'<span class="chip gr">📖 '+esc(r.pg)+'</span>':'')+'</div></div>';
   if(st==='future')return o;
-  if(st==='absent')return o+commentCard(r);
+  if(st==='absent')return o+(r.pub?commentCard(r):'');
   /* 공부 시간 */
   if(r.min!==null||r.tl.length){
     var C=['#0F9D7A','#34D3A6','#2F80ED','#7AA7F0','#8B7CF6','#BFB5FA'];
