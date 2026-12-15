@@ -195,6 +195,20 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
 .nov .bar button{font-size:14px;font-weight:800;color:var(--g2);padding:7px 11px;border-radius:10px;background:var(--gsoft);flex:none}
 .nov .bar span{font-size:14px;font-weight:700;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nov .in{max-width:520px;margin:0 auto;padding:14px 14px calc(30px + env(safe-area-inset-bottom))}
+
+.hwh{font-size:12.5px;font-weight:800;color:var(--g2);margin:10px 0 2px}.hwh:first-child{margin-top:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chip[data-act]{min-height:44px;padding:0 16px;cursor:pointer}
+.sib button{min-height:44px}.tabs button{min-height:52px}.mnav button{width:44px;height:44px}.rf{width:44px;height:44px;line-height:44px}
+.ct{font-size:14px}.tile .k,.leg,.sd .w{font-size:12.5px}.tile .n{font-size:12.5px}.foot{font-size:12.5px}
+button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (min-width:768px){.wrap{max-width:680px}.nov .in{max-width:680px}.tabs .in{max-width:680px}}
+@media (min-width:1024px){
+  .wrap{max-width:1080px}.tabs .in{max-width:1080px}
+  .main{column-count:2;column-gap:14px}
+  .main>*{break-inside:avoid}.main>.foot{column-span:all}
+}
 </style>
 </head>
 <body>
@@ -207,7 +221,7 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1215-c';   // V1.1 안정화
+var APP_BUILD='p-1215-d';   // V1.2 화면 개선   // V1.1 안정화
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -390,7 +404,7 @@ function skeleton(){$('#app').innerHTML='<div class="top"><div class="wrap"><div
 function render(){
   if(!DOC)return;
   var dates=allDates(), t=today();
-  if(!SEL)SEL=(entriesOf(t).length?t:(dates.length?dates[dates.length-1]:t));
+  if(!SEL)SEL=t;   // 과거 기록을 자동 선택하지 않아요 ('최근 수업 보기' 버튼 제공)
   var app=$('#app');
   var html='';
   if(PREVIEW)html+='<div class="prev">👀 선생님 미리보기 · 학부모에게 보이는 화면이에요</div>';
@@ -414,7 +428,7 @@ function render(){
   html+='<div class="foot">'+(upd?('마지막 업데이트 '+upd.m+'/'+upd.d+' '+p2(upd.h)+':'+p2(upd.mi)+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')
     +((DEMO||PREVIEW)?'':'<br><button class="unlink" data-act="unlink">이 기기에서 연결 해제</button>')+'</div>';
   html+='</div>';
-  html+='<div class="tabs"><div class="in">'+[['today','🏠','오늘'],['study','📚','학습'],['report','📈','리포트'],['academy','🏫','학원']].map(function(x){return '<button class="'+(TAB===x[0]?'on':'')+'" data-act="tab" data-t="'+x[0]+'"'+(TAB===x[0]?' aria-current="page"':'')+'><span class="ic">'+x[1]+'</span>'+x[2]+(x[0]==='academy'&&ncUnread().length?'<i class="tdot">'+ncUnread().length+'</i>':'')+'</button>';}).join('')+'</div></div>';
+  html+='<div class="tabs"><div class="in">'+[['today','🏠','오늘'],['study','📚','학습'],['report','📈','성장'],['academy','🏫','학원']].map(function(x){return '<button class="'+(TAB===x[0]?'on':'')+'" data-act="tab" data-t="'+x[0]+'"'+(TAB===x[0]?' aria-current="page"':'')+'><span class="ic">'+x[1]+'</span>'+x[2]+(x[0]==='academy'&&ncUnread().length?'<i class="tdot">'+ncUnread().length+'</i>':'')+'</button>';}).join('')+'</div></div>';
   var y=window.scrollY;app.innerHTML=html;window.scrollTo(0,y);
 }
 
@@ -432,11 +446,11 @@ function issueCard(){
 }
 function stripView(t){
   var days=[];for(var i=6;i>=0;i--)days.push(addDays(t,-i));
-  return '<div class="card"><div class="ct">이번 주<em>날짜를 누르면 그날 기록을 봐요</em></div><div class="strip">'
+  return '<div class="card"><div class="ct">최근 7일<em>'+(SEL<days[0]?md(SEL)+'('+wd(SEL)+') 기록 · ':'')+'날짜를 누르면 그날 기록을 봐요</em></div><div class="strip">'
    +days.map(function(x){
       var es=entriesOf(x),g=aggregateDay(es),p=parseD(x);
       return '<button class="sd'+(x===SEL?' sel':'')+(x===t?' today':'')+(es.length?'':' none')+'" data-act="pick" data-d="'+x+'" aria-pressed="'+(x===SEL)+'" aria-label="'+(p.getMonth()+1)+'월 '+p.getDate()+'일 '+wd(x)+'요일, '+g.label+'"><div class="w">'+(x===t?'오늘':wd(x))+'</div><div class="d">'+p.getDate()+'</div><i class="'+g.dot+'"></i></button>';
-   }).join('')+'</div></div>';
+   }).join('')+'</div>'+(SEL!==t?'<div style="margin-top:10px"><button class="chip gr" data-act="pick" data-d="'+t+'">오늘로 돌아가기</button></div>':'')+'</div>';
 }
 
 /* 수업 기록이 없는 날: 시간표만으로 '수업 중'·'결석'을 추정하지 않아요 */
@@ -447,7 +461,8 @@ function emptyCard(date,t){
     if(next){h='오늘 '+next+' 수업이 예정되어 있어요';sub='등록된 시간표 기준이에요. 휴원·보강은 학원 안내를 확인해 주세요.';}
     else{h='오늘은 수업 기록이 아직 없어요';if(sc.length)sub='등록된 시간표: '+sc.join(', ')+' · 수업 기록이 확인되면 이곳에 올라와요.';}
   }else h=md(date)+'('+wd(date)+')은 수업 기록이 없어요';
-  return '<div class="card hero"><h2>'+h+'</h2><div class="sub">'+esc(sub)+'</div></div>';
+  var last=date===t?allDates().slice(-1)[0]:'';
+  return '<div class="card hero"><h2>'+h+'</h2><div class="sub">'+esc(sub)+'</div>'+(last&&last!==date?'<div class="chips"><button class="chip gr" data-act="pick" data-d="'+last+'">최근 수업 보기 ('+md(last)+')</button></div>':'')+'</div>';
 }
 
 function todayView(t){
@@ -458,10 +473,10 @@ function todayView(t){
     h+=emptyCard(SEL,t);
     var hw=SEL<=t?homeworkOf(SEL):[];   // 수업 없는 날의 홈체크도 보여줘요
     if(hw.length)h+='<div class="card"><div class="ct">홈체크 숙제</div><div class="list">'+hw.map(function(o){return row('홈체크 숙제',hoText(o));}).join('')+'</div></div>';
-    return h;
+    return h+hwCard(SEL,t);
   }
   es.forEach(function(r){h+=dayCard(r,SEL,(es.length>1||r.round>1)?r.round:0,t);});
-  return h;
+  return h+hwCard(SEL,t);
 }
 
 function hoText(o){
@@ -488,7 +503,7 @@ function dayCard(r,date,nth,t){
   if(isPresent(st)&&r.a==='l')chips+='<span class="chip am">지각</span>';
   if(isPresent(st)&&r.a==='e')chips+='<span class="chip am">조퇴</span>';
   if(nth)chips+='<span class="chip gr">수업 '+nth+'</span>';
-  if(!sub&&r.t0)sub=hm(r.t0)+' 도착'+(r.t1?' · '+hm(r.t1)+' 마침':'');
+  if(!sub&&r.t0)sub=hm(r.t0)+' 수업 시작'+(r.t1?' · '+hm(r.t1)+' 마침':'');
   var o='<div class="card hero"><h2>'+esc(title)+'</h2>'+(sub?'<div class="sub">'+esc(sub)+'</div>':'')+'<div class="chips">'+chips+(r.pg?'<span class="chip gr">📖 '+esc(r.pg)+'</span>':'')+'</div></div>';
   if(st==='future')return o;
   if(st==='absent')return o+(r.pub?commentCard(r):'');
@@ -531,32 +546,82 @@ function row(l,v){return '<div class="li"><span class="l">'+l+'</span>'+v+'</div
 
 function commentCard(r){
   if(!r.pub)return '<div class="card"><div class="ct">선생님 한마디</div><div class="wait">선생님이 수업 내용을 정리하고 있어요. 확인이 끝나면 이곳에 올라와요.</div></div>';
-  if(!r.cm&&!(r.pr&&r.pr.length)&&!r.at)return '';
-  var o='<div class="card cmt"><div class="ct">선생님 한마디</div>';
-  if(r.cm)o+='<div class="tx">'+esc(r.cm)+'</div>';
-  if(r.pr&&r.pr.length)o+='<div class="pr">'+r.pr.map(function(x){return '<span>👏 '+esc(x)+'</span>';}).join('')+'</div>';
-  if(r.at>=2)o+='<div class="att">수업 태도 '+(r.at>=3?'매우 우수 ★★★':'우수 ★★')+'</div>';
-  return o+'</div>';
+  var o='';
+  if(r.cm)o+='<div class="card cmt"><div class="ct">선생님 한마디</div><div class="tx">'+esc(r.cm)+'</div></div>';
+  if((r.pr&&r.pr.length)||r.at>=2){
+    o+='<div class="card"><div class="ct">오늘의 칭찬</div>'
+      +(r.pr&&r.pr.length?'<div class="pr" style="margin-top:0">'+r.pr.map(function(x){return '<span>👏 '+esc(x)+'</span>';}).join('')+'</div>':'')
+      +(r.at>=2?'<div class="att" style="margin-top:'+(r.pr&&r.pr.length?12:0)+'px">수업 태도 '+(r.at>=3?'매우 우수 ★★★':'우수 ★★')+'</div>':'')+'</div>';
+  }
+  return o;
 }
-
 
 /* ─── 학습: 진도 로드맵 + 점수 흐름 ─── */
 function classRecs(){var out=[];allDates().forEach(function(d){entriesOf(d).forEach(function(r){out.push({d:d,r:r});});});return out;}
+/* 관리 앱이 보내는 hw.{날짜}: items[{i,l,s,t,g}], c{항목번호:체크시각}, k·ck(체크 상태가 이 숙제의 것인지 확인) */
+function hwItems(date){
+  var h=DOC&&DOC.hw&&DOC.hw[date];
+  if(!h||typeof h!=='object'||!Array.isArray(h.items))return null;
+  var c=(h.ck&&h.ck===h.k&&h.c&&typeof h.c==='object')?h.c:{},secs=[],idx={},rb=null,total=0,done=0;
+  function add(sec,row){if(!(sec in idx)){idx[sec]=secs.length;secs.push({s:sec,rows:[]});}secs[idx[sec]].rows.push(row);}
+  h.items.forEach(function(it){
+    if(!it||typeof it!=='object')return;
+    var l=String(it.l==null?'':it.l).trim().slice(0,60);if(!l)return;
+    var ok=+c[String(it.i)]>0,sec=String(it.s||'').slice(0,30);
+    if(it.g==='rb'){   // 둘 중 하나만 하면 되는 말하기
+      if(rb){rb.l+=' 또는 '+l;rb.done=rb.done||ok;return;}
+      rb={l:l,done:ok};add(sec,rb);return;
+    }
+    add(sec,{l:l,done:ok});
+  });
+  secs.forEach(function(sc){sc.rows.forEach(function(r){total++;if(r.done)done++;});});
+  return total?{secs:secs,total:total,done:done}:null;
+}
+/* 마감은 숙제가 나온 날 밤 12시(한국 시간). 마감 전에는 '아직', 지난 뒤에는 '마치지 못했어요' */
+function hwCard(date,t){
+  if(date>t)return '';
+  var x=hwItems(date);if(!x)return '';
+  var past=date<t,title=date===t?'오늘의 숙제':md(date)+'('+wd(date)+') 숙제';
+  var body=x.secs.map(function(sc){
+    return (sc.s?'<div class="hwh">'+esc(sc.s)+'</div>':'')+sc.rows.map(function(r){
+      var st=r.done?'<b class="ok">✓ 했어요</b>':(past?'<b class="warn">마치지 못했어요</b>':'<b class="warn">오늘 밤 12시까지</b>');
+      return '<div class="li"><span class="l">'+esc(r.l)+'</span>'+st+'</div>';
+    }).join('');
+  }).join('');
+  return '<div class="card"><div class="ct">'+title+'<em>'+x.total+'개 중 '+x.done+'개 완료</em></div><div class="list">'+body+'</div></div>';
+}
+function hwHistoryCard(){
+  var t=today();
+  return Object.keys((DOC&&DOC.hw)||{}).filter(function(k){return /^\d{4}-\d{2}-\d{2}$/.test(k)&&k<=t;}).sort().reverse().slice(0,3).map(function(k){return hwCard(k,t);}).join('');
+}
+function goalCard(){
+  var g=DOC&&DOC.goal;if(!g||typeof g!=='object')return '';
+  var d=String(g.d||'').trim().slice(0,600),p=String(g.g||'').trim().slice(0,600);
+  if(!d&&!p)return '';
+  var st='white-space:pre-wrap;font-size:15px;line-height:1.65';
+  return '<div class="card"><div class="ct">이번 단계의 학습 목표<em>학원에서 정한 내용이에요</em></div>'
+    +(d?'<div class="hwh">단계 설명</div><div style="'+st+'">'+esc(d)+'</div>':'')
+    +(p?'<div class="hwh">현재 진도의 학습 포인트</div><div style="'+st+'">'+esc(p)+'</div>':'')+'</div>';
+}
+/* 점수 그래프: 0~100 고정 축, 값은 모든 막대에 표시, 같은 날 2회차는 '·2' */
 function barChart(title,pts,unit,note){
-  if(pts.length<2)return '<div class="card"><div class="ct">'+title+'</div><div class="wait">기록이 두 번 이상 쌓이면 흐름이 보여요.</div></div>';
-  pts=pts.slice(-10);
-  var W=320,H=132,pl=8,pr=8,pt=22,pb=22,n=pts.length,gap=8,bw=Math.min(26,(W-pl-pr-gap*(n-1))/n),tot=n*bw+(n-1)*gap,x0=(W-tot)/2,ch=H-pt-pb;
-  var mx=Math.max(100,Math.max.apply(null,pts.map(function(p){return p.v;}))),best=Math.max.apply(null,pts.map(function(p){return p.v;}));
-  var svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(title)+'"><line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#D8E4DD"/>';
+  if(pts.length<1)return '<div class="card"><div class="ct">'+title+'</div><div class="wait">기록이 쌓이면 이곳에 보여요.</div></div>';
+  var all=pts.length;pts=pts.slice(-10);
+  var W=320,H=150,pl=28,pr=8,pt=22,pb=24,n=pts.length,gap=8,bw=Math.min(26,(W-pl-pr-gap*(n-1))/n),tot=n*bw+(n-1)*gap,x0=pl+((W-pl-pr)-tot)/2,ch=H-pt-pb;
+  function lab(p){return md(p.d)+(p.round>1?'·2':'');}
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" aria-hidden="true">';
+  [0,50,100].forEach(function(g){var y=H-pb-g/100*ch;svg+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="'+(g?'#EAF1EC':'#D8E4DD')+'"/><text x="'+(pl-4)+'" y="'+(y+3.5)+'" text-anchor="end" font-size="10" fill="#51675F">'+g+'</text>';});
   pts.forEach(function(p,i){
-    var h=Math.max(3,p.v/mx*ch),x=x0+i*(bw+gap),y=H-pb-h,r=Math.min(4,bw/2,h);
-    svg+='<path d="M'+x+' '+(H-pb)+'V'+(y+r)+'Q'+x+' '+y+' '+(x+r)+' '+y+'H'+(x+bw-r)+'Q'+(x+bw)+' '+y+' '+(x+bw)+' '+(y+r)+'V'+(H-pb)+'Z" fill="'+(i===n-1?'#0F9D7A':'#7FCDB6')+'"><title>'+md(p.d)+' · '+p.v+unit+'</title></path>';
-    if(i===n-1||p.v===best&&n>2)svg+='<text x="'+(x+bw/2)+'" y="'+(y-5)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#14302B">'+p.v+'</text>';
-    svg+='<text x="'+(x+bw/2)+'" y="'+(H-7)+'" text-anchor="middle" font-size="9.5" fill="#8A9C95">'+md(p.d)+'</text>';
+    var h=p.v/100*ch,x=x0+i*(bw+gap),y=H-pb-h,r=Math.min(4,bw/2,h);
+    if(h>0)svg+='<path d="M'+x+' '+(H-pb)+'V'+(y+r)+'Q'+x+' '+y+' '+(x+r)+' '+y+'H'+(x+bw-r)+'Q'+(x+bw)+' '+y+' '+(x+bw)+' '+(y+r)+'V'+(H-pb)+'Z" fill="'+(i===n-1?'#0F9D7A':'#7FCDB6')+'"/>';
+    svg+='<text x="'+(x+bw/2)+'" y="'+(y-4)+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="#14302B">'+p.v+'</text>';
+    svg+='<text x="'+(x+bw/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="10" fill="#51675F">'+lab(p)+'</text>';
   });
   svg+='</svg>';
-  var avg=Math.round(pts.reduce(function(a,p){return a+p.v;},0)/n);
-  return '<div class="card"><div class="ct">'+title+'<em>최근 '+n+'번 · 평균 '+avg+unit+'</em></div>'+svg+(note?'<div class="mex" style="margin-top:6px">'+note+'</div>':'')+'</div>';
+  var vs=pts.map(function(p){return p.v;}),avg=Math.round(vs.reduce(function(a,b){return a+b;},0)/n),best=Math.max.apply(null,vs);
+  var list='<ul class="sr">'+pts.map(function(p){return '<li>'+lab(p)+' '+p.v+unit+'</li>';}).join('')+'</ul>';
+  return '<div class="card"><div class="ct">'+title+'<em>기록 '+all+'번</em></div>'+svg+list
+    +'<div class="mex" style="margin-top:6px">최근 '+n+'번 평균 '+avg+unit+' · 최고 '+best+unit+'</div>'+(note?'<div class="mex" style="margin-top:4px">'+note+'</div>':'')+'</div>';
 }
 function studyView(t){
   var recs=classRecs(),h='';
@@ -566,7 +631,8 @@ function studyView(t){
   var cur=DOC.lv||'',since='';
   for(var i=tl.length-1;i>=0;i--){if(tl[i].lv===cur)since=tl[i].d;else if(tl[i].lv)break;}
   h+='<div class="card hero"><h2>지금 공부하는 곳</h2><div class="chips">'+(cur?'<span class="chip">'+esc(cur)+'</span>':'')+(DOC.pg?'<span class="chip gr">📖 '+esc(DOC.pg)+'</span>':'')+'</div>'
-    +(since?'<div class="sub">'+md(since)+'부터 이 단계를 공부하고 있어요.</div>':'')+'</div>';
+    +(since?'<div class="sub">'+md(since)+'부터 이 단계의 기록이 있어요.</div>':'')+'</div>';
+  h+=goalCard();
   if(tl.length){
     var rows=tl.slice(-12).reverse(),prevLv=null,li='';
     rows.forEach(function(x,i){
@@ -579,11 +645,13 @@ function studyView(t){
   var q=[],d=[];
   recs.forEach(function(x){
     if(x.r.a==='a'||!showScores(x.r))return;   // 결석(확정 전 포함)은 제외
-    if(x.r.q!==null)q.push({d:x.d,v:x.r.q});
-    if(x.r.dt)d.push({d:x.d,v:Math.round(x.r.dc/x.r.dt*100)});
+    if(x.r.q!==null)q.push({d:x.d,v:x.r.q,round:x.r.round});
+    if(x.r.dt)d.push({d:x.d,v:Math.round(x.r.dc/x.r.dt*100),round:x.r.round});
   });
+  var tc=0,tt=0;recs.forEach(function(x){if(x.r.a==='a'||!showScores(x.r)||!x.r.dt)return;tc+=x.r.dc;tt+=x.r.dt;});
   h+=barChart('퀴즈 점수',q,'점');
-  h+=barChart('받아쓰기 정답률',d,'%');
+  h+=barChart('받아쓰기 정답률',d,'%',tt?'기록 전체 '+tc+' / '+tt+'개 맞았어요 (문항 수 기준 '+Math.round(tc/tt*100)+'%)':'');
+  h+=hwHistoryCard();
   /* 홈체크 */
   var lh=[];
   homeDates().reverse().forEach(function(dd){homeworkOf(dd).forEach(function(o){if(lh.length<6)lh.push(row(md(dd)+'('+wd(dd)+')',hoText(o)));});});
@@ -622,10 +690,11 @@ function monthsAvail(t){
   while(m<=cur){out.push(m);var y=+m.slice(0,4),n=+m.slice(5,7)+1;if(n>12){y++;n=1;}m=y+'-'+p2(n);}
   return out;
 }
-function monthStats(m){
+function monthStats(m,maxDay){
+  function inM(d){return d.slice(0,7)===m&&(!maxDay||+d.slice(8,10)<=maxDay);}
   var o={p:0,l:0,e:0,a:0,u:0,sm:0,timeDays:0,qn:0,qs:0,dc:0,dt:0,st:0,hw:0,days:0,excl:0};
   allDates().forEach(function(date){
-    if(date.slice(0,7)!==m)return;
+    if(!inM(date))return;
     var came=false,timed=false;
     entriesOf(date).forEach(function(r){
       if(r.state==='absent'){o.a++;return;}
@@ -637,8 +706,8 @@ function monthStats(m){
     if(came)o.days++;if(timed)o.timeDays++;
   });
   /* 스탬프는 수업 기록에 붙은 것만, 홈체크는 수업 없는 날 포함·날짜 단위 */
-  allDates().forEach(function(date){if(date.slice(0,7)===m)entriesOf(date).forEach(function(r){if(r.state!=='absent')o.st+=r.st||0;});});
-  homeDates().forEach(function(date){if(date.slice(0,7)===m)o.hw++;});
+  allDates().forEach(function(date){if(inM(date))entriesOf(date).forEach(function(r){if(r.state!=='absent')o.st+=r.st||0;});});
+  homeDates().forEach(function(date){if(inM(date))o.hw++;});
   return o;
 }
 function reportView(t){
@@ -654,6 +723,18 @@ function reportView(t){
   var extra=[];if(st.hw)extra.push('홈체크 숙제 기록 '+st.hw+'일');if(st.st)extra.push('⭐ 스탬프 '+st.st+'개');
   if(extra.length)h+='<div class="mex">'+extra.join(' · ')+'</div>';
   h+='</div>';
+  /* 지난달 비교: 진행 중인 달은 지난달의 같은 경과일까지, 끝난 달은 한 달 전체 */
+  var cur=MON===t.slice(0,7),lim=cur?+t.slice(8,10):0,pmn=mo===1?(y-1)+'-12':y+'-'+p2(mo-1),ps=monthStats(pmn,lim);
+  if(ps.p+ps.l+ps.a>0){
+    var rng=cur?'지난달 1~'+lim+'일':(+pmn.slice(5,7))+'월 한 달',cr=[];
+    function sg(n,u){return (n>0?'+':'')+n+u;}
+    cr.push(row('출석 회차','<b>'+(st.p+st.l)+'회 <span style="color:var(--ink3);font-weight:600">(지난달 '+(ps.p+ps.l)+'회)</span></b>'));
+    if(st.timeDays&&ps.timeDays)cr.push(row('공부한 시간','<b>'+fmtMin(st.sm)+' <span style="color:var(--ink3);font-weight:600">(지난달 '+fmtMin(ps.sm)+')</span></b>'));
+    if(st.qn&&ps.qn){var a1=Math.round(st.qs/st.qn),a0=Math.round(ps.qs/ps.qn);cr.push(row('퀴즈 평균','<b>'+a1+'점 <span style="color:var(--ink3);font-weight:600">('+sg(a1-a0,'점')+')</span></b>'));}
+    if(st.dt&&ps.dt){var r1=Math.round(st.dc/st.dt*100),r0=Math.round(ps.dc/ps.dt*100);cr.push(row('받아쓰기 정답률','<b>'+r1+'% <span style="color:var(--ink3);font-weight:600">('+sg(r1-r0,'%p')+')</span></b>'));}
+    h+='<div class="card"><div class="ct">'+rng+'과 비교<em>점수는 시험마다 난이도가 달라요</em></div><div class="list">'+cr.join('')+'</div></div>';
+  }
+  h+='<div class="foot" style="margin:0 0 12px;text-align:left">출석은 수업 회차, 공부 시간은 체크콜에 기록된 시간 기준이에요.</div>';
   /* 달력 */
   var first=new Date(y,mo-1,1),lead=first.getDay(),dim=new Date(y,mo,0).getDate(),cells='';
   for(var c=0;c<lead;c++)cells+='<i class="cb"></i>';
