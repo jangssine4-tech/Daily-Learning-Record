@@ -2203,7 +2203,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1216-j";
+var APP_BUILD="1216-k";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6311,7 +6311,7 @@ function _ccHoldPanel(){
   if(typeof _o==='function'){window.startReport=function(){var r=_o.apply(this,arguments);setTimeout(_ccHoldPanel,900);return r;};startReport=window.startReport;}
 })();
 function _ccFillJournal(){
-  if(typeof _b2!=='undefined'&&_b2.on&&_b2.cur===2)return;   // ② 새 진도를 적는 중에는 체크콜 값이 ①의 값으로 들어오지 않게 해요
+  var _on2=false;try{_on2=typeof _b2!=='undefined'&&_b2.on&&_b2.cur===2;}catch(e){}   // ② 새 진도 탭이면 ②(2회차) 체크콜 기록을 불러와요 (①의 값과 섞이지 않아요)
   try{_ccTintLinked();}catch(e){}
   var g=function(i){return document.getElementById(i);};
   var sid=g('r-student-id')&&g('r-student-id').value,dt=g('r-date')&&g('r-date').value;
@@ -6356,7 +6356,9 @@ function _ccFillJournal(){
   };
   // 열려 있는 일지가 몇 회차 수업인지(수업 시간 기준)에 맞는 체크콜 기록을 불러와요
   var _stu=(typeof students!=='undefined'&&students||[]).find(function(z){return z.id===sid;});
-  var _ss=_ccSess(_stu,dt,window._currentSessionTime||''),_k=_ccKey(sid,_ss);
+  var _ss=_ccSess(_stu,dt,window._currentSessionTime||'');
+  if(_on2){if(!_b2OneClass(_stu,dt))return;_ss=2;}   // 하루 한 번 수업인 학생만 ②를 2회차 체크콜로 써요 (오른쪽 체크콜 패널과 같은 기준)
+  var _k=_ccKey(sid,_ss);
   if(dt===_bcDate&&window._ccLogs&&window._ccLogs[_k])apply(window._ccLogs[_k]);
   else if(dt!==_bcDate)db.collection('checkLogs').doc(_ccDocId(dt,sid,_ss)).get().then(function(d){if(d.exists)apply(d.data());}).catch(function(){});
 }
@@ -12533,6 +12535,7 @@ function _b2Switch(n){
   var snap=_b2Snap();if(_b2.cur===1)_b2.s1=snap;else _b2.s2=snap;
   _b2.cur=n;_b2.pulse=false;_b2Apply(n===1?_b2.s1:_b2.s2);_b2Ui();
   try{var _sd=($('r-student-id')||{}).value;if(_sd){_wlShow(_sd);try{_hcPushForm();}catch(e){}}}catch(e){console.warn(e);}   // 오른쪽 체크콜·홈체크도 ①/②에 맞춰 바꿔요
+  try{setTimeout(_ccFillJournal,0);}catch(e){}   // 탭을 넘기면 그 탭의 체크콜 점수·숙제도 바로 채워요
 }
 function _b2Enable(on,go,quiet){
   if(!on||_b2.on){if(go&&_b2.on)_b2Switch(2);return;}
