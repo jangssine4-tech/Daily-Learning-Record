@@ -738,7 +738,7 @@ async function raceEvPick(inp){
   RACE.up=false;render();
   if(fails)toast(fails+'장을 올리지 못했어요. 인터넷을 확인하고 다시 눌러 주세요');
 }
-function raceNew(){RACE.pos=0;RACE.fin=0;RACE.round++;RS_shown=0;RACE.ev=0;RACE.t0=0;raceSave();render();}
+function raceNew(){RACE.pos=0;RACE.fin=0;RACE.round++;RS_shown=0;RACE.ev=0;RACE.t0=0;raceSave();var _rw=$('rew');if(_rw&&_rw.classList.contains('on'))rewClose();render();}
 // 게임을 처음 시작할 때 한 번만: 설명 + 캐릭터 고르기 → 게임 화면. 한 번 고른 캐릭터는 바꾸지 않아요
 var _pkRr=null,_pkSel=-1;
 function gameStart(rr){
@@ -831,7 +831,7 @@ function platTap(){
   try{if(navigator.vibrate)navigator.vibrate([30,40,30,40,90]);}catch(e){}
   setTimeout(function(){if($('rew').classList.contains('on'))rewPaint();},2600);
 }
-function platChip(){if(!RACE.fin||!platCfg()||(RACE.prz||{})[RACE.round])return '';return '<button class="chp" onclick="rewOpen(0)">💎 플래티넘 카드</button>';}
+function platChip(){if(!RACE.fin||!platCfg())return '';return '<button class="chp" onclick="rewOpen(0)">'+((RACE.prz||{})[RACE.round]?'🏁 새 판 시작하기':'💎 플래티넘 카드')+'</button>';}
 /* ── 이달의 상: 월간 안내 문구 · 수상 팝업 ── */
 function amYM(d){d=d||new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2);}
 function amSeen(k){try{return localStorage.getItem('hc_am_'+k)==='1';}catch(e){return false;}}
@@ -893,6 +893,10 @@ var _rewAnim=false,_rewT=[];
 function rewClear(){_rewT.forEach(clearTimeout);_rewT=[];}
 function rewClose(){var el=$('rew');el.classList.remove('on');el.innerHTML='';_rewAnim=false;rewClear();RS_shown=RACE.pos;}
 function rewExit(){rewClose();logout();}
+/* 플래티넘 완주 화면: '확인'을 누르면 이 판(선물 받기 전/후 각각)은 다시 자동으로 뜨지 않고 홈체크 메인 화면으로 돌아가요 */
+function finKey(){return 'hc_finok_'+S+'_'+(RACE.round||1)+'_'+((RACE.prz||{})[RACE.round]?'g':'p');}
+function finAcked(){try{return localStorage.getItem(finKey())==='1';}catch(e){return false;}}
+function rewOk(){try{localStorage.setItem(finKey(),'1');}catch(e){}rewClose();render();}
 function xy(n){return tokAt(n,0).split(';').slice(0,2).join(';');}
 function rewPaint(){
   var el=$('rew'),c=$('rewc');if(!c)return;
@@ -911,7 +915,7 @@ function rewPaint(){
   h+='<div class="cs" id="cfr" style="font-weight:800;opacity:1;font-size:16px;margin-top:6px">'+((RACE.fr&&RACE.fr[RACE.round]===1)?'🥇 우리 반에서 제일 먼저 도착! 보너스 선물이 있어요':'')+'</div>';
   h+=finHtml();
   var _L=lsInfo();
-  h+='<div class="rbt">'+((_L.two&&_L.d[1]>=_L.n[1]&&_L.d[2]<_L.n[2])?'<button class="cb2" style="background:#FFD43B;color:#4a3300" onclick="rewNext()">▶ 다음 숙제 하러 가기</button>':'')+'<button class="cb2" onclick="rewExit()">나가기</button></div>';
+  h+='<div class="rbt">'+((_L.two&&_L.d[1]>=_L.n[1]&&_L.d[2]<_L.n[2])?'<button class="cb2" style="background:#FFD43B;color:#4a3300" onclick="rewNext()">▶ 다음 숙제 하러 가기</button>':'')+(RACE.fin&&platCfg()?'<button class="cb2" style="background:#4DABF7;color:#fff" onclick="rewOk()">확인</button>':'')+'<button class="cb2" onclick="rewExit()">나가기</button></div>';
   c.innerHTML=h;try{ptBind(c);}catch(e){}
 }
 function rewLand(){
@@ -1524,7 +1528,7 @@ function render(){
   if(!_entRew&&LOG.ld&&RACE.loaded){
     _entRew=true;
     var _all=LS.two?(dn[1]&&dn[2]):dn[1];
-    if(_all&&!fired&&(chOk(RACE.ch)||raceTest())&&!$('rew').classList.contains('on')&&!$('pk').classList.contains('on')){if(raceTest())gameStart(raceAdvance(1));else rewOpen(0);}
+    if(_all&&!fired&&!(RACE.fin&&platCfg()&&!raceTest()&&finAcked())&&(chOk(RACE.ch)||raceTest())&&!$('rew').classList.contains('on')&&!$('pk').classList.contains('on')){if(raceTest())gameStart(raceAdvance(1));else rewOpen(0);}
   }
   amAfter();
 }
@@ -1942,7 +1946,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1215-b";
+var APP_BUILD="1216-a";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
