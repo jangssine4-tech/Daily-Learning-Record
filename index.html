@@ -2203,7 +2203,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1217-a";
+var APP_BUILD="1217-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -7745,11 +7745,19 @@ function _schRevClick(el){
   setTimeout(function(){openExpectedDetailModal(sid,yr,mo);},100);
 }
 
-function openSchRevModal(){
-  // 현재 날짜 기준 년/월
+function _schRevNav(el){
+  var ov=el.closest('.mo');if(ov)ov.remove();
+  openSchRevModal(parseInt(el.dataset.yr),parseInt(el.dataset.mo));
+}
+function openSchRevModal(yrArg,moArg){
+  // 기본 월: 시간표 날짜의 달. 단, 매월 20일부터는 다음 달 수업료를 걷는 기간이라 다음 달을 먼저 보여줌
   var d=new Date(_scheduleDate||todayISO());
   var yr=d.getFullYear();var mo=d.getMonth()+1;
+  if(yrArg&&moArg){yr=yrArg;mo=moArg;}
+  else if(d.getDate()>=20){mo++;if(mo>12){mo=1;yr++;}}
   var moLabel=mo+'월';
+  var pYr=yr,pMo=mo-1;if(pMo<1){pMo=12;pYr--;}
+  var nYr=yr,nMo=mo+1;if(nMo>12){nMo=1;nYr++;}
 
   var overlay=document.createElement('div');
   overlay.className='mo';overlay.style.display='flex';
@@ -7794,8 +7802,12 @@ function openSchRevModal(){
     '<div class="ms" style="max-width:380px;width:100%;padding:0;overflow:hidden">'+
     '<div style="background:var(--navy);padding:14px 18px;color:#fff;display:flex;align-items:center;justify-content:space-between">'+
     '<div>'+
-    '<div style="font-size:11px;opacity:.7">'+yr+'년 '+moLabel+' 납부 현황</div>'+
-    '<div style="font-size:17px;font-weight:800;margin-top:2px">학생별 납부예정액</div>'+
+    '<div style="font-size:11px;opacity:.7;display:flex;align-items:center;gap:6px">'+
+    '<button data-yr="'+pYr+'" data-mo="'+pMo+'" onclick="_schRevNav(this)" title="전월" style="background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:6px;padding:1px 8px;cursor:pointer;font-size:12px">◀</button>'+
+    '<span style="font-size:12px;font-weight:700;opacity:1">'+yr+'년 '+moLabel+' 납부 현황</span>'+
+    '<button data-yr="'+nYr+'" data-mo="'+nMo+'" onclick="_schRevNav(this)" title="다음 달" style="background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:6px;padding:1px 8px;cursor:pointer;font-size:12px">▶</button>'+
+    '</div>'+
+    '<div style="font-size:17px;font-weight:800;margin-top:4px">학생별 납부예정액</div>'+
     '</div>'+
     '<button id="sch-rev-close-btn" style="background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:13px">✕</button>'+
     '</div>'+
@@ -7803,7 +7815,7 @@ function openSchRevModal(){
     listHtml+
     '</div>'+
     '<div style="padding:8px 14px 0;font-size:11px;font-weight:700;text-align:center;border-top:1px solid var(--border)"><span style="color:var(--mint)">납부완료 '+cnt.paid+'명</span> · <span style="color:#ea580c">일부납부 '+cnt.partial+'명</span> · <span style="color:#f59e0b">미납부 '+cnt.unpaid+'명</span></div>'+
-    '<div style="padding:4px 14px 10px;font-size:11px;color:var(--txt3);text-align:center">월별 매출현황과 같은 기준으로 계산합니다. 학생 이름을 누르면 납부예정액 상세를 바로 열 수 있습니다.</div>'+
+    '<div style="padding:4px 14px 10px;font-size:11px;color:var(--txt3);text-align:center">납부 기간은 전월 20일~당월 10일이며, 월별 매출현황과 같은 기준으로 계산합니다. 학생 이름을 누르면 납부예정액 상세를 바로 열 수 있습니다.</div>'+
     '</div>';
 
   document.body.appendChild(overlay);
@@ -18041,7 +18053,7 @@ function renderRevMonthly(yr,mo){
     // 미납일수 계산
     var unpaidDaysStr='';
     if(unpaidAmt>0){
-      var dueDay=5;
+      var dueDay=10; // 납부 기간: 전월 20일 ~ 당월 10일
       var dueDate=new Date(yr,mo-1,dueDay);
       var today2=new Date();
       if(today2>dueDate){
