@@ -2203,7 +2203,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1217-b";
+var APP_BUILD="1217-c";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -4085,7 +4085,22 @@ function _ccPaintPres(){
 // ── 2회차(특강) 지원: 하루에 수업이 두 번인 학생은 늦은 시간 수업을 2회차로 구분해요 ──
 var _CC_DN=['일','월','화','수','목','금','토'];
 function _ccTM(t){var m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?parseInt(m[1])*60+parseInt(m[2]):-1;}
-function _ccHoldOf(sid,dt){   // 수업 요일이거나 그날 일지가 있을 때만 '다 못 끝냄'을 인정해요 (수업 없는 날 체크콜을 열어 본 기록은 무시)
+// 1217-c: '다 못 끝냄' 기록의 단계·진도는 체크콜을 연 시점의 값이라, 선생님이 일지에서 진도를 바꾸면 어긋나요.
+// 그날 저장된 일지(진도 있음)가 있고 기록과 다르면 일지의 단계·진도를 기준으로 삼아 이어하기가 풀리지 않게 해요
+function _ccHoldOf(sid,dt){
+  var H=_ccHoldOf0(sid,dt);if(!H||!H.date)return H;
+  try{
+    var rs=(reports||[]).filter(function(r){return r.studentId===sid&&r.date===H.date&&!r.absent&&r.progress;});
+    if(!rs.length)return H;
+    if(rs.some(function(r){return String(r.progress)===String(H.pg)&&(!H.lv||!r.level||r.level===H.lv);}))return H;
+    var st=(students||[]).find(function(z){return z.id===sid;}),want=H.sess===2?2:1;
+    var ss=rs.filter(function(r){return _ccSess(st,r.date,r.sessionTime)===want;});if(!ss.length)ss=rs;
+    ss=ss.slice().sort(function(a,b){return String(b.sessionTime||'').localeCompare(String(a.sessionTime||''))||String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||''));});
+    var r0=ss[0];
+    return {date:H.date,lv:r0.level||H.lv,pg:String(r0.progress),sess:H.sess};
+  }catch(e){return H;}
+}
+function _ccHoldOf0(sid,dt){   // 수업 요일이거나 그날 일지가 있을 때만 '다 못 끝냄'을 인정해요 (수업 없는 날 체크콜을 열어 본 기록은 무시)
   // dt(기본 오늘)보다 앞선 날짜의 기록 중 가장 최근 것을 써요. 오늘 체크콜을 열면 오늘 기록도 생기므로, 그것이 지난 시간 기록을 가리면 안 돼요
   var L=(window._ccHold||{})[sid];if(!L)return null;if(!Array.isArray(L))L=[L];
   var lim=dt||todayISO(),st=null;
