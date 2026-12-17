@@ -557,6 +557,19 @@ tr.drag-over{outline:2px dashed var(--mint);background:#f0fdf4}
 .cm-btn-ok{background:var(--navy,#1e3a5f);color:#fff}
 .cm-btn-cancel{background:var(--surface2,#f1f5f9);color:var(--txt,#1e293b);border:1px solid var(--border,#e2e8f0)}
 .cm-btn-danger{background:#dc2626;color:#fff}
+.tp-box{max-width:360px;padding:22px 20px 18px}
+.tp-ttl{font-size:12px;font-weight:700;color:var(--txt3,#64748b);text-align:center;margin-bottom:2px}
+.tp-pre{font-size:30px;font-weight:800;color:var(--navy,#1e3a5f);text-align:center;margin-bottom:14px}
+.tp-lbl{font-size:11px;font-weight:700;color:var(--txt3,#64748b);margin:12px 0 6px}
+.tp-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.tp-ampm{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tp-b{padding:9px 0;border-radius:10px;border:1.5px solid var(--border,#e2e8f0);background:var(--surface2,#f1f5f9);color:var(--txt,#1e293b);font-size:13px;font-weight:700;cursor:pointer}
+.tp-b:hover{border-color:var(--navy,#1e3a5f)}
+.tp-b.on{background:var(--navy,#1e3a5f);border-color:var(--navy,#1e3a5f);color:#fff}
+.tp-act{display:flex;gap:8px;margin-top:18px}
+.tp-act .cm-btn{flex:1;padding:10px 0}
+.tp-clr{background:none;color:var(--txt3,#64748b);border:1px solid var(--border,#e2e8f0)}
+#dbt-starthour::-webkit-calendar-picker-indicator{display:none}
 @keyframes cmFadeIn{from{opacity:0}to{opacity:1}}
 @keyframes cmSlideUp{from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
 .btn-apply{background:#bbf7d0;color:#14532d;border:1px solid #4ade80;font-weight:800}
@@ -2198,7 +2211,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1218-c";
+var APP_BUILD="1218-d";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -22691,6 +22704,46 @@ function _delegatedHtml(){   // 맡긴 업무의 완료 여부 확인
 }
 
 // ── 업무 추가/편집 모달 ───────────────────────────
+// 시간 고르기 — 확인 창(showConfirm)과 같은 모양의 말풍선 창. 오전/오후 · 시 · 분을 버튼으로 고릅니다
+function openTimePicker(inp,title){
+  if(!inp)return;
+  var old=document.getElementById('tp-overlay');if(old)old.remove();
+  var has=!!inp.value,pr=(inp.value||'').split(':');
+  var h24=has?(parseInt(pr[0])||0):new Date().getHours();
+  var stt={pm:h24>=12,h:(h24%12)||12,m:has?(parseInt(pr[1])||0):0};
+  var ov=document.createElement('div');ov.id='tp-overlay';ov.className='cm-overlay';
+  var box=document.createElement('div');box.className='cm-box tp-box';
+  ov.appendChild(box);
+  function pad(n){return String(n).padStart(2,'0');}
+  function close(){document.removeEventListener('keydown',onKey);ov.remove();}
+  function onKey(e){if(e.key==='Escape')close();else if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ok();}}
+  function fire(){['input','change'].forEach(function(n){inp.dispatchEvent(new Event(n,{bubbles:true}));});}
+  function ok(){inp.value=pad(stt.h%12+(stt.pm?12:0))+':'+pad(stt.m);inp.dataset.auto='';fire();close();}
+  function clear(){inp.value='';inp.dataset.auto='';fire();close();}
+  function draw(){
+    var hs='',ms='',i;
+    for(i=1;i<=12;i++)hs+='<button type="button" class="tp-b'+(stt.h===i?' on':'')+'" data-h="'+i+'">'+i+'</button>';
+    for(i=0;i<60;i+=5)ms+='<button type="button" class="tp-b'+(stt.m===i?' on':'')+'" data-m="'+i+'">'+pad(i)+'</button>';
+    box.innerHTML='<div class="tp-ttl">'+(title||'시간 선택')+'</div>'
+      +'<div class="tp-pre">'+(stt.pm?'오후':'오전')+' '+stt.h+':'+pad(stt.m)+'</div>'
+      +'<div class="tp-ampm"><button type="button" class="tp-b'+(!stt.pm?' on':'')+'" data-ap="am">오전</button><button type="button" class="tp-b'+(stt.pm?' on':'')+'" data-ap="pm">오후</button></div>'
+      +'<div class="tp-lbl">시</div><div class="tp-grid">'+hs+'</div>'
+      +'<div class="tp-lbl">분</div><div class="tp-grid">'+ms+'</div>'
+      +'<div class="tp-act"><button type="button" class="cm-btn tp-clr" data-act="clear">지우기</button><button type="button" class="cm-btn cm-btn-cancel" data-act="cancel">취소</button><button type="button" class="cm-btn cm-btn-ok" data-act="ok">확인</button></div>';
+  }
+  box.addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    if(b.dataset.h){stt.h=parseInt(b.dataset.h);draw();}
+    else if(b.dataset.m){stt.m=parseInt(b.dataset.m);draw();}
+    else if(b.dataset.ap){stt.pm=b.dataset.ap==='pm';draw();}
+    else if(b.dataset.act==='ok')ok();
+    else if(b.dataset.act==='clear')clear();
+    else if(b.dataset.act==='cancel')close();
+  });
+  ov.addEventListener('click',function(e){if(e.target===ov)close();});
+  document.addEventListener('keydown',onKey);
+  draw();document.body.appendChild(ov);
+}
 function openDbTaskModal(id,defaultArea,defaultTaskType,defaultDueDate,defaultSlot,defaultScheduleDate){
   var t=id?(_dbTasks||[]).find(function(x){return x.id===id;}):null;
   _dbEditId=id||null;
@@ -22703,7 +22756,7 @@ function openDbTaskModal(id,defaultArea,defaultTaskType,defaultDueDate,defaultSl
   modal.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px';
   modal.onclick=async function(e){if(e.target===modal)modal.remove();};
   var box=document.createElement('div');
-  box.style.cssText='background:var(--surface);border-radius:16px;padding:20px;width:100%;max-width:440px;max-height:90vh;overflow-y:auto';
+  box.style.cssText='background:var(--surface);border-radius:16px;padding:20px;width:100%;max-width:460px;max-height:90vh;overflow-y:auto';
 
   // 헤더
   var hdr=document.createElement('div');
@@ -22720,6 +22773,39 @@ function openDbTaskModal(id,defaultArea,defaultTaskType,defaultDueDate,defaultSl
     var s=document.createElement('select');s.className='fi';s.id=elId;s.style.fontSize='12px';
     opts.forEach(function(o){var op=document.createElement('option');op.value=o.v;op.textContent=o.l;if(o.v===selected)op.selected=true;s.appendChild(op);});
     return s;
+  }
+  // 드롭다운 대신 버튼으로 고르는 선택기 — 값은 숨겨진 select에 그대로 담겨 저장·루틴 코드는 바뀌지 않습니다
+  function mkSeg(sel,o){
+    o=o||{};
+    var wrap=document.createElement('div');
+    sel.style.display='none';
+    var row=document.createElement('div');
+    row.style.cssText='display:flex;gap:'+(o.nowrap?'4px':'6px')+';flex-wrap:nowrap';
+    var btns=[];
+    Array.prototype.forEach.call(sel.options,function(op){
+      if(op.value==='')return;
+      var b=document.createElement('button');b.type='button';b.dataset.v=op.value;
+      b.textContent=(o.labels&&o.labels[op.value])||op.textContent;
+      b.onclick=function(){
+        sel.value=(sel.value===op.value&&o.clear)?'':op.value;
+        sel.dispatchEvent(new Event('change'));
+      };
+      btns.push(b);row.appendChild(b);
+    });
+    function paint(){
+      btns.forEach(function(b){
+        var on=sel.value===b.dataset.v;
+        var hot=on&&(o.hot||[]).indexOf(b.dataset.v)>=0;
+        var bg=on?(hot?'#dc2626':'var(--navy)'):'var(--surface2)';
+        b.style.cssText='flex:1 1 0;min-width:0;white-space:nowrap;font-size:'+(o.nowrap?'11px':'12px')+';font-weight:700;padding:8px 2px;border-radius:8px;cursor:pointer;border:1.5px solid '+(on?(hot?'#dc2626':'var(--navy)'):'var(--border)')+';background:'+bg+';color:'+(on?'#fff':'var(--txt3)');
+      });
+    }
+    var d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
+    Object.defineProperty(sel,'value',{get:function(){return d.get.call(sel);},set:function(v){d.set.call(sel,v);paint();},configurable:true});
+    sel.addEventListener('change',paint);
+    paint();
+    wrap.appendChild(sel);wrap.appendChild(row);
+    return wrap;
   }
 
   // 목록 선택 버튼 (신규 추가 시에만 표시)
@@ -22813,7 +22899,7 @@ function openDbTaskModal(id,defaultArea,defaultTaskType,defaultDueDate,defaultSl
     [{v:'',l:'선택'}].concat(DUR_OPTS.map(function(d){return{v:d,l:d};})),
     t?t.estDuration||'':'');
   durSel2.addEventListener('change',function(){durSel2.dataset.auto='';});
-  var durW2=document.createElement('div');durW2.style.marginBottom='10px';durW2.appendChild(mkLbl('예상 소요시간'));durW2.appendChild(durSel2);box.appendChild(durW2);
+  var durW2=document.createElement('div');durW2.style.marginBottom='10px';durW2.appendChild(mkLbl('예상 소요시간'));durW2.appendChild(mkSeg(durSel2,{clear:true,nowrap:true,labels:{'1시간 30분':'1시간30분'}}));box.appendChild(durW2);
 
   // ── 완료 기한 + 실행 예정일 ──
   var rDate=document.createElement('div');rDate.className='dbt-task-only';rDate.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px';
@@ -22826,17 +22912,17 @@ function openDbTaskModal(id,defaultArea,defaultTaskType,defaultDueDate,defaultSl
   rDate.appendChild(dueDateW);rDate.appendChild(schDateW);box.appendChild(rDate);
 
   // ── 중요도 + 긴급도 ──
-  var rPri=document.createElement('div');rPri.className='dbt-task-only';rPri.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px';
+  var rPri=document.createElement('div');rPri.className='dbt-task-only';rPri.style.cssText='display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;margin-bottom:10px';
   var impSel=mkSel('dbt-importance',[{v:'높음',l:'높음'},{v:'보통',l:'보통'},{v:'낮음',l:'낮음'}],
     t?(t.importance||(t.priority==='중요'?'높음':'보통')):'보통');
   var urgSel=mkSel('dbt-urgency',[{v:'긴급',l:'긴급'},{v:'일반',l:'일반'}],
     t?t.urgency||'일반':'일반');
-  var impW=document.createElement('div');impW.appendChild(mkLbl('중요도'));impW.appendChild(impSel);
-  var urgW=document.createElement('div');urgW.appendChild(mkLbl('긴급도'));urgW.appendChild(urgSel);
+  var impW=document.createElement('div');impW.appendChild(mkLbl('중요도'));impW.appendChild(mkSeg(impSel,{hot:['높음']}));
+  var urgW=document.createElement('div');urgW.appendChild(mkLbl('긴급도'));urgW.appendChild(mkSeg(urgSel,{hot:['긴급']}));
   rPri.appendChild(impW);rPri.appendChild(urgW);box.appendChild(rPri);
 
   // ── 실행 시간대 + 시작 시간 ──
-  var rTime=document.createElement('div');rTime.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px';
+  var rTime=document.createElement('div');rTime.style.cssText='margin-bottom:10px';
   var TIME_SLOTS=['미정','오전','오후','저녁','밤'];
   var slotSel=mkSel('dbt-timeslot',TIME_SLOTS.map(function(s){return{v:s,l:s};}),
     t?t.timeSlot||'미정':'미정');
@@ -22844,10 +22930,15 @@ function openDbTaskModal(id,defaultArea,defaultTaskType,defaultDueDate,defaultSl
     ?(t.startHour===24?'00':String(t.startHour).padStart(2,'0'))+':'+(t.startMinute?String(t.startMinute).padStart(2,'0'):'00'):'';
   var startHourInp=document.createElement('input');
   startHourInp.className='fi';startHourInp.id='dbt-starthour';
-  startHourInp.type='time';startHourInp.style.fontSize='12px';startHourInp.value=curHourVal;
+  startHourInp.type='time';startHourInp.style.cssText='font-size:12px;padding-right:40px';startHourInp.value=curHourVal;
   startHourInp.addEventListener('input',function(){startHourInp.dataset.auto='';});
-  var slotW=document.createElement('div');slotW.className='dbt-task-only';slotW.appendChild(mkLbl('실행 시간대'));slotW.appendChild(slotSel);
-  var shW=document.createElement('div');shW.appendChild(mkLbl('시작 시간'));shW.appendChild(startHourInp);
+  var slotW=document.createElement('div');slotW.className='dbt-task-only';slotW.style.marginBottom='10px';slotW.appendChild(mkLbl('실행 시간대'));slotW.appendChild(mkSeg(slotSel));
+  var shW=document.createElement('div');shW.appendChild(mkLbl('시작 시간'));
+  var shBox=document.createElement('div');shBox.style.position='relative';shBox.appendChild(startHourInp);
+  var clkBtn=document.createElement('button');clkBtn.type='button';clkBtn.title='시간 고르기';clkBtn.setAttribute('aria-label','시작 시간 고르기');clkBtn.textContent='🕐';
+  clkBtn.style.cssText='position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:var(--surface2);border-radius:8px;width:30px;height:28px;font-size:15px;cursor:pointer;padding:0';
+  clkBtn.onclick=function(){openTimePicker(startHourInp,'시작 시간');};
+  shBox.appendChild(clkBtn);shW.appendChild(shBox);
   rTime.appendChild(slotW);rTime.appendChild(shW);box.appendChild(rTime);
 
   // ── 루틴 전용: 반복 요일 + 등록된 루틴 목록 (목록에서 "루틴"을 고른 때만 표시) ──
