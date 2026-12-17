@@ -2218,7 +2218,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1218-e";
+var APP_BUILD="1218-f";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -8064,6 +8064,10 @@ function _buildWeeklyGrid() {
     if (/^\d\d:\d\d$/.test(ts) && days.some(function(d) { return _pl[ts][d] && _pl[ts][d].length; })) addSlot(ts);
   });
 
+  if (_wtEditMode && Array.isArray(_pl._slots)) _pl._slots.forEach(function(ts) {   // 계획에서 삽입한 교시(빈 시간 줄)
+    if (/^\d\d:\d\d$/.test(ts)) addSlot(ts);
+  });
+
   activeStudents.forEach(function(s) {
     var ov = s._planBase ? {} : (overrides[s.id] || {});
     // 원본 days를 기준으로 순회
@@ -8186,13 +8190,13 @@ function _doRenderWT(area, data, yr, mo) {
     + '<select class="fi" style="width:104px;font-size:11px" onchange="_wtAutoSaveAndSwitch(\'yr\',this.value)">' + yrOpts + '</select>'
     + '<select class="fi" style="width:84px;font-size:11px" onchange="_wtAutoSaveAndSwitch(\'mo\',this.value)">' + moOpts + '</select>'
     + '<label style="font-size:11px;color:var(--txt3);display:inline-flex;align-items:center;gap:4px">기준일 <input type="date" class="fi" style="width:130px;font-size:11px" value="' + _wtRefDate(yr, mo) + '" onchange="_wtSetRef(this.value)"></label>'
-    + (_wtEditMode ? '<button class="btn btn-navy btn-xs wt-top-btn" onclick="_wtOpenStu()">👤 학생 시간표 조정</button><button class="btn btn-navy btn-xs wt-top-btn" onclick="_wtOpenApply()" title="계획을 실제 학생 시간표(적용 시작일부터)로 반영">✅ 이 계획대로 적용</button>' : '')
+    + (_wtEditMode ? '<button class="btn btn-navy btn-xs wt-top-btn" onclick="_wtOpenStu()">👤 학생 시간표 조정</button><button class="btn btn-navy btn-xs wt-top-btn" onclick="_wtOpenPeriodIns()" title="비어 있는 교시 줄을 계획표에 넣어 이름을 미리 배치합니다">➕ 교시 삽입</button><button class="btn btn-navy btn-xs wt-top-btn" onclick="_wtOpenApply()" title="계획을 실제 학생 시간표(적용 시작일부터)로 반영">✅ 이 계획대로 적용</button>' : '')
     + '<span class="wt-legend"><span class="wt-lg"><i style="background:#dbeafe;border-color:#60a5fa"></i>재원</span><span class="wt-lg"><i style="background:#fce7f3;border-color:#f472b6"></i>계획</span><span class="wt-lg"><i style="background:#fef9c3;border-color:#facc15"></i>특강</span></span>'
     + '<button class="btn btn-outline btn-xs" style="margin-left:auto" onclick="toggleWeeklyTimetable()">접기 ▲</button>'
     + '</div>';
 
   if (_wtEditMode) {
-    html += '<div style="font-size:11px;color:#9d174d;background:#fdf2f8;border:1px dashed #f9a8d4;border-radius:6px;padding:6px 8px;margin-bottom:8px">📝 계획(초안) — 앞으로의 시간표를 미리 검토하는 공간이에요. 여기서 바꿔도 실제 시간표(학생 카드·월간 시간표)는 바뀌지 않아요. 계획은 자동으로 저장되고, 실제 시간표에 반영하려면 ✅ 이 계획대로 적용을 누르세요.</div>';
+    html += '<div style="font-size:11px;color:#9d174d;background:#fdf2f8;border:1px dashed #f9a8d4;border-radius:6px;padding:6px 8px;margin-bottom:8px">📝 계획(초안) — 앞으로의 시간표를 미리 검토하는 공간이에요. 여기서 바꿔도 실제 시간표(학생 카드·월간 시간표)는 바뀌지 않아요. 학생이 없는 교시는 ➕ 교시 삽입으로 넣을 수 있어요. 계획은 자동으로 저장되고, 실제 시간표에 반영하려면 ✅ 이 계획대로 적용을 누르세요.</div>';
   }
   if (_wtEditMode) html += _wtChangeListHtml();
   if (!timeSlots.length) {
@@ -8216,7 +8220,12 @@ function _doRenderWT(area, data, yr, mo) {
     var prd = findPeriod(ts);
     if (prd !== 0 && prd !== lastPrd) {
       var pLabel = prd < 0 ? '특강 ' + Math.abs(prd) : prd + '교시';
-      html += '<tr><td style="background:#4a6fa5;color:#fff;font-size:11px;font-weight:700;padding:4px 6px;text-align:center;border:1px solid var(--border);width:90px;min-width:90px">' + pLabel + '</td>'
+      var _insSet = (_wtEditMode && Array.isArray(plan._slots)) ? plan._slots : [];
+      var _prdSlots = timeSlots.filter(function(t) { return findPeriod(t) === prd; });
+      var _canDel = _insSet.length && _prdSlots.some(function(t) { return _insSet.indexOf(t) !== -1; })
+        && _prdSlots.every(function(t) { return days.every(function(d) { return !(grid[t] && grid[t][d] && grid[t][d].length) && !(plan[t] && plan[t][d] && plan[t][d].length); }); });
+      html += '<tr><td style="background:#4a6fa5;color:#fff;font-size:11px;font-weight:700;padding:4px 6px;text-align:center;border:1px solid var(--border);width:90px;min-width:90px">' + pLabel
+        + (_canDel ? ' <span onclick="_wtRemoveInsPeriod(' + prd + ')" style="cursor:pointer;margin-left:3px;opacity:.9" title="삽입한 교시 삭제">✕</span>' : '') + '</td>'
         + days.map(function(){return '<td style="background:#4a6fa5;border:1px solid var(--border);padding:4px"></td>';}).join('')
         + '</tr>';
       lastPrd = prd;
@@ -8276,6 +8285,67 @@ function _doRenderWT(area, data, yr, mo) {
   area.innerHTML = html;
 }
 
+// ── 계획에 교시 삽입 (plan._slots = ['15:00','15:30', …] — 학생이 없어도 그 교시 줄을 보여 줌) ──
+function _wtPeriodSlots(cp) {
+  var m = (cp.time || '').match(/(\d+):(\d+)/); if (!m) return [];
+  var st = parseInt(m[1]) * 60 + parseInt(m[2]), en = st + 60, em = (cp.endTime || '').match(/(\d+):(\d+)/);
+  if (em) { var v = parseInt(em[1]) * 60 + parseInt(em[2]); if (v > st) en = v; }
+  var out = [];
+  for (var t = st - (st % 30); t < en; t += 30) out.push(String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'));
+  return out;
+}
+function _wtPeriodName(cp) { return cp.period < 0 ? '특강 ' + Math.abs(cp.period) : cp.period + '교시'; }
+function _wtOpenPeriodIns() {
+  var cps = (customPeriods || []).filter(function(c) { return c && c.period; });
+  if (!cps.length) { showAlert('설정 › 교시 시간 설정에서 교시를 먼저 등록해 주시기 바랍니다.'); return; }
+  var shown = {}; _buildWeeklyGrid().timeSlots.forEach(function(t) { shown[t] = 1; });
+  var sel = {};
+  var old = document.getElementById('wt-pi-overlay'); if (old) old.remove();
+  var ov = document.createElement('div'); ov.id = 'wt-pi-overlay'; ov.className = 'cm-overlay';
+  var box = document.createElement('div'); box.className = 'cm-box'; box.style.cssText += ';max-width:380px;padding:22px 20px 18px';
+  ov.appendChild(box);
+  function close() { document.removeEventListener('keydown', onKey); ov.remove(); }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+  function endText(cp) { var sl = _wtPeriodSlots(cp); if (!sl.length) return ''; var l = sl[sl.length - 1], h = parseInt(l), mn = parseInt(l.slice(3)); return mn === 0 ? String(h).padStart(2, '0') + ':30' : String(h + 1).padStart(2, '0') + ':00'; }
+  function draw() {
+    var n = Object.keys(sel).length;
+    var rows = cps.map(function(cp, i) {
+      var sl = _wtPeriodSlots(cp);
+      var done = sl.length && sl.every(function(t) { return shown[t]; });
+      var dis = !sl.length || done, on = !!sel[i];
+      var note = !sl.length ? '시간 미설정' : done ? '이미 표시 중' : _fmt12hRange(sl[0]) + ' ~ ' + _fmt12hRange(endText(cp));
+      return '<button type="button" data-i="' + i + '"' + (dis ? ' disabled' : '') + ' style="display:flex;justify-content:space-between;align-items:center;width:100%;margin-bottom:6px;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:700;cursor:' + (dis ? 'default' : 'pointer') + ';border:1.5px solid ' + (on ? 'var(--navy)' : 'var(--border)') + ';background:' + (on ? 'var(--navy)' : 'var(--surface2)') + ';color:' + (on ? '#fff' : dis ? 'var(--txt3)' : 'var(--txt)') + ';opacity:' + (dis ? '.55' : '1') + '"><span>' + _wtPeriodName(cp) + '</span><span style="font-size:12px;font-weight:600">' + note + '</span></button>';
+    }).join('');
+    box.innerHTML = '<div style="font-size:15px;font-weight:800;color:var(--navy);text-align:center">교시 삽입</div>'
+      + '<div style="font-size:12px;color:var(--txt3);text-align:center;margin:4px 0 12px;line-height:1.6">학생이 없는 교시도 계획표에 넣어, 이름을 미리 배치할 수 있습니다.<br>삽입할 교시를 골라 주십시오.</div>'
+      + '<div style="max-height:46vh;overflow-y:auto">' + rows + '</div>'
+      + '<div class="cm-btns" style="margin-top:12px"><button type="button" class="cm-btn cm-btn-cancel" data-act="cancel">취소</button><button type="button" class="cm-btn cm-btn-ok" data-act="ok">' + (n ? n + '개 삽입' : '삽입') + '</button></div>';
+  }
+  box.addEventListener('click', function(e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.i !== undefined && !b.disabled) { var i = b.dataset.i; if (sel[i]) delete sel[i]; else sel[i] = true; draw(); }
+    else if (b.dataset.act === 'cancel') close();
+    else if (b.dataset.act === 'ok') {
+      var picked = Object.keys(sel).map(function(i) { return cps[i]; });
+      if (!picked.length) { toast('삽입할 교시를 골라 주시기 바랍니다.'); return; }
+      var key = _wtPlanKey(); if (!_wtPlanData[key]) _wtPlanData[key] = {};
+      var plan = _wtPlanData[key]; if (!Array.isArray(plan._slots)) plan._slots = [];
+      picked.forEach(function(cp) { _wtPeriodSlots(cp).forEach(function(t) { if (plan._slots.indexOf(t) === -1) plan._slots.push(t); }); });
+      plan._slots.sort();
+      close(); _wtSavePlan(); _wtRefresh();
+    }
+  });
+  ov.addEventListener('click', function(e) { if (e.target === ov) close(); });
+  document.addEventListener('keydown', onKey);
+  draw(); document.body.appendChild(ov);
+}
+function _wtRemoveInsPeriod(prd) {
+  var plan = _wtPlanData[_wtPlanKey()]; if (!plan || !Array.isArray(plan._slots)) return;
+  plan._slots = plan._slots.filter(function(t) { return findPeriod(t) !== prd; });
+  if (!plan._slots.length) delete plan._slots;
+  _wtSavePlan(); _wtRefresh();
+}
+
 // ── 편집 모드 카드 조작 함수 ─────────────────────────
 function _wtDeleteOrigCard(ts, day, sid, cellDiv) {
   // 원본 카드를 계획 데이터에 "삭제됨"으로 기록
@@ -8331,7 +8401,7 @@ function _wtStrip(plan,s){
   if(plan._stu){delete plan._stu[s.id];if(!Object.keys(plan._stu).length)delete plan._stu;}
   var uniq=_wtActive().filter(function(x){return (x.name||'').trim()===(s.name||'').trim();}).length===1;
   Object.keys(plan).forEach(function(ts){
-    if(ts==='_stu')return;var cell=plan[ts]||{};
+    if(ts==='_stu'||ts==='_slots')return;var cell=plan[ts]||{};
     if(cell._removed)cell._removed=cell._removed.filter(function(rk){return String(rk).split('|')[0]!==s.id;});
     if(uniq)Object.keys(cell).forEach(function(d){if(d!=='_removed'&&Array.isArray(cell[d]))cell[d]=cell[d].filter(function(n){return String(n||'').trim()!==(s.name||'').trim();});});
   });
@@ -8566,7 +8636,7 @@ function _wtComputeApply(){
     w.days=(stu[sid].days||[]).slice();w.periods=JSON.parse(JSON.stringify(stu[sid].periods||{}));
   });
   Object.keys(plan).forEach(function(ts){
-    if(ts==='_stu')return;
+    if(ts==='_stu'||ts==='_slots')return;
     var cell=plan[ts]||{};
     (cell._removed||[]).forEach(function(rk){
       var parts=String(rk).split('|');var sid=parts[0],rday=parts[1]||null;
@@ -8576,7 +8646,7 @@ function _wtComputeApply(){
     });
   });
   Object.keys(plan).forEach(function(ts){
-    if(ts==='_stu')return;
+    if(ts==='_stu'||ts==='_slots')return;
     var cell=plan[ts]||{};
     Object.keys(cell).forEach(function(d){
       if(d==='_removed'||!Array.isArray(cell[d]))return;
