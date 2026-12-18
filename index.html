@@ -2218,7 +2218,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1218-g";
+var APP_BUILD="1218-h";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14284,15 +14284,34 @@ function _mkSetPlanMode(m){
 function _mkDlDefaultDays(force){
   if(!force&&window._mkDlTouched)return;
   var wrap=$('mk-dl-days');if(!wrap)return;
-  var sid=(typeof _mkCurStudentId==='function')?_mkCurStudentId():'';
-  var stu=sid?students.find(function(x){return x.id===sid;}):null;
-  var base=(stu&&(stu.days||[]).filter(function(d){return ['월','화','수','목','금'].indexOf(d)>=0;}))||[];
-  if(!base.length)base=['월','화','수','목','금'];
+  var base=_mkDlRangeDays();
+  if(!base){
+    var sid=(typeof _mkCurStudentId==='function')?_mkCurStudentId():'';
+    var stu=sid?students.find(function(x){return x.id===sid;}):null;
+    base=(stu&&(stu.days||[]).filter(function(d){return ['월','화','수','목','금'].indexOf(d)>=0;}))||[];
+    if(!base.length)base=['월','화','수','목','금'];
+  }
   wrap.querySelectorAll('.day-pill').forEach(function(el){el.classList.toggle('on',base.indexOf(el.dataset.day)>=0);});
   _mkDlUpdate();
 }
+// 선택한 기간에 들어 있는 평일(월~금) 목록. 기간이 아직 올바르지 않으면 null
+function _mkDlRangeDays(){
+  var st=($('mk-dl-start')||{}).value,en=($('mk-dl-end')||{}).value;
+  if(!st||!en||en<st)return null;
+  var KD=['일','월','화','수','목','금','토'],out=[],d=new Date(st+'T12:00:00'),e=new Date(en+'T12:00:00'),k=0;
+  while(d<=e&&k<8){var n=KD[d.getDay()];if(n!=='일'&&n!=='토'&&out.indexOf(n)<0)out.push(n);d.setDate(d.getDate()+1);k++;}
+  return out;
+}
+// 기간을 바꾸면 그 기간에 해당하는 요일이 자동으로 켜지고, 해당하지 않는 요일은 꺼져서 비활성화됨
+function _mkDlRangeChange(){window._mkDlTouched=false;_mkDlDefaultDays(true);}
 function _mkDlPickMin(n){var i=$('mk-dl-min');if(i)i.value=(parseInt(i.value)===n)?'':n;_mkDlUpdate();}
 function _mkDlUpdate(){
+  var rd=_mkDlRangeDays();
+  document.querySelectorAll('#mk-dl-days .day-pill').forEach(function(el){
+    var dis=!!rd&&rd.indexOf(el.dataset.day)<0;
+    if(dis)el.classList.remove('on');
+    el.style.opacity=dis?'.3':'';el.style.pointerEvents=dis?'none':'';el.title=dis?'선택한 기간에 없는 요일입니다':'';
+  });
   var g=_mkDlGet();
   document.querySelectorAll('#mk-dl-mins button').forEach(function(b){
     var on=parseInt(b.dataset.n)===g.min;
@@ -15340,6 +15359,16 @@ function renderMakeupCalendar(){
           if(_chipSeen[m.id])return;_chipSeen[m.id]=true;
           cellChips.push({m:m,isAbsentCell:false});
         });
+        // 기간 동안 매일 조금씩 보강: 기간 안의 선택한 요일마다 '학생 N분 보강' 칩
+        if(!isSun2&&!isSat2){
+          var _kd=['일','월','화','수','목','금','토'][new Date(dateStr+'T12:00:00').getDay()];
+          makeups.forEach(function(m){
+            if(m.makeupMode!=='daily'||!m.dailyMin||!m.dailyStart||!m.dailyEnd)return;
+            if(dateStr<m.dailyStart||dateStr>m.dailyEnd||(m.dailyDays||[]).indexOf(_kd)<0)return;
+            var rk2=m.id+'#'+dateStr;if(_chipSeen[rk2])return;_chipSeen[rk2]=true;
+            cellChips.push({m:m,isAbsentCell:false,isDaily:true});
+          });
+        }
         // 정렬: 미정(0) → 예정(1) → 완료(2)
         cellChips.sort(function(a,b){   // 미정 → (결석일 칸) → 보강일 칸은 시간 순서
           var order={pending:0,scheduled:1,done:2};
@@ -15354,6 +15383,10 @@ function renderMakeupCalendar(){
         var pendingChips='', scheduledChips='';
         cellChips.forEach(function(item){
           var m=item.m,isAbsentCell=item.isAbsentCell;
+          if(item.isDaily){
+            scheduledChips+='<div class="makeup-chip scheduled'+(m.makeupStatus==='done'?' done':'')+'" onclick="event.stopPropagation();openMakeupUnified(\''+m.id+'\')">'+m.studentName+'<span class="mk-hint mk-hint-time">'+m.dailyMin+'분 보강</span></div>';
+            return;
+          }
           if(isAbsentCell){
             // 결석일 칸
             var isDone=m.makeupStatus==='done';
@@ -15451,7 +15484,7 @@ function _openMakeupModal(){
     +'</div>'
     +'<div id="mk-plan-daily" style="display:none">'
     +'<div class="fl">보강 기간</div>'
-    +'<div style="display:flex;align-items:center;gap:6px;margin-bottom:10px"><input type="date" class="fi" id="mk-dl-start" onchange="_mkDlUpdate()" style="flex:1;height:36px;box-sizing:border-box"><span style="font-size:12px;color:var(--txt3);flex-shrink:0">~</span><input type="date" class="fi" id="mk-dl-end" onchange="_mkDlUpdate()" style="flex:1;height:36px;box-sizing:border-box"></div>'
+    +'<div style="display:flex;align-items:center;gap:6px;margin-bottom:10px"><input type="date" class="fi" id="mk-dl-start" onchange="_mkDlRangeChange()" style="flex:1;height:36px;box-sizing:border-box"><span style="font-size:12px;color:var(--txt3);flex-shrink:0">~</span><input type="date" class="fi" id="mk-dl-end" onchange="_mkDlRangeChange()" style="flex:1;height:36px;box-sizing:border-box"></div>'
     +'<div class="fl">보강 요일</div>'
     +'<div id="mk-dl-days" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">'+['월','화','수','목','금'].map(function(d){return '<div class="day-pill" data-day="'+d+'" onclick="window._mkDlTouched=true;this.classList.toggle(\'on\');_mkDlUpdate()">'+d+'</div>';}).join('')+'</div>'
     +'<div class="fl">하루 보강 시간</div>'
