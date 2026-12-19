@@ -1,0 +1,26 @@
+name: Firebase Preview (D1 시험 채널)
+
+# d1-nas-test 브랜치에 올릴 때만 실행됩니다.
+# 미리보기 채널(d1-nas-test)에만 올라가며, 운영 주소(web.app)는 바뀌지 않습니다.
+on:
+  push:
+    branches:
+      - d1-nas-test
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Deploy to preview channel (not live)
+        run: |
+          firebase hosting:channel:deploy d1-nas-test --expires 30d --token ${{ secrets.FIREBASE_TOKEN }} --project daily-report-5a26e 2>&1 | tee "$RUNNER_TEMP/preview.log"
+
+      - name: Show preview URL
+        run: |
+          echo "### 시험 주소 (미리보기 채널)" >> "$GITHUB_STEP_SUMMARY"
+          grep -Eo 'https://[A-Za-z0-9._-]+\.web\.app' "$RUNNER_TEMP/preview.log" | sort -u >> "$GITHUB_STEP_SUMMARY"

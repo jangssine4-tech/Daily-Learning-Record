@@ -2218,7 +2218,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1218-i";
+var APP_BUILD="1219-a";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -32943,6 +32943,7 @@ function rrInitForStudent(studentId,studentName,s){
     // 아직 카메라가 로드되지 않은 경우에만 실행
     if(sel&&(sel.options.length===0||(sel.options.length===1&&sel.options[0].value==='')))rrLoadCameras();
   }
+  if(_rrV2())rrV2Init();   // D1: 시험판에서만
 }
 
 function rrUpdateSavePath(){
@@ -32967,6 +32968,7 @@ async function rrSelectFolder(){
 async function rrCheckPath(dirPath){
   var statusEl=document.getElementById('rr-path-status');
   if(!dirPath){if(statusEl)statusEl.textContent='';return true;}
+  if(_rrV2()){var _r2=await rrV2CheckRoot();return !!(_r2&&_r2.ok);}   // D1: NAS 루트 확인
   if(electronAPI){
     var res=await electronAPI.checkPath(dirPath);
     if(res.ok){if(statusEl){statusEl.style.color='#16a34a';statusEl.textContent='✅ 저장 가능한 경로입니다';}return true;}
@@ -33004,7 +33006,7 @@ async function rrSwitchCamera(deviceId){
   localStorage.setItem('rr_last_camera',deviceId);
   rrStopStream();
   try{
-    _rrStream=await navigator.mediaDevices.getUserMedia({
+    _rrStream=_rrV2()?await rrV2GetStream(deviceId):await navigator.mediaDevices.getUserMedia({
       video:{deviceId:{exact:deviceId},width:{ideal:1280},height:{ideal:720}},
       audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
     });
@@ -33012,6 +33014,7 @@ async function rrSwitchCamera(deviceId){
     if(video)video.srcObject=_rrStream;
     var nc=document.getElementById('rr-no-camera');
     if(nc)nc.style.display='none';
+    if(_rrV2())rrV2AfterStream();   // D1: 마이크 목록·레벨 표시
   }catch(e){console.error(e);if(typeof toast==='function')toast('카메라 연결 실패: '+e.message);}
 }
 
@@ -33025,6 +33028,7 @@ function rrStopStream(){
     _rrRecorder=null;
   }
   // 카메라 스트림 종료
+  if(_rrV2())rrV2StopMeter();
   if(_rrStream){_rrStream.getTracks().forEach(function(t){t.stop();});_rrStream=null;}
   var video=document.getElementById('rr-preview');
   if(video)video.srcObject=null;
@@ -33059,6 +33063,332 @@ function rrBuildFolderPath(base){
   return b+'\\'+folderKey+'\\'+yr+'\\'+mo;
 }
 
+/* ======================================================================
+   D1 (빌드 1219-a) — NAS 저장·마이크 개선
+   시험판 앱(electronAPI.v2가 있는 앱)에서만 켜집니다.
+   지금 쓰는 앱(v2 없음)과 일반 브라우저에서는 아래 코드가 전혀 실행되지 않습니다.
+   ====================================================================== */
+function _rrV2(){try{var a=window.electronAPI;return(a&&a.v2&&a.v2.version)?a.v2:null;}catch(e){return null;}}
+var _rrV2s={cfg:null,meterTimer:null,ctx:null,an:null,src:null,level:0,recPeak:0,silentSince:0,warned:false,recCtx:null};
+function _rrP2(n){return String(n).padStart(2,'0');}
+function _rrSeg(s){return String(s==null?'':s).replace(/[\\\/:*?"<>|\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');}
+function _rrNewMediaId(){var a=new Uint8Array(4);crypto.getRandomValues(a);return Array.prototype.map.call(a,function(b){return b.toString(16).padStart(2,'0');}).join('');}
+function _rrExt(mime){return/mp4/i.test(mime||'')?'mp4':'webm';}
+function _rrYmd(d){return d.getFullYear()+'-'+_rrP2(d.getMonth()+1)+'-'+_rrP2(d.getDate());}
+function _rrV2Who(w){
+  w=w||{};
+  var id=String(w.id!=null?w.id:(_rrStudentId||''));
+  var num=String(w.number!=null?w.number:(_rrStudentNumber||''));
+  var name=w.name!=null?w.name:(_rrStudentName||'');
+  return{id:id,num:num||id,name:name};
+}
+// 학생 폴더: "학생번호_이름" (예: 30003_홍길동)
+function rrV2FolderKey(w){var x=_rrV2Who(w);return _rrSeg(x.num+(x.name?'_'+x.name:''))||_rrSeg(x.id)||'unknown';}
+// 저장 폴더: 루트\학생폴더\2026년\12월\01_Reading
+function rrV2Dir(root,w,d){var b=String(root).replace(/[\\\/]+$/,'');return b+'\\'+rrV2FolderKey(w)+'\\'+d.getFullYear()+'년\\'+_rrP2(d.getMonth()+1)+'월\\01_Reading';}
+// 파일명: 번호_날짜_시각_종류_NEX_고유ID.확장자 (스냅샷은 끝에 _snap 을 붙여 기존 스냅샷 찾기와 호환)
+function rrV2FileName(kind,w,d,mediaId,ext){
+  var x=_rrV2Who(w);
+  var stamp=d.getFullYear()+_rrP2(d.getMonth()+1)+_rrP2(d.getDate())+'_'+_rrP2(d.getHours())+_rrP2(d.getMinutes())+_rrP2(d.getSeconds());
+  return(_rrSeg(x.num)||'unknown')+'_'+stamp+'_'+kind+'_NEX_'+mediaId+(kind==='Snapshot'?'_snap':'')+'.'+ext;
+}
+function rrV2PickMime(){
+  var c=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  for(var i=0;i<c.length;i++){if(MediaRecorder.isTypeSupported(c[i]))return c[i];}
+  return'video/webm';
+}
+function _rrQ(key){try{return JSON.parse(localStorage.getItem(key)||'[]');}catch(e){return[];}}
+function _rrQSet(key,arr){try{localStorage.setItem(key,JSON.stringify(arr));}catch(e){console.warn('대기열 저장 실패',e);}}
+
+/* ---- 화면 초기화: 저장 위치 고정 표시, NAS 확인, 임시 보관분 다시 옮기기 ---- */
+async function rrV2Init(){
+  var v2=_rrV2();if(!v2)return;
+  try{
+    if(!_rrV2s.cfg)_rrV2s.cfg=await v2.getConfig();
+    var cfg=_rrV2s.cfg;
+    document.querySelectorAll('#rr-save-path').forEach(function(el){el.value=cfg.nasRoot;el.readOnly=true;el.title='시험판은 저장 위치가 고정되어 있습니다';});
+    document.querySelectorAll('input[name="rr-save-type"]').forEach(function(r){var l=r.closest('label');if(l)l.style.display='none';});
+    document.querySelectorAll('button[onclick="rrSelectFolder()"]').forEach(function(b){b.style.display='none';});
+    rrV2BuildMicUI();
+    await rrV2CheckRoot();
+    await rrV2FlushAndRetry();
+  }catch(e){console.warn('rrV2Init 실패',e);}
+}
+async function rrV2CheckRoot(){
+  var v2=_rrV2();if(!v2)return{ok:false};
+  var st=document.getElementById('rr-path-status');
+  var r;try{r=await v2.checkRoot();}catch(e){r={ok:false,error:e.message};}
+  if(st){
+    if(r.ok){
+      var gb=r.freeBytes!=null?' · 여유 '+Math.floor(r.freeBytes/1073741824)+'GB':'';
+      st.style.color='#16a34a';st.textContent='✅ NAS 연결됨'+(_rrV2s.cfg&&_rrV2s.cfg.testMode?' (시험 폴더)':'')+gb;
+    }else{st.style.color='#dc2626';st.textContent='❌ NAS에 연결할 수 없습니다: '+(r.error||'');}
+  }
+  return r;
+}
+// 임시 보관된 파일을 NAS로 옮기고, 기록 등록이 밀린 것을 다시 시도합니다.
+async function rrV2FlushAndRetry(){
+  var v2=_rrV2();if(!v2)return;
+  try{
+    var f=await v2.flushPending();
+    if(f&&f.ok&&f.movedFiles&&f.movedFiles.length){
+      var q=_rrQ('rr_v2_pendingq');var meta=_rrQ('rr_v2_metaq');
+      f.movedFiles.forEach(function(mf){
+        var i=q.findIndex(function(m){return m.fileName===mf.fileName&&m.dir===mf.dir;});
+        if(i>=0){var m=q.splice(i,1)[0];m.savedPath=mf.savedPath;m.sha256=mf.sha256;m.fileSize=mf.size;meta.push(m);}
+      });
+      _rrQSet('rr_v2_pendingq',q);_rrQSet('rr_v2_metaq',meta);
+      rrToast('📤 임시 보관 파일 '+f.movedFiles.length+'개를 NAS로 옮겼습니다.');
+    }
+  }catch(e){console.warn('임시 보관 이동 실패',e);}
+  var mq=_rrQ('rr_v2_metaq');
+  if(mq.length){
+    var left=[];
+    for(var k=0;k<mq.length;k++){var ok=await rrV2WriteMeta(mq[k]);if(!ok)left.push(mq[k]);}
+    _rrQSet('rr_v2_metaq',left);
+    if(left.length<mq.length)rrToast('📝 밀려 있던 기록 '+(mq.length-left.length)+'건을 등록했습니다.');
+  }
+}
+
+/* ---- 마이크: 선택, 레벨 표시, 소리 확인, 오디오 트랙 검사 ---- */
+function rrV2MicState(){
+  var tr=_rrStream&&_rrStream.getAudioTracks()[0];
+  if(!tr)return{ok:false,msg:'❌ 마이크 신호 없음 (오디오 트랙이 없습니다)'};
+  if(tr.readyState!=='live')return{ok:false,msg:'❌ 마이크 연결이 끊겼습니다'};
+  if(!tr.enabled||tr.muted)return{ok:false,msg:'❌ 마이크가 음소거 상태입니다'};
+  return{ok:true,label:tr.label};
+}
+function rrV2PaintLevel(l){
+  document.querySelectorAll('.rr-mic-bar-fill').forEach(function(el){
+    el.style.width=Math.min(100,Math.round(l*400))+'%';
+    el.style.background=l<0.01?'#ef4444':(l>0.4?'#f59e0b':'#22c55e');
+  });
+}
+function rrV2UpdateMicStatus(){
+  var st=rrV2MicState();var txt,col;
+  if(!st.ok){txt=st.msg;col='#dc2626';}
+  else if(Date.now()-_rrV2s.silentSince>4000){txt='⚠️ 소리가 들리지 않습니다';col='#d97706';}
+  else{txt='🎙 소리 감지 중';col='#16a34a';}
+  document.querySelectorAll('.rr-mic-status').forEach(function(el){el.textContent=txt;el.style.color=col;});
+}
+function rrV2StopMeter(){
+  if(_rrV2s.meterTimer){clearInterval(_rrV2s.meterTimer);_rrV2s.meterTimer=null;}
+  try{if(_rrV2s.src)_rrV2s.src.disconnect();}catch(e){}
+  try{if(_rrV2s.ctx)_rrV2s.ctx.close();}catch(e){}
+  _rrV2s.ctx=null;_rrV2s.an=null;_rrV2s.src=null;_rrV2s.level=0;
+  rrV2PaintLevel(0);
+}
+function rrV2StartMeter(){
+  rrV2StopMeter();
+  var tr=_rrStream&&_rrStream.getAudioTracks()[0];
+  if(!tr)return;
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;
+    var ctx=new AC();
+    if(ctx.state==='suspended')ctx.resume();
+    var src=ctx.createMediaStreamSource(new MediaStream([tr]));
+    var an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
+    _rrV2s.ctx=ctx;_rrV2s.an=an;_rrV2s.src=src;_rrV2s.silentSince=Date.now();
+    var buf=new Float32Array(an.fftSize);
+    _rrV2s.meterTimer=setInterval(function(){
+      an.getFloatTimeDomainData(buf);
+      var sum=0;for(var i=0;i<buf.length;i++)sum+=buf[i]*buf[i];
+      var rms=Math.sqrt(sum/buf.length);
+      _rrV2s.level=rms;
+      if(rms>=0.01)_rrV2s.silentSince=Date.now();
+      if(_rrRecording){
+        if(rms>_rrV2s.recPeak)_rrV2s.recPeak=rms;
+        if(_rrSeconds>=10&&!_rrV2s.warned&&_rrV2s.recPeak<0.01){
+          _rrV2s.warned=true;
+          rrToast('⚠️ 녹화 중인데 소리가 거의 없습니다. 마이크를 확인하세요.');
+          var re=document.getElementById('rr-result');
+          if(re){re.style.display='block';re.style.background='#fffbeb';re.style.borderColor='#fcd34d';re.style.color='#b45309';re.textContent='⚠️ 녹화 시작 후 10초가 지났는데 소리가 거의 들어오지 않았습니다. 마이크 선택과 음소거를 확인하세요.';}
+        }
+      }
+      rrV2PaintLevel(rms);rrV2UpdateMicStatus();
+    },100);
+  }catch(e){console.warn('마이크 레벨 표시 실패',e);}
+}
+function rrV2BuildMicUI(){
+  document.querySelectorAll('select#rr-camera-sel').forEach(function(sel){
+    var inline=sel.style.maxWidth==='160px';
+    var anchor=inline?sel.parentElement.parentElement:sel.parentElement;
+    if(!anchor||(anchor.nextElementSibling&&anchor.nextElementSibling.classList.contains('rr-mic-row')))return;
+    var row=document.createElement('div');
+    row.className='rr-mic-row';
+    row.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0';
+    row.innerHTML='<span style="font-size:11px;font-weight:700;color:var(--txt2);white-space:nowrap">🎤 마이크:</span>'
+      +'<select class="fi rr-mic-sel" style="font-size:11px;padding:4px 6px;flex:1;min-width:120px;max-width:260px"></select>'
+      +'<div style="width:90px;height:10px;background:#e5e7eb;border-radius:5px;overflow:hidden"><div class="rr-mic-bar-fill" style="height:100%;width:0;background:#22c55e"></div></div>'
+      +'<button type="button" class="rr-mic-test" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer">🎤 소리 확인(3초)</button>'
+      +'<span class="rr-mic-status" style="font-size:11px;color:var(--txt3)"></span>';
+    anchor.parentNode.insertBefore(row,anchor.nextSibling);
+    row.querySelector('.rr-mic-sel').onchange=function(){rrV2SwitchMic(this.value);};
+    row.querySelector('.rr-mic-test').onclick=function(){rrV2TestMic();};
+  });
+}
+async function rrV2FillMicList(){
+  var devs=[];
+  try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(function(d){return d.kind==='audioinput';});}catch(e){}
+  var tr=_rrStream&&_rrStream.getAudioTracks()[0];
+  var cur=(tr&&tr.getSettings&&tr.getSettings().deviceId)||localStorage.getItem('rr_last_mic')||'';
+  var html=devs.length?devs.map(function(d,i){return'<option value="'+d.deviceId+'">'+(d.label||('마이크 '+(i+1)))+'</option>';}).join(''):'<option value="">마이크를 찾을 수 없습니다</option>';
+  document.querySelectorAll('.rr-mic-sel').forEach(function(el){el.innerHTML=html;if(cur)el.value=cur;});
+}
+async function rrV2AfterStream(){
+  rrV2BuildMicUI();
+  await rrV2FillMicList();
+  rrV2StartMeter();
+  rrV2UpdateMicStatus();
+}
+async function rrV2GetStream(camId){
+  var vid={deviceId:{exact:camId},width:{ideal:1280},height:{ideal:720}};
+  var base={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+  var mic=localStorage.getItem('rr_last_mic');
+  if(mic){
+    try{return await navigator.mediaDevices.getUserMedia({video:vid,audio:Object.assign({deviceId:{exact:mic}},base)});}
+    catch(e){console.warn('저장된 마이크를 쓸 수 없어 기본 마이크로 시도합니다',e);localStorage.removeItem('rr_last_mic');}
+  }
+  return await navigator.mediaDevices.getUserMedia({video:vid,audio:base});
+}
+async function rrV2SwitchMic(id){
+  if(_rrRecording){rrToast('녹화 중에는 마이크를 바꿀 수 없습니다.');await rrV2FillMicList();return;}
+  if(id)localStorage.setItem('rr_last_mic',id);
+  var cam=document.querySelector('select#rr-camera-sel');
+  if(cam&&cam.value)await rrSwitchCamera(cam.value);
+}
+async function rrV2TestMic(){
+  var st=rrV2MicState();
+  if(!st.ok){showAlert(st.msg+'\n\n마이크 선택과 Windows 마이크 설정(음소거, 입력 장치)을 확인하세요.');return;}
+  if(_rrRecording){rrToast('녹화 중에는 테스트할 수 없습니다.');return;}
+  var tr=_rrStream.getAudioTracks()[0];
+  var mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'audio/webm';
+  var rec=new MediaRecorder(new MediaStream([tr]),{mimeType:mime});
+  var chunks=[],peak=0;
+  var pk=setInterval(function(){if(_rrV2s.level>peak)peak=_rrV2s.level;},50);
+  rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
+  var btns=document.querySelectorAll('.rr-mic-test');
+  btns.forEach(function(b){b.disabled=true;b.textContent='🎤 녹음 중… 말해 보세요';});
+  var stopped=new Promise(function(r){rec.onstop=r;});
+  rec.start();
+  await new Promise(function(r){setTimeout(r,3000);});
+  rec.stop();await stopped;clearInterval(pk);
+  btns.forEach(function(b){b.disabled=false;b.textContent='🎤 소리 확인(3초)';});
+  if(peak<0.01||!chunks.length){
+    showAlert('❌ 3초 동안 소리가 거의 들어오지 않았습니다.\n\n다른 마이크를 선택하거나 Windows 마이크 설정(음소거, 입력 장치)을 확인하세요.');
+    return;
+  }
+  var url=URL.createObjectURL(new Blob(chunks,{type:mime}));
+  var au=new Audio(url);au.onended=function(){URL.revokeObjectURL(url);};
+  try{await au.play();rrToast('🔊 방금 녹음한 소리를 재생합니다. 들리면 정상입니다.');}
+  catch(e){URL.revokeObjectURL(url);rrToast('✅ 소리가 감지되었습니다 (재생은 되지 않았습니다).');}
+}
+
+/* ---- 저장: NAS에 검증 저장 → 학습 기록 등록. 둘 다 성공해야 "저장 완료" ---- */
+async function rrV2WriteMeta(m){
+  if(!db)return false;
+  var payload={
+    mediaId:m.mediaId,schemaVersion:2,storage:'nas',activity:'Reading',
+    studentId:m.studentId,studentName:m.studentName,studentNumber:m.studentNumber,
+    recordedAt:m.recordedAt,bookName:m.bookName||'',unit:m.unit||'',
+    teacherId:m.teacherId||'',teacherName:m.teacherName||'',
+    videoPath:m.savedPath,fileName:m.fileName,mimeType:m.mimeType||'',sha256:m.sha256||'',
+    duration:m.duration||0,fileSize:m.fileSize||0,
+    audioPeak:m.audioPeak||0,audioSilent:!!m.audioSilent,startedAt:m.startedAt||'',
+    createdAt:firebase.firestore.FieldValue.serverTimestamp(),
+    feedbackStatus:'미작성',feedback:'',
+    fluencyScore:0,pronunciationScore:0,intonationScore:0,phrasingScore:0
+  };
+  for(var i=0;i<3;i++){
+    try{
+      // 고유 ID를 문서 ID로 써서, 다시 시도해도 같은 기록이 두 번 생기지 않습니다
+      await db.collection('readingRecords').doc(m.mediaId).set(payload);
+      var rp=document.getElementById('h-panel-reading');
+      if(rp&&rp.style.display!=='none'&&typeof renderHistoryReading==='function')renderHistoryReading();
+      var sid=document.getElementById('s-id');
+      if(sid&&sid.value&&typeof renderReadingRecords==='function')renderReadingRecords(sid.value);
+      return true;
+    }catch(e){console.warn('Reading 기록 등록 실패('+(i+1)+'/3)',e);await new Promise(function(r){setTimeout(r,800*(i+1));});}
+  }
+  return false;
+}
+function rrV2Show(kind,html){
+  var el=document.getElementById('rr-result');if(!el)return;
+  var c={ok:['#f0fdf4','#86efac','#15803d'],warn:['#fffbeb','#fcd34d','#b45309'],err:['#fef2f2','#fca5a5','#dc2626'],wait:['#eff6ff','#93c5fd','#1d4ed8']}[kind]||['#f3f4f6','#d1d5db','#374151'];
+  el.style.display='block';el.style.background=c[0];el.style.borderColor=c[1];el.style.color=c[2];el.innerHTML=html;
+}
+function rrV2OnRecorderCreated(mime){
+  var lv=document.getElementById('r-level'),pg=document.getElementById('r-progress');
+  _rrV2s.recPeak=0;_rrV2s.warned=false;
+  _rrV2s.recCtx={
+    studentId:_rrStudentId,studentName:_rrStudentName,studentNumber:_rrStudentNumber,
+    bookName:lv?lv.value:'',unit:pg?pg.value:'',
+    mediaId:_rrNewMediaId(),startedAt:new Date(),mime:(_rrRecorder&&_rrRecorder.mimeType)||mime
+  };
+}
+async function rrV2OnRecordingStop(){
+  var v2=_rrV2(),c=_rrV2s.recCtx;_rrV2s.recCtx=null;
+  var duration=_rrSeconds;
+  var chunks=_rrChunks;_rrChunks=[];
+  var blob=new Blob(chunks,{type:c.mime||'video/webm'});
+  if(!blob.size){rrV2Show('err','❌ 녹화 데이터가 비어 있어 저장하지 않았습니다.');return;}
+  var silent=_rrV2s.recPeak<0.01;
+  var who={id:c.studentId,number:c.studentNumber,name:c.studentName};
+  var dir=rrV2Dir(_rrV2s.cfg.nasRoot,who,c.startedAt);
+  var fileName=rrV2FileName('Reading',who,c.startedAt,c.mediaId,_rrExt(c.mime));
+  var teacher=(typeof currentUser!=='undefined'&&currentUser)?currentUser:{name:'알 수 없음',docId:''};
+  if(c.unit&&c.studentId)localStorage.setItem('rr_last_unit_'+c.studentId,c.unit);
+  var meta={
+    mediaId:c.mediaId,studentId:c.studentId,studentName:c.studentName,studentNumber:c.studentNumber,
+    bookName:c.bookName,unit:c.unit,recordedAt:_rrYmd(c.startedAt),startedAt:c.startedAt.toISOString(),
+    teacherId:teacher.docId||teacher.id||'',teacherName:teacher.name||'',
+    duration:duration,fileSize:blob.size,mimeType:c.mime,fileName:fileName,dir:dir,
+    audioPeak:+_rrV2s.recPeak.toFixed(4),audioSilent:silent
+  };
+  rrV2Show('wait','⏳ NAS에 저장하고 확인하는 중입니다…');
+  var res;
+  try{res=await v2.saveMedia(dir,fileName,await blob.arrayBuffer());}catch(e){res={ok:false,error:e.message};}
+  if(!res||!res.ok){
+    if(res&&res.pending){
+      var q=_rrQ('rr_v2_pendingq');q.push(meta);_rrQSet('rr_v2_pendingq',q);
+      rrV2Show('warn','⚠️ <b>아직 NAS에 저장되지 않았습니다.</b><br>NAS에 연결할 수 없어 이 PC에 임시 보관했습니다. NAS 연결을 확인한 뒤 앱을 다시 열면 자동으로 NAS로 옮기고 기록을 등록합니다.<br><span style="font-size:11px">원인: '+String(res.error||'').replace(/</g,'&lt;')+'</span>');
+      showAlert('⚠️ NAS에 저장하지 못해 이 PC에 임시 보관했습니다.\n\nNAS 연결을 확인하세요. 아직 저장이 끝난 것이 아닙니다.');
+    }else{
+      rrV2Show('err','❌ 저장 실패: '+String((res&&res.error)||'알 수 없는 오류').replace(/</g,'&lt;'));
+      showAlert('❌ Reading 영상 저장 실패!\n\n오류: '+((res&&res.error)||'')+'\n\n저장 폴더: '+dir);
+    }
+    return;
+  }
+  meta.savedPath=res.savedPath;meta.sha256=res.sha256;meta.fileSize=res.size;
+  var ok=await rrV2WriteMeta(meta);
+  var mm=String(Math.floor(duration/60)).padStart(2,'0')+':'+String(duration%60).padStart(2,'0');
+  var warnSilent=silent?'<br>⚠️ 녹음된 소리가 거의 없습니다. 소리가 없는 영상일 수 있으니 재생해서 확인하세요.':'';
+  if(ok){
+    rrV2Show(silent?'warn':'ok','✅ 저장 완료 (NAS 확인됨) &nbsp;<span style="color:#6b7280">크기 '+(res.size/1024/1024).toFixed(1)+'MB · '+mm+'</span>'+warnSilent);
+    rrToast('✅ Reading 녹화 저장됐습니다!');
+  }else{
+    var mq=_rrQ('rr_v2_metaq');mq.push(meta);_rrQSet('rr_v2_metaq',mq);
+    rrV2Show('warn','⚠️ <b>영상은 NAS에 저장됐지만 학습 기록 등록에 실패했습니다.</b><br>앱을 다시 열거나 다음 녹화 때 자동으로 다시 등록합니다.<br><span style="font-size:11px">파일: '+String(res.savedPath).replace(/</g,'&lt;')+'</span>'+warnSilent);
+  }
+}
+async function rrV2SaveSnapshot(buf,now,who){
+  var v2=_rrV2();
+  var cfg=_rrV2s.cfg||(await v2.getConfig());_rrV2s.cfg=cfg;
+  var dir=rrV2Dir(cfg.nasRoot,who,now);
+  var name=rrV2FileName('Snapshot',who,now,_rrNewMediaId(),'png');
+  try{
+    var r=await v2.saveMedia(dir,name,buf);
+    if(r&&r.ok)return{ok:true,savedPath:r.savedPath};
+    return{ok:false,error:(r&&r.error)||'NAS 저장 실패'+(r&&r.pending?' (이 PC에 임시 보관됨, 아직 NAS에 없음)':'')};
+  }catch(e){return{ok:false,error:e.message};}
+}
+// 삭제: 지우지 않고 NAS의 _Trash 폴더로 옮깁니다 (시험판), 지금 앱은 예전 방식 그대로
+async function rrDeleteFile(p){
+  var v2=_rrV2();
+  if(v2)return await v2.trashFile(p);
+  return await electronAPI.deleteFile(p);
+}
+
 var _rrToastTimer=null;
 function rrToast(msg){
   // 영상 화면 안 오버레이 토스트만 표시 (전역 toast 중복 제거)
@@ -33076,6 +33406,7 @@ function rrToast(msg){
 }
 
 function rrShowSavePath(){
+  if(_rrV2()){var _c=_rrV2s.cfg;showAlert('📁 저장 경로 안내\n\n영상과 스냅샷은 아래 폴더에 저장됩니다:\n\n'+(_c?_c.nasRoot:'NAS')+'\\학생번호_이름\\2026년\\12월\\01_Reading\\\n\n시험판에서는 저장 위치가 고정되어 있습니다.');return;}
   var pathEl=document.getElementById('rr-save-path');
   var basePath=(pathEl&&pathEl.value.trim())||localStorage.getItem('rr_save_path')||'C:\\Users\\gentl\\Downloads\\ReadingVideos';
   var nameKey=(_rrStudentName&&_rrStudentNumber)?_rrStudentName+'('+_rrStudentNumber+')':(_rrStudentName||'[학생명(ID)]');
@@ -33106,11 +33437,14 @@ async function rrTakeSnapshot(){
     var mo=String(now.getMonth()+1).padStart(2,'0');
     var folderPath=basePath+'\\'+folderKey+'\\'+yr+'\\'+mo;
     var filePath=folderPath+'\\'+fileName;
-    var dirRes=await electronAPI.ensureDir(folderPath);
-    if(!dirRes.ok){if(typeof toast==='function')toast('❌ 폴더 생성 실패: '+dirRes.error);return;}
+    var _v2s=_rrV2();
+    if(!_v2s){
+      var dirRes=await electronAPI.ensureDir(folderPath);
+      if(!dirRes.ok){if(typeof toast==='function')toast('❌ 폴더 생성 실패: '+dirRes.error);return;}
+    }
     canvas.toBlob(async function(blob){
       var buf=await blob.arrayBuffer();
-      var saveRes=await electronAPI.saveSnapshot(filePath,buf);
+      var saveRes=_v2s?await rrV2SaveSnapshot(buf,now):await electronAPI.saveSnapshot(filePath,buf);
       if(saveRes&&saveRes.ok){
         if(typeof toast==='function')rrToast('📸 스냅샷 저장됐습니다.');
         // Firebase readingRecords에 스냅샷 경로 기록
@@ -33167,15 +33501,27 @@ async function rrStartRecording(){
     showAlert('❌ 학생 정보가 없습니다.\n학습 일지에서 학생을 선택한 후 녹화를 시작해주세요.');
     return;
   }
+  var _v2=_rrV2();
+  if(_v2){   // D1: 시험판 사전 점검 (마이크 트랙, NAS 연결)
+    if(!_rrV2s.cfg)_rrV2s.cfg=await _v2.getConfig();
+    var _ms=rrV2MicState();
+    if(!_ms.ok){
+      var _go=await showConfirm(_ms.msg+'\n\n이대로 녹화하면 소리가 없는 영상이 됩니다.','그래도 녹화','취소',true);
+      if(!_go)return;
+    }
+    var _rc=await rrV2CheckRoot();
+    if(!_rc||!_rc.ok){showAlert('❌ NAS 저장 위치에 접근할 수 없습니다.\n\n'+((_rc&&_rc.error)||'')+'\n\n연결을 확인한 뒤 다시 시도하세요.');return;}
+  }
   var basePath='C:\\Users\\gentl\\Downloads\\ReadingVideos';
   var pathEl=document.getElementById('rr-save-path');
   if(pathEl&&pathEl.value.trim())basePath=pathEl.value.trim();
   else{var saved=localStorage.getItem('rr_save_path');if(saved)basePath=saved;}
   if(electronAPI){var ok=await rrCheckPath(basePath);if(!ok){if(typeof toast==='function')toast('❌ 저장 경로에 접근할 수 없습니다.');return;}}
-  localStorage.setItem('rr_save_path',basePath);
+  if(_v2)basePath=_rrV2s.cfg.nasRoot;else localStorage.setItem('rr_save_path',basePath);
   _rrChunks=[];
-  var mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')?'video/webm;codecs=vp9,opus':'video/webm';
+  var mime=_v2?rrV2PickMime():(MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')?'video/webm;codecs=vp9,opus':'video/webm');
   _rrRecorder=new MediaRecorder(_rrStream,{mimeType:mime});
+  if(_v2)rrV2OnRecorderCreated(mime);
   _rrRecorder.ondataavailable=function(e){if(e.data&&e.data.size>0)_rrChunks.push(e.data);};
   _rrRecorder.onstop=function(){rrOnRecordingStop(basePath);};
   _rrRecorder.start(1000);
@@ -33227,6 +33573,7 @@ function rrStopRecording(silent){
 }
 
 async function rrOnRecordingStop(basePath){
+  if(_rrV2()&&_rrV2s.recCtx)return rrV2OnRecordingStop();   // D1: 시험판 저장 흐름
   var fileName=rrBuildFileName();
   var folderPath=rrBuildFolderPath(basePath);
   var filePath=folderPath+'\\'+fileName;
@@ -33420,7 +33767,7 @@ async function rrPlayVideo(recordId,videoPath,studentName,studentNumber){
           var listRes=await electronAPI.listFiles(folderPath);
           if(listRes.ok&&listRes.files.length){
             var nameKey=(sName+(sNum?'('+sNum+')':'')).replace(/[\\/:*?"<>|]/g,'');
-            var matched=listRes.files.find(function(f){return f.indexOf(nameKey)>=0&&f.endsWith('.webm');});
+            var matched=listRes.files.find(function(f){return f.indexOf(nameKey)>=0&&(f.endsWith('.webm')||f.endsWith('.mp4'));});
             if(matched){normPath=folderPath+'\\'+matched;}
             else{showAlert('영상 파일을 찾을 수 없습니다.\n\n경로: '+videoPath);return;}
           }else{showAlert('영상 파일을 찾을 수 없습니다.\n\n경로: '+videoPath);return;}
@@ -33447,6 +33794,13 @@ async function rrPlayVideo(recordId,videoPath,studentName,studentNumber){
         var timeStr=String(now.getHours()).padStart(2,'0')+String(now.getMinutes()).padStart(2,'0')+String(now.getSeconds()).padStart(2,'0');
         var nameNum=(sName+(sNum?'('+sNum+')':'')).replace(/[\/:*?"<>|]/g,'')||'snapshot';
         var fileName=nameNum+'_'+dateStr+'_'+timeStr+'_snap.png';
+        if(_rrV2()){   // D1: 시험판은 NAS 규칙으로 저장
+          canvas.toBlob(async function(b){
+            var rr=await rrV2SaveSnapshot(await b.arrayBuffer(),now,{id:'',number:sNum,name:sName});
+            if(typeof toast==='function')toast(rr.ok?'📸 스냅샷 저장: '+rr.savedPath:'❌ 저장 실패: '+(rr.error||''));
+          },'image/png');
+          return;
+        }
         if(electronAPI&&electronAPI.saveSnapshot){
           var pathEl=document.getElementById('rr-save-path');
           var basePath=(pathEl&&pathEl.value.trim())||'C:\\Users\\gentl\\Downloads\\ReadingVideos';
@@ -33520,7 +33874,7 @@ async function rrSaveFeedback(recordId){
 }
 
 async function rrDeleteRecord(recordId,videoPath){
-  var _cm=await showConfirm('이 Reading 기록을 삭제하시겠습니까?\n\nFirebase 기록과 영상 파일, 스냅샷이 함께 삭제됩니다.',true);if(!_cm)return;
+  var _cm=await showConfirm('이 Reading 기록을 삭제하시겠습니까?\n\n'+(_rrV2()?'Firebase 기록은 삭제되고, 영상 파일과 스냅샷은 NAS의 _Trash 폴더로 옮겨집니다 (완전 삭제가 아닙니다).':'Firebase 기록과 영상 파일, 스냅샷이 함께 삭제됩니다.')+'',true);if(!_cm)return;
   try{
     // Firebase에서 snapshotPaths 가져와서 파일 삭제
     if(electronAPI&&db){
@@ -33528,13 +33882,13 @@ async function rrDeleteRecord(recordId,videoPath){
         var docSnap=await db.collection('readingRecords').doc(recordId).get();
         if(docSnap.exists){
           var snapPaths=docSnap.data().snapshotPaths||[];
-          for(var i=0;i<snapPaths.length;i++){await electronAPI.deleteFile(snapPaths[i]);}
+          for(var i=0;i<snapPaths.length;i++){await rrDeleteFile(snapPaths[i]);}
         }
       }catch(e){console.warn('스냅샷 삭제 실패:',e);}
     }
     // 영상 파일 삭제
     if(electronAPI&&videoPath){
-      var delRes=await electronAPI.deleteFile(videoPath);
+      var delRes=await rrDeleteFile(videoPath);
       if(!delRes.ok)console.warn('영상 삭제 실패:',delRes.error);
     }
     await db.collection('readingRecords').doc(recordId).delete();
@@ -33890,13 +34244,13 @@ async function rrUpdateSelectCount(){
 async function rrBulkDelete(){
   var checked=document.querySelectorAll('.hrr-row-check:checked');
   if(!checked.length){toast('삭제할 항목을 선택해주세요.');return;}
-  var _cm=await showConfirm(checked.length+'개의 Reading 기록을 삭제하시겠습니까?\n\nFirebase 기록과 영상 파일이 함께 삭제됩니다.',true);if(!_cm)return;
+  var _cm=await showConfirm(checked.length+'개의 Reading 기록을 삭제하시겠습니까?\n\n'+(_rrV2()?'Firebase 기록은 삭제되고, 영상 파일은 NAS의 _Trash 폴더로 옮겨집니다 (완전 삭제가 아닙니다).':'Firebase 기록과 영상 파일이 함께 삭제됩니다.')+'',true);if(!_cm)return;
   var failed=0;
   for(var i=0;i<checked.length;i++){
     try{
       var rid=checked[i].dataset.rid;
       var vp=decodeURIComponent(checked[i].dataset.vp||'');
-      if(electronAPI&&vp)await electronAPI.deleteFile(vp);
+      if(electronAPI&&vp)await rrDeleteFile(vp);
       await db.collection('readingRecords').doc(rid).delete();
     }catch(e){failed++;console.warn('삭제 실패:',e);}
   }
@@ -33905,7 +34259,7 @@ async function rrBulkDelete(){
 }
 
 async function rrDeleteRecordFromHistory(recordId,videoPath){
-  var _cm=await showConfirm('이 Reading 기록을 삭제하시겠습니까?\n\nFirebase 기록과 영상 파일, 스냅샷이 함께 삭제됩니다.',true);if(!_cm)return;
+  var _cm=await showConfirm('이 Reading 기록을 삭제하시겠습니까?\n\n'+(_rrV2()?'Firebase 기록은 삭제되고, 영상 파일과 스냅샷은 NAS의 _Trash 폴더로 옮겨집니다 (완전 삭제가 아닙니다).':'Firebase 기록과 영상 파일, 스냅샷이 함께 삭제됩니다.')+'',true);if(!_cm)return;
   try{
     // Firebase에서 snapshotPaths 가져와서 파일 삭제
     if(electronAPI&&db){
@@ -33913,13 +34267,13 @@ async function rrDeleteRecordFromHistory(recordId,videoPath){
         var docSnap2=await db.collection('readingRecords').doc(recordId).get();
         if(docSnap2.exists){
           var snapPaths2=docSnap2.data().snapshotPaths||[];
-          for(var i=0;i<snapPaths2.length;i++){await electronAPI.deleteFile(snapPaths2[i]);}
+          for(var i=0;i<snapPaths2.length;i++){await rrDeleteFile(snapPaths2[i]);}
         }
       }catch(e){console.warn('스냅샷 삭제 실패:',e);}
     }
     // 영상 파일 삭제
     if(electronAPI&&videoPath){
-      var delRes2=await electronAPI.deleteFile(videoPath);
+      var delRes2=await rrDeleteFile(videoPath);
       if(!delRes2.ok)console.warn('영상 삭제 실패:',delRes2.error);
     }
     await db.collection('readingRecords').doc(recordId).delete();
