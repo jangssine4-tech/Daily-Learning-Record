@@ -791,6 +791,7 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
   </div></div>
   <!-- 오른쪽: 최근 2주 학습 흐름 패널 -->
   <div id="write-flow-panel" style="flex:1;min-width:260px;max-width:380px;display:none;align-self:flex-start;position:sticky;top:14px;max-height:calc(100vh - 80px);overflow-y:auto">
+    <div id="hold-info" style="display:none"></div>
     <div class="card" id="write-stamp-panel" style="padding:12px 14px;margin-bottom:10px;display:none"></div>
     <div class="card" id="write-live-panel" style="padding:12px 14px;margin-bottom:10px;display:none"><div id="write-live-content"></div></div>
     <div class="card" id="write-home-panel" style="padding:12px 14px;margin-bottom:10px;display:none"></div>
@@ -2221,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1221-a";
+var APP_BUILD="1221-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6314,29 +6315,95 @@ function _ccFillPrev(sid,pc){
     }
   }catch(e){console.warn(e);}
 }
-// 지난 시간에 다 못 끝내고 나간 학생: 그날 일지에 기록한 내용을 일지 작성 화면에 보여 줘요 (참고용)
+// 지난 시간에 다 못 끝내고 나간 학생: 오른쪽 스탬프북 위에 접어서 보여 주고, 누르면 '체크콜' 기록(어디까지 체크했는지·나가기·몰아서 체크)을 교차 확인해요
+// (일지를 열면 알 수 있는 내용 — 교재 준비·숙제·태도·코멘트 — 은 여기 보여 주지 않아요)
+var _hcx={open:'',data:{}};
+function _hcxHM(t){if(!t)return '';var d=new Date(t);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+function _hcxKey(sec,it){return String(sec.title||'').replace(/\s+/g,' ').trim()+'|'+String(it.l||'').replace(/\s+/g,' ').trim();}   // 체크콜의 _ck와 같은 규칙
+function _hcxToggle(){
+  var box=document.getElementById('hold-info');if(!box||!box._H)return;
+  var k=box._H.docId;_hcx.open=(_hcx.open===k)?'':k;_ccHoldPanel();
+}
+function _hcxBody(x,H){
+  if(x===undefined)return '<div style="margin-top:6px;color:#92400e">체크콜 기록을 불러오는 중…</div>';
+  if(!x)return '<div style="margin-top:6px;color:#92400e">그날 체크콜 기록이 없어요 (체크콜을 열지 않았거나 기록이 지워졌어요)</div>';
+  var e=x.e||{},v=x.v||{},ik=x.ik||{},ce=x.ce||{},fl=x.fl||{},L=[];
+  var ids=Object.keys(ik).filter(function(id){return e[id]!==undefined||v[id]!==undefined;});
+  var times=ids.filter(function(id){return !ce[id]&&typeof e[id]==='number';}).map(function(id){return e[id];}).sort(function(a,b){return a-b;});
+  // ① 나가기
+  var out=!!(fl.out||x.endAt),endAt=x.endAt||fl.at;
+  var st=x.fin?'<b style="color:#15803d">마무리까지 마쳤어요</b>':(out?'<b>나가기를 눌렀어요</b>'+(endAt?' ('+_hcxHM(endAt)+')':''):'<b style="color:#b91c1c">나가기를 누르지 않았어요</b> <span style="opacity:.75">(화면을 그냥 닫았거나 연결이 끊긴 것 같아요)</span>');
+  L.push(st);
+  if(times.length)L.push('<span style="opacity:.7">체크한 시간</span> '+_hcxHM(times[0])+' ~ '+_hcxHM(times[times.length-1])+' · 직접 체크 '+times.length+'개'+(ids.length>times.length?' · 이어받기 '+(ids.length-times.length)+'개':''));
+  else L.push('<span style="opacity:.7">직접 체크한 항목이 없어요</span>'+(ids.length?' (이어받은 '+ids.length+'개)':''));
+  // ② 구역별 체크 현황 (계획표를 다시 불러 전체 개수와 맞춰 봐요)
+  var st0=(students||[]).find(function(z){return z.id===H.sid;}),t=null;
+  try{t=ccResolve(_ccEffPlan(ccPlanKey(H.lv,st0&&st0.grade)),H.lv,H.pg);}catch(er){}
+  var byKey={};ids.forEach(function(id){(byKey[ik[id]]=byKey[ik[id]]||[]).push(id);});
+  var used={},secL=[];
+  if(t&&t.sections&&t.sections.length){
+    t.sections.forEach(function(sec){
+      var its=(sec.items||[]).filter(function(i){return !i.role&&i.t!=='call';}),done=0,miss=[],ts=[];
+      its.forEach(function(it){
+        var k=_hcxKey(sec,it),a=byKey[k];
+        if(a&&a.length){done++;used[k]=1;a.forEach(function(id){if(!ce[id]&&typeof e[id]==='number')ts.push(e[id]);});}
+        else if(!(it.t==='dict'||(typeof _optDict==='function'&&_optDict(it))))miss.push(String(it.l||'').replace(/\s+/g,' ').trim());
+      });
+      var tot=done+miss.length;if(!tot)return;
+      ts.sort(function(a,b){return a-b;});
+      var fast=ts.length>=3&&ts[ts.length-1]-ts[0]<=10000;
+      secL.push({title:sec.title,done:done,tot:tot,miss:miss,t0:ts[0],t1:ts[ts.length-1],fast:fast,n:ts.length,span:ts.length?Math.round((ts[ts.length-1]-ts[0])/1000):0});
+    });
+  }
+  var extra={};Object.keys(byKey).forEach(function(k){if(used[k])return;var tt=k.split('|')[0];extra[tt]=(extra[tt]||0)+byKey[k].length;});
+  if(secL.length){
+    var h='<div style="margin-top:6px;border-top:1px dashed #f59e0b;padding-top:6px">';
+    secL.forEach(function(s){
+      var ok=s.done>=s.tot,col=ok?'#15803d':(s.done?'#b45309':'#b91c1c');
+      h+='<div style="margin-bottom:4px"><b style="color:'+col+'">'+(ok?'✓':(s.done?'△':'○'))+' '+_bcEsc(s.title)+'</b> '+s.done+'/'+s.tot
+        +(s.t0?' <span style="opacity:.7">'+_hcxHM(s.t0)+(s.t1&&_hcxHM(s.t1)!==_hcxHM(s.t0)?'~'+_hcxHM(s.t1):'')+'</span>':'')
+        +(s.fast?' <span title="3개 이상을 10초 안에 체크했어요. 짧은 항목이거나 한꺼번에 눌렀을 수 있어요" style="background:#fff;border:1px solid #f59e0b;border-radius:8px;padding:0 5px;font-size:10px;font-weight:700">⚡ 몰아서 체크 '+s.n+'개/'+s.span+'초</span>':'')
+        +(s.miss.length&&s.done<s.tot?'<div style="opacity:.8;padding-left:14px">안 한 것: '+_bcEsc(s.miss.slice(0,6).join(', '))+(s.miss.length>6?' 외 '+(s.miss.length-6)+'개':'')+'</div>':'')
+        +'</div>';
+    });
+    var ex=Object.keys(extra);
+    if(ex.length)h+='<div style="opacity:.7;font-size:11px">계획표가 바뀌어 대조하지 못한 체크: '+ex.map(function(k){return _bcEsc(k)+' '+extra[k]+'개';}).join(', ')+'</div>';
+    h+='</div>';L.push(h);
+  }else{
+    var ek=Object.keys(extra);
+    L.push('<div style="margin-top:6px;border-top:1px dashed #f59e0b;padding-top:6px">'+(ek.length?ek.map(function(k){return _bcEsc(k)+' '+extra[k]+'개 체크';}).join('<br>'):'체크한 항목이 없어요')+'<div style="opacity:.7;font-size:11px">계획표를 불러오지 못해 구역별 전체 개수는 보여 드리지 못해요</div></div>');
+  }
+  // ③ 순서 건너뜀·섞임 (체크콜이 나갈 때 계산해 둔 값)
+  var rs=[];(fl.ord||[]).forEach(function(o){rs.push(o.k==='mix'?('순서 섞임: '+o.a+' 끝나기 전에 '+o.b+' 먼저 시작'):('순서 건너뜀: '+o.a+' 미완료 상태에서 '+o.b+' 시작'));});
+  if(rs.length)L.push('<span style="color:#c2410c">⚠ '+rs.map(_bcEsc).join('<br>⚠ ')+'</span>');
+  return L.map(function(z,i){return i?'<div style="margin-top:4px">'+z+'</div>':'<div style="margin-top:6px">'+z+'</div>';}).join('');
+}
 function _ccHoldPanel(){
   try{
     var g=function(i){return document.getElementById(i);};
-    var old=g('hold-info');if(old)old.remove();
+    var box=g('hold-info');if(!box)return;
+    box.style.display='none';box.innerHTML='';box._H=null;
     var sid=g('r-student-id')&&g('r-student-id').value,dt=g('r-date')&&g('r-date').value;if(!sid||!dt)return;
     var _st=(students||[]).find(function(z){return z.id===sid;});
     var _lg=(window._ccLogs||{})[_ccKey(sid,_ccSess(_st,dt,window._currentSessionTime||''))],pc=_lg&&_lg.date===dt&&_lg.pc;
     if(pc&&pc.a==='review')return;   // 복습은 새로 시작하므로 지난 기록을 보여 주지 않아요
     var cont=pc&&pc.a==='cont'&&pc.d;
-    var H=cont?{date:pc.d,lv:pc.lv,pg:pc.pg}:_ccHoldOf(sid,dt);if(!H||!H.date||(!cont&&H.date>=dt))return;
+    var H=cont?{date:pc.d,lv:pc.lv,pg:pc.pg,sess:pc.s===2?2:((_lg&&_lg.sess===2)?2:1)}:_ccHoldOf(sid,dt);if(!H||!H.date||(!cont&&H.date>=dt))return;
     if(!cont&&reports.some(function(r){return r.studentId===sid&&!r.absent&&r.progress&&r.date>H.date&&r.date<dt;}))return;   // 그 뒤에 수업 기록이 있으면 지난 일이에요
-    var anchor=g('r-review-items');anchor=anchor&&anchor.parentNode&&anchor.parentNode.parentNode;if(!anchor||!anchor.parentNode)return;
-    var rs=reports.filter(function(r){return r.studentId===sid&&r.date===H.date&&!r.absent;}),r=rs.filter(function(x){return x.progress===H.pg;})[0]||rs[0];
-    var h='<b>⏸ 지난 시간('+_bcEsc(H.date.slice(5).replace('-','/'))+(cont?') 수업을 이어서 해요':')에 다 못 끝냈어요')+'</b> · '+_bcEsc((H.lv||'')+' '+(H.pg||''));
-    if(!r)h+='<br>그날 저장한 일지가 없어요';
-    else{
-      var row=function(k,v){return v?'<br><span style="opacity:.7">'+k+'</span> '+_bcEsc(String(v)):'';};
-      h+=row('Review Test',r.reviewTest)+row('교재 준비',r.reviewTestItems)+row('숙제',r.homework)+row('Daily Quiz',r.dailyQuiz)+row('받아쓰기',r.dictation)+row('수업 태도',r.attitude)+row('코멘트',r.comment)+row('칭찬 포인트',[r.memo,r.memoBook].filter(Boolean).join(' / '));
+    H=Object.assign({},H,{sid:sid});
+    var docId=_ccDocId(H.date,sid,H.sess===2?2:1);H.docId=docId;box._H=H;
+    var open=_hcx.open===docId;
+    var h='<div onclick="_hcxToggle()" style="display:flex;align-items:center;gap:6px;cursor:pointer"><b style="flex:1">⏸ 지난 시간('+_bcEsc(H.date.slice(5).replace('-','/'))+(cont?') 수업을 이어서 해요':')에 다 못 끝냈어요')+' · '+_bcEsc((H.lv||'')+' '+(H.pg||''))+'</b><span style="font-size:12px">'+(open?'▲':'▼')+'</span></div>';
+    if(open){
+      var c=_hcx.data[docId];
+      h+='<div id="hold-info-body">'+_hcxBody(c,H)+'</div>';
+      if(c===undefined&&db){
+        db.collection('checkLogs').doc(docId).get().then(function(d){_hcx.data[docId]=d.exists?d.data():null;}).catch(function(){_hcx.data[docId]=null;}).then(function(){if(_hcx.open===docId)_ccHoldPanel();});
+        _hcx.data[docId]=undefined;
+      }
     }
-    var box=document.createElement('div');box.id='hold-info';
-    box.style.cssText='margin:0 0 8px;padding:8px 10px;border:1.5px solid #f59e0b;border-radius:8px;background:#fef3c7;color:#92400e;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word';
-    box.innerHTML=h;anchor.parentNode.insertBefore(box,anchor);
+    box.innerHTML=h;
+    box.style.cssText='display:block;padding:9px 11px;margin-bottom:10px;border:1.5px solid #f59e0b;border-radius:10px;background:#fef3c7;color:#92400e;font-size:12px;line-height:1.55;word-break:break-word';
   }catch(e){console.warn(e);}
 }
 (function(){
