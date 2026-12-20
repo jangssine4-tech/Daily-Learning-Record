@@ -221,7 +221,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2p
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1215-d';   // V1.2 화면 개선   // V1.1 안정화
+var APP_BUILD='p-1221-a';   // 게이트 G: 학부모 로그인(parentLogin) + 기존 익명 로그인 임시 대체   // V1.2 화면 개선   // V1.1 안정화
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -425,7 +425,7 @@ function render(){
   else if(TAB==='academy')html+=academyView(t);
   else html+=soonView(TAB);
   var upd=(toNum(DOC.upd)>0)?kstParts(toNum(DOC.upd)):null;
-  html+='<div class="foot">'+(upd?('마지막 업데이트 '+upd.m+'/'+upd.d+' '+p2(upd.h)+':'+p2(upd.mi)+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')
+  html+='<div class="foot">'+(upd?('마지막 업데이트 '+upd.m+'/'+upd.d+' '+p2(upd.h)+':'+p2(upd.mi)+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')+(QP.get('dbg')==='1'&&!DEMO?(AUTHMODE==='parent'?' · 🔐 학부모 로그인':AUTHMODE==='staff'?' · 선생님 로그인':' · 임시 로그인'):'')
     +((DEMO||PREVIEW)?'':'<br><button class="unlink" data-act="unlink">이 기기에서 연결 해제</button>')+'</div>';
   html+='</div>';
   html+='<div class="tabs"><div class="in">'+[['today','🏠','오늘'],['study','📚','학습'],['report','📈','성장'],['academy','🏫','학원']].map(function(x){return '<button class="'+(TAB===x[0]?'on':'')+'" data-act="tab" data-t="'+x[0]+'"'+(TAB===x[0]?' aria-current="page"':'')+'><span class="ic">'+x[1]+'</span>'+x[2]+(x[0]==='academy'&&ncUnread().length?'<i class="tdot">'+ncUnread().length+'</i>':'')+'</button>';}).join('')+'</div></div>';
@@ -918,7 +918,7 @@ function ensureFb(){   // 초기화 Promise 공유, 실패하면 다음에 다�
 async function initFb(){
   var base='https://www.gstatic.com/firebasejs/10.12.2/';
   if(!window.firebase)await loadScript(base+'firebase-app-compat.js');
-  await Promise.all(['firestore','auth'].map(function(x){return window.firebase&&firebase[x]?null:loadScript(base+'firebase-'+x+'-compat.js');}));
+  await Promise.all(['firestore','auth','functions'].map(function(x){return window.firebase&&firebase[x]?null:loadScript(base+'firebase-'+x+'-compat.js');}));
   var cfg=PARENT_FB_CFG;
   try{
     if(!cfg){var qc=QP.get('cfg');if(qc){var nc=JSON.parse(decodeURIComponent(escape(atob(qc))));if(nc&&nc.apiKey&&nc.projectId){localStorage.setItem('fb_cfg',JSON.stringify(nc));}}}
@@ -927,10 +927,34 @@ async function initFb(){
   if(!cfg||!cfg.apiKey||!cfg.projectId){var er=new Error('no-config');er.code='no-config';throw er;}
   try{firebase.app();}catch(e){firebase.initializeApp(cfg);}
   var A=firebase.auth();
-  var cu=await new Promise(function(r){var un=A.onAuthStateChanged(function(u){un();r(u);});});
-  if(!cu)await A.signInAnonymously();
+  await new Promise(function(r){var un=A.onAuthStateChanged(function(u){un();r(u);});});   // 저장된 로그인 복원 대기
   _fb={db:firebase.firestore()};
   return _fb;
+}
+/* 게이트 G: Cloud Function parentLogin 이 토큰을 확인하고 학부모 전용 로그인(parent:true, pt:[본인·형제 토큰])을 줘요.
+   이미 같은 토큰이 든 학부모 로그인이면 다시 부르지 않아요. 함수가 아직 배포 전(not-found 등)이면 임시로 익명 로그인 —
+   규칙을 게이트 G 로 바꾼 뒤에는 익명으로 읽을 수 없으니 반드시 🔐(학부모 로그인)를 확인한 뒤 규칙을 게시하세요. */
+var AUTHMODE='';
+async function ensureParentAuth(tok){
+  var A=firebase.auth(),u=A.currentUser;
+  if(u){
+    try{
+      var r=await u.getIdTokenResult(),cl=r.claims||{};
+      if(cl.parent===true&&Array.isArray(cl.pt)&&cl.pt.indexOf(tok)>=0){AUTHMODE='parent';return;}
+      /* 선생님 로그인(같은 브라우저의 관리 일지)은 그대로 둬요 — '학부모 시선으로 보기'가 선생님 로그인을 덮어쓰지 않게 */
+      if(cl.parent!==true&&!u.isAnonymous){AUTHMODE='staff';return;}
+    }catch(e){}
+  }
+  try{
+    var res=await firebase.app().functions('asia-northeast3').httpsCallable('parentLogin')({t:tok});
+    await A.signInWithCustomToken(res.data.token);
+    AUTHMODE='parent';
+  }catch(e){
+    var c=(e&&e.code)||'';
+    if(c==='functions/permission-denied'||c==='functions/invalid-argument'){var er=new Error('denied');er.code='permission-denied';throw er;}   // 링크 자체가 잘못됨·중지됨
+    if(!A.currentUser)await A.signInAnonymously();   // 함수 미배포·일시 장애: 임시 대체 (규칙 전환 전까지만 동작)
+    AUTHMODE='anon';
+  }
 }
 function load(silent){
   if(DEMO||!TOK)return Promise.resolve();
@@ -947,6 +971,8 @@ async function runLoad(tok,rid){
   var snap;
   try{
     var fb=await ensureFb();
+    if(stale())return;
+    await ensureParentAuth(tok);
     if(stale())return;
     snap=await fb.db.collection('parentDigest').doc(tok).get({source:'server'});
     if(stale())return;
