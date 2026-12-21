@@ -2222,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1221-g";
+var APP_BUILD="1221-h";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3948,6 +3948,15 @@ function _bcSubscribeToday(){
       var _old=window._ccHold;window._ccHold=m;
       try{if(_old&&JSON.stringify(_old)!==JSON.stringify(m))_bcSyncSoon();}catch(e){}   // 이어하기 표시가 바뀌면 체크콜 명단의 진도도 다시 계산
     },function(e){console.warn('hold',e);});
+    // 1221-h: 최근 10일 안에 마지막 화면까지 끝낸 체크콜(fin) — 일지를 저장하지 않았어도 '그 진도를 끝냈다'고 보고 다음 진도를 정해요
+    if(window._ccFinU){try{window._ccFinU();}catch(e){}}
+    var _fd=new Date();_fd.setDate(_fd.getDate()-10);var _fs=_fd.getFullYear()+'-'+('0'+(_fd.getMonth()+1)).slice(-2)+'-'+('0'+_fd.getDate()).slice(-2);
+    window._ccFinU=db.collection('checkLogs').where('date','>=',_fs).onSnapshot(function(snap){
+      var m={};snap.forEach(function(d){var x=d.data();if(!x.studentId||!x.fin||!x.fpl||!x.fpl.pg)return;(m[x.studentId]=m[x.studentId]||[]).push({date:x.date,lv:String(x.fpl.lv||''),pg:String(x.fpl.pg),sess:x.sess===2?2:1});});
+      Object.keys(m).forEach(function(k){m[k].sort(function(a,b){return String(b.date).localeCompare(String(a.date))||(b.sess-a.sess);});});
+      var _o=JSON.stringify(window._ccFin||{});window._ccFin=m;
+      try{if(_o!==JSON.stringify(m))_bcSyncSoon();}catch(e){}
+    },function(e){console.warn('fin',e);});
     // 다 못 마친 것 (checkLogs/left_학생ID): 학생 카드 '메모'에 보여 줘요
     if(window._ccLeftU){try{window._ccLeftU();}catch(e){}}
     window._ccLeftU=db.collection('checkLogs').where('left','==',true).onSnapshot(function(snap){
@@ -3958,7 +3967,8 @@ function _bcSubscribeToday(){
       var m={};snap.forEach(function(d){var x=d.data();m[_ccKey(x.studentId,x.sess===2?2:1)]=x;});
       window._ccLogs=m;
       try{var _ps=Object.keys(m).map(function(z){var c=m[z].pc;return c?z+':'+c.a+':'+c.pg:'';}).filter(Boolean).sort().join('|');
-        if(_ps!==(window._ccPcSig||'')){window._ccPcSig=_ps;_bcSyncSoon();_hcSyncSoon();}}catch(e){}   // 학생이 진도를 고르면 홈체크·체크콜 명단을 바로 갱신
+        if(_ps!==(window._ccPcSig||'')){window._ccPcSig=_ps;_bcSyncSoon();_hcSyncSoon();}}catch(e){}
+      try{var _cs=Object.keys(m).map(function(z){var c=m[z];return z+':'+(c.fin&&c.fpl?c.fpl.lv+'|'+c.fpl.pg:c.pl||'')+':'+(_ccWorkOf(c)?1:0);}).sort().join('|');if(_cs!==(window._ccWkSig||'')){window._ccWkSig=_cs;_hcSyncSoon();}}catch(e){}   // 1221-h: 체크콜 진도·기록이 바뀌면 홈체크 진도도 다시 계산   // 학생이 진도를 고르면 홈체크·체크콜 명단을 바로 갱신
       try{_ccFillJournal();}catch(e){}
       try{_ccFlagRender();_ccPaintPres();}catch(e){}
     },function(e){console.warn('checkLogs',e);});
@@ -4133,6 +4143,12 @@ function _ccHoldOf(sid,dt){
     var r0=ss[0];
     return {date:H.date,lv:r0.level||H.lv,pg:String(r0.progress),sess:H.sess};
   }catch(e){return H;}
+}
+// 1221-h: dt 이전에 같은 단계에서 마지막 화면까지 끝낸 체크콜 (없으면 null)
+function _ccFinOf(sid,dt,level){
+  var L=(window._ccFin||{})[sid];if(!L)return null;
+  for(var i=0;i<L.length;i++){if(L[i].date<dt&&(!level||!L[i].lv||L[i].lv===level))return L[i];}
+  return null;
 }
 function _ccHoldOf0(sid,dt){   // 수업 요일이거나 그날 일지가 있을 때만 '다 못 끝냄'을 인정해요 (수업 없는 날 체크콜을 열어 본 기록은 무시)
   // dt(기본 오늘)보다 앞선 날짜의 기록 중 가장 최근 것을 써요. 오늘 체크콜을 열면 오늘 기록도 생기므로, 그것이 지난 시간 기록을 가리면 안 돼요
@@ -13170,6 +13186,12 @@ function _autoNextProgress0(sId,level,dt,sessTime,depth){
   try{   // 체크콜을 다 마치지 못하고 나간 날의 진도라면, 다음 시간에도 같은 진도를 이어서 해요
     var _H=_ccHoldOf(sId,dt);
     if(_H&&last&&!prevLv&&_H.date===last.date&&_H.lv===last.level&&_H.pg===last.progress&&lessons.indexOf(last.progress)>=0)planNotDone=true,heldCc=true;
+  }catch(e){}
+  try{   // 1221-h: 일지를 저장하지 않았어도, 체크콜을 마지막 화면까지 끝냈다면 그 진도를 마친 것으로 보고 다음으로 넘겨요 (저장된 일지가 있으면 그것이 먼저)
+    var _FN=_ccFinOf(sId,dt,level);
+    if(_FN&&!prevLv&&lessons.indexOf(_FN.pg)>=0&&(!last||_FN.date>last.date||(_FN.date===last.date&&!cand.some(function(r){return r.date===_FN.date&&r.level===level;})))){
+      last={date:_FN.date,progress:_FN.pg,level:level};planNotDone=false;heldCc=false;
+    }
   }catch(e){}
   if(!last){   // 이 단계 기록이 없으면: 바로 앞 단계를 마친(마지막 레슨·Level Test·Review) 기록이 있을 때 이 단계 첫 레슨부터 시작
     var any=cand.filter(function(r){return r.level!==level&&CURRICULUM[r.level];})[0];
@@ -34986,7 +35008,34 @@ function _hcDaySess(s){
   });
   return out;
 }
+// 1221-h: 홈체크 진도는 오늘 학생이 실제로 한 체크콜 기록을 먼저 따라요 (없을 때만 일지)
+function _ccWorkOf(x){
+  if(!x)return false;if(x.fin)return true;
+  var w=function(o){return Object.keys(o||{}).some(function(k){return !/^t[se]_/.test(k);});};
+  return w(x.e)||w(x.v);
+}
+function _hcCcToday(s){
+  try{
+    var L=(window._ccLogs||{})[_ccKey(s.id,1)];
+    if(!L||L.date!==todayISO()||!_ccWorkOf(L))return null;
+    var lv='',pg='';
+    if(L.fin&&L.fpl&&L.fpl.pg){lv=String(L.fpl.lv||'');pg=String(L.fpl.pg);}
+    else{var p=String(L.pl||'').split('|');lv=p[0]||'';pg=p.slice(1).join('|');}
+    if(!pg)return null;
+    return {studentId:s.id,date:todayISO(),level:lv||getStudentLevel(s),progress:pg,_t:'',_cc:1};
+  }catch(e){return null;}
+}
 function _hcToday(s){
+  var r=_hcToday0(s);
+  try{
+    if(!_hcPreOk())return r;   // 숙제 마감 시각 전에는 지난 수업 숙제를 그대로 보여요
+    var b=_b2Today(s);if(b&&b.progress)return r;   // ② 새 진도를 쓰는 날은 지금 방식 그대로
+    try{if(_hcDaySess(s).length>=2)return r;}catch(e){}
+    var c=_hcCcToday(s);if(c)return c;
+  }catch(e){console.warn(e);}
+  return r;
+}
+function _hcToday0(s){
   // 홈체크에 보여 줄 숙제 레슨: 오늘 일지(또는 일지 입력창에서 방금 고른 진도)가 있으면 그 레슨, 없으면 가장 최근 일지의 레슨.
   // 날짜가 바뀌어도(0시) 다음 일지가 저장되기 전까지는 지난 수업의 숙제가 그대로 보여요.
   try{
