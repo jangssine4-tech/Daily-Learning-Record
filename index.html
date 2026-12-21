@@ -2222,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1221-l";
+var APP_BUILD="1221-m";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -35046,11 +35046,26 @@ function _hcCcToday(s){
     return {studentId:s.id,date:todayISO(),level:lv||getStudentLevel(s),progress:pg,_t:'',_cc:1};
   }catch(e){return null;}
 }
+// 1221-m: 수업이 하루에 두 번인 학생 — 체크콜 1·2회차를 둘 다 마지막 화면까지 끝냈고(진도가 확정됨), 두 수업의 계획표가 같을 때만 체크콜 진도를 써요. 아니면 null(일지 기준 그대로)
+function _hcCcPair(s){
+  try{
+    var d=todayISO();
+    if(_ccTimesDn(s,_CC_DN[new Date(d+'T12:00:00').getDay()]).length<2)return null;
+    var out=[];
+    for(var n=1;n<=2;n++){
+      var L=(window._ccLogs||{})[_ccKey(s.id,n)];
+      if(!L||L.date!==d||!L.fin||!L.fpl||!L.fpl.pg)return null;
+      out.push({lv:String(L.fpl.lv||'')||getStudentLevel(s),pg:String(L.fpl.pg)});
+    }
+    if(_hcKey(ccPlanKey(out[0].lv,s.grade))!==_hcKey(ccPlanKey(out[1].lv,s.grade)))return null;
+    return out;
+  }catch(e){return null;}
+}
 function _hcToday(s){
   var r=_hcToday0(s);
   try{
     if(!_hcPreOk())return r;   // 숙제 마감 시각 전에는 지난 수업 숙제를 그대로 보여요
-    try{if(_hcDaySess(s).length>=2)return r;}catch(e){}   // 시간대별로 일지를 두 개 쓴 날은 지금 방식 그대로
+    try{if(_hcDaySess(s).length>=2){var _pr=_hcCcPair(s);return _pr?{studentId:s.id,date:todayISO(),level:_pr[0].lv,progress:_pr[0].pg,_t:'',_cc:1}:r;}}catch(e){}   // 시간대별로 일지를 두 개 쓴 날: 체크콜 1·2회차를 둘 다 끝냈으면 그 진도를, 아니면 일지 기준 그대로
     var c=_hcCcToday(s);if(c)return c;
   }catch(e){console.warn(e);}
   return r;
@@ -35146,6 +35161,10 @@ function _hcPrevHw(s,dt){
 }
 // ② 새 진도의 숙제 (①과 같은 계획표일 때만). 구역 이름 앞에 '새 진도 ·'를 붙이고 항목 번호는 b2_ 를 붙여 ①과 섞이지 않게 해요
 function _hcLes2(s,plan,key,lv,les){
+  try{   // 1221-m: 수업이 하루에 두 번인 학생은 체크콜 2회차 진도가 ②
+    var _pr=plan&&_hcCcPair(s);
+    if(_pr&&_hcDaySess(s).length>=2){var _l2=_hcFindLesson(plan,_pr[1].pg);return (_l2&&_l2!==les)?{les:_l2,pg:_pr[1].pg}:null;}
+  }catch(e){}
   var b=_b2Today(s);
   try{   // 1221-k: 체크콜 2회차 기록(②)이 있으면 그 진도를 따라요 (일지에서 고른 ②와 달라도 학생이 실제로 한 쪽이 먼저)
     var _L2=(window._ccLogs||{})[_ccKey(s.id,2)];
