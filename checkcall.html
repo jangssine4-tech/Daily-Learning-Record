@@ -401,6 +401,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <svg class="seal" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" transform="rotate(-90 50 50)"/><path d="M30 52l14 14 27-30"/></svg>
   <h2 id="dName"></h2>
   <p>오늘 점검을 모두 마쳤어요.</p>
+  <div id="dAtt" role="alert" style="display:none;margin:0 0 14px;padding:14px 16px;border-radius:16px;background:#FFF4D6;border:2px solid #F2B24C;color:#5A3A00;text-align:center;font-weight:900;line-height:1.4"></div>
   <button id="rwBtn" style="display:none;margin-bottom:10px;background:#F5B301;color:#2a1a00" onclick="rwOpen()">🏆 오늘의 약속 보기</button>
   <button id="nxBtn" style="display:none;margin-bottom:10px;background:#0F766E;color:#fff" onclick="goNewPg()">➡ 새 진도 체크콜 이어서 하기</button>
   <button onclick="logout()">확인</button>
@@ -900,7 +901,7 @@ function openSession(sid,data,sess){
   },function(e){console.error(e);toast('연결이 끊겼어요. 잠시만 기다려 주세요');});
   unsubLog=logRef().onSnapshot(function(d){
     if(!S)return;var x=d.exists?d.data():{};x.e=x.e||{};x.v=x.v||{};var _pf=!!(LOG&&LOG.fin);LOG=x;S.gotLog=true;try{showNudge(x.nudge);}catch(e){console.warn(e);}var _rs=x.rst||0;if(S.rstSeen===undefined)S.rstSeen=_rs;else if(_rs!==S.rstSeen){S.rstSeen=_rs;setTimeout(function(){try{if(S&&LOG&&!LOG.fin)commit({},{});}catch(e){}},400);}   // 1209-g: 선생님이 구역을 초기화하면 일지 값·구역 시간을 다시 계산해 보내요
-    if(_pf&&!x.fin){S.finished=false;SB.ok={};SB.res=null;try{if($('sDone').classList.contains('on'))show('sMain');if(RW.open)rwClose();}catch(e){}}render();try{rwRefresh();}catch(e){}
+    if(_pf&&!x.fin){S.finished=false;SB.ok={};SB.res=null;try{if($('sDone').classList.contains('on'))show('sMain');if(RW.open)rwClose();}catch(e){}}render();try{rwRefresh();}catch(e){}try{attNudgePaint();}catch(e){}
   },function(e){console.error(e);});
   // 시작 시간 = 오늘 처음 로그인한 순간 (이미 있으면 유지), 끝 시간은 다시 비움
   logRef().get().then(function(snap){
@@ -911,7 +912,7 @@ function openSession(sid,data,sess){
     // 끝까지 마치지 않고 가도 다음 수업에 같은 진도가 나오도록, 열자마자 '다 못 끝냄'을 남겨 둬요. 모두 마치면(fin) 지워져요. 수업 없는 날은 관리앱이 무시해요
     if(!(snap.exists&&snap.data().fin)){var _h0=snap.exists?snap.data():{};u.ho=true;u.hold=(_h0.hold&&_h0.hold.pg)?_h0.hold:{lv:String(S.lvl||''),pg:String(S.pg0||''),at:Date.now()};}
     var _pl=(snap.exists&&snap.data().ps)||[];if(_pl.length&&!_pl[_pl.length-1].b){var _nn=Date.now();u.ps=_pl.map(function(p){return p.b?{a:p.a,b:p.b}:{a:p.a,b:_nn};});}   // 다시 로그인하면 멈춤 해제
-    var _d0=snap.exists?snap.data():{},_fresh=!_d0.co&&!Object.keys(_d0.e||{}).length&&!Object.keys(_d0.v||{}).length;
+    var _d0=snap.exists?snap.data():{},_co0=_d0.co,_coRetry=!!(_co0&&!_co0.n&&(!_co0.w||_co0.w==='nobase'||_co0.w==='noitems'||_co0.w==='err')),_fresh=(!_co0||_coRetry)&&!Object.keys(_d0.e||{}).length&&!Object.keys(_d0.v||{}).length;   // 1221-c: 지난번에 이어받을 것이 없었던(0개) 날은 다시 열 때 한 번 더 찾아봐요 (아무것도 불러오지 못했는데 '이미 시도함'으로 막히던 문제)
     return logRef().set(u,{merge:true}).then(function(){if(_fresh&&S&&S.sess===1)return carryOver();});
   }).catch(function(e){console.warn(e);});
   // 선생님이 Study Plan을 저장하면 로그인 중인 태블릿에도 바로 반영돼요
@@ -939,15 +940,23 @@ function openSession(sid,data,sess){
    오늘 처음 열었는데 바로 전 수업일(최근 7일 안)의 점검이 끝나지 않았고 같은 진도면,
    그날 체크한 항목(이름이 같은 것)과 점수를 오늘 화면에 미리 채워 줘요. 숙제·검사 받기·받아쓰기·시작/끝 시간은 오늘 새로 해요. */
 function isoOf(d){var p=function(n){return String(n).padStart(2,'0');};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());}
+// 1221-c: 학생이 실제로 체크·점수를 넣었거나(fin 포함) 끝낸 기록인지. 쉬는 날 잠깐 열어 보기만 한 '빈 기록'은 아니에요
+function _coWork(x){
+  if(!x)return false;if(x.fin)return true;
+  var w=function(o){return Object.keys(o||{}).some(function(k){return !/^t[se]_/.test(k);});};
+  return w(x.e)||w(x.v);
+}
 async function carryOver(){
-  var sid=S.sid,base=null,bd='',bs=1,n=0,u={date:S.date,studentId:S.sid,studentName:S.name};
+  var sid=S.sid,base=null,bd='',bs=1,n=0,why='nobase',u={date:S.date,studentId:S.sid,studentName:S.name},pl=String(S.lvl||'')+'|'+String(S.pg0||''),bpl='';
   try{
-    for(var k=1;k<=7&&!base;k++){
+    // 1221-c: 가장 최근 기록이 '빈 기록'이면 그걸 기준으로 삼아 버려서(= 이어받을 게 없다고 판단) 진짜 지난 수업 기록을 놓치던 문제를 막아요.
+    //         빈 기록은 건너뛰고 더 이전 수업일(최근 10일)을 봐요
+    for(var k=1;k<=10&&!base;k++){
       var d=new Date();d.setDate(d.getDate()-k);var ds=isoOf(d);
       // 1211-a: 하루에 두 번 수업한 학생은 마지막 상태가 2회차 기록(_2)에 남아 있어요. 2회차를 먼저 보고, 거기에 체크한 항목이 없으면 1회차를 봐요
       var got=[];
-      var s2=await db.collection('checkLogs').doc(ds+'_'+sid+'_2').get();if(s2.exists)got.push({x:s2.data(),s:2});
-      var s1=await db.collection('checkLogs').doc(ds+'_'+sid).get();if(s1.exists)got.push({x:s1.data(),s:1});
+      var s2=await db.collection('checkLogs').doc(ds+'_'+sid+'_2').get();if(s2.exists&&_coWork(s2.data()))got.push({x:s2.data(),s:2});
+      var s1=await db.collection('checkLogs').doc(ds+'_'+sid).get();if(s1.exists&&_coWork(s1.data()))got.push({x:s1.data(),s:1});
       if(got.length){
         var pk=got[0];
         if(got.length>1&&!(pk.x.ik&&Object.keys(pk.x.ik).length)&&got[1].x.ik)pk=got[1];
@@ -955,17 +964,25 @@ async function carryOver(){
       }
     }
     if(!S||S.sid!==sid)return;
-    var pl=String(S.lvl||'')+'|'+String(S.pg0||'');
-    if(base&&!base.fin&&(!base.pl||base.pl===pl)){   // 1211-a: 체크한 항목이 없어도(호출만 눌렀어도) 호출 기록은 이어받아요
-      try{applySecs();}catch(e){}
-      if(S.noPlan)return;
-      var cr=carryItems(base);n=cr.n;
-      var ue=cr.e,uv=cr.v,ik=cr.ik,ce=cr.ce;
-      if(n){u.e=ue;u.v=uv;u.ik=ik;u.ce=ce;}
-      try{n+=await carryCalls(bd,sid,bs);}catch(e){console.warn('[이어받기 호출]',e);}
+    if(base){
+      bpl=String(base.pl||'');
+      if(base.fin)why='fin';                          // 지난 수업을 모두 마쳤어요 → 새 수업
+      else if(base.pl&&base.pl!==pl)why='pl';          // 지난번과 다른 진도예요
+      else{
+        why='noitems';
+        try{applySecs();}catch(e){}
+        if(S.noPlan)return;
+        var cr=carryItems(base);n=cr.n;
+        var ue=cr.e,uv=cr.v,ik=cr.ik,ce=cr.ce;
+        if(n){u.e=ue;u.v=uv;u.ik=ik;u.ce=ce;why='ok';}
+        try{n+=await carryCalls(bd,sid,bs);if(n&&why!=='ok')why='ok';}catch(e){console.warn('[이어받기 호출]',e);}
+      }
     }
-  }catch(e){console.warn('[이어받기]',e);}
-  u.co={d:bd,n:n,s:bs};   // 시도했다는 표시: 오늘 다시 열어도 또 찾지 않아요
+  }catch(e){console.warn('[이어받기]',e);why='err';}
+  // 시도했다는 표시: 오늘 다시 열어도 또 찾지 않아요. w(결과)·bp(지난 진도)·np(오늘 진도)는 왜 이어받지 못했는지 확인하는 용도예요
+  // w: ok 이어받음 / fin 지난 수업을 마쳤음 / pl 진도가 다름 / noitems 옮길 항목 없음 / nobase 지난 기록 없음 / err 오류
+  u.co={d:bd,n:n,s:bs,w:why,bp:bpl,np:pl,b:APP_BUILD};
+  console.info('[이어받기]',u.co);
   try{await logRef().set(u,{merge:true});if(n)toast('어제 하던 것을 이어서 불러왔어요 ('+n+'개)');}catch(e){console.warn(e);}
 }
 // 지난 수업에서 '검사 끝'까지 된 호출 버튼(선생님께 설명 듣기·검사 받기 등)은 오늘 화면에도 '검사 끝'으로 옮겨요
@@ -1009,14 +1026,17 @@ function carryItems(base){
       by[_ck(sec,it)]=it;
     });
   });
+  // 1221-c: 이름 표(ik)에 없는 항목(마지막에 누르고 바로 나가서 이름 표가 저장되지 못한 경우)은 같은 번호의 오늘 항목으로 옮겨요
+  var byId={};(S.secs||[]).forEach(function(sec){if(sec.k==='hw')return;sec.items.forEach(function(it){if(it.role||it.t==='call'||it.t==='dict'||it.t==='timer')return;if(it.link==='hwPrep'||it.link==='hwBook'||it.link==='hwVideo')return;byId[it.id]={it:it,ck:_ck(sec,it)};});});
+  var pick=function(id){var nm=(base.ik||{})[id];if(nm&&by[nm])return {it:by[nm],ck:nm};if(!nm&&byId[id])return byId[id];return null;};
   Object.keys(base.e||{}).forEach(function(id){
-    var it=by[(base.ik||{})[id]];if(!it||it.t!=='check'||!base.e[id])return;
-    ue[it.id]=now;ik[it.id]=base.ik[id];ce[it.id]=1;n++;
+    var m=pick(id),it=m&&m.it;if(!it||it.t!=='check'||!base.e[id])return;
+    ue[it.id]=now;ik[it.id]=m.ck;ce[it.id]=1;n++;
   });
   Object.keys(base.v||{}).forEach(function(id){
-    var it=by[(base.ik||{})[id]],v=base.v[id];if(!it)return;
-    if(it.t==='number'&&v!==undefined&&v!==''&&v!=='skip'&&!isNaN(Number(v))){uv[it.id]=v;ik[it.id]=base.ik[id];ce[it.id]=1;n++;}
-    else if(it.t==='ox'&&(v==='O'||v==='X')){uv[it.id]=v;ik[it.id]=base.ik[id];ce[it.id]=1;n++;}
+    var m=pick(id),it=m&&m.it,v=base.v[id];if(!it)return;
+    if(it.t==='number'&&v!==undefined&&v!==''&&v!=='skip'&&!isNaN(Number(v))){uv[it.id]=v;ik[it.id]=m.ck;ce[it.id]=1;n++;}
+    else if(it.t==='ox'&&(v==='O'||v==='X')){uv[it.id]=v;ik[it.id]=m.ck;ce[it.id]=1;n++;}
   });
   return {e:ue,v:uv,ik:ik,ce:ce,n:n};
 }
@@ -2303,7 +2323,7 @@ function rwRender(animate){
   if(st&&st.pick!==undefined&&st.cards&&st.cards[st.pick]){RW.busy=false;el.innerHTML=rwFinal(st);sbEnsure(rwTotal(st));return;}
   var ev=rwEval();rwSaveOk(ev);rwxSave(ev);
   if(!ev.pend&&!ev.all&&ev.n>0)sbEnsure(ev.n);
-  var area=ev.pend?'<div class="fade"><div class="ttl sm">⏳ 선생님이 확인하고 있어요</div><div class="msg">조금만 기다려 주세요!</div></div>':(ev.all?rwCardsArea(ev):rwFailArea(ev));
+  var area=ev.pend?'<div class="fade"><div class="ttl sm">⏳ 선생님이 확인하고 있어요</div><div class="msg">'+(attNeed()?'🙋 선생님께 “수업 태도” 눌러 달라고 말씀드려요!':'조금만 기다려 주세요!')+'</div></div>':(ev.all?rwCardsArea(ev):rwFailArea(ev));
   if(!animate){RW.busy=false;el.innerHTML='<div class="ttl sm">오늘의 약속 확인!</div>'+rwRows(ev,true)+area;return;}
   RW.busy=true;
   el.innerHTML='<div class="ttl sm">오늘의 약속 확인!</div>'+rwRows(ev,false)+'<div id="rwArea" style="min-height:120px"></div>';
@@ -2340,6 +2360,21 @@ function rwOpen(){
 }
 function rwClose(){RW.open=false;RW.busy=false;rwClearTm();var o=$('rw');if(o)o.style.display='none';}
 
+// 1221-c: 선생님이 '수업 태도'를 아직 안 눌렀으면 마지막 화면에서 학생이 선생님께 부탁하게 안내해요 (태도를 눌러야 스탬프가 확정돼요)
+function attNeed(){
+  try{
+    var c=rwCfg();if(!c||!S||!rwOn()||LOG.att)return false;
+    return (c.conds||[]).some(function(x){return x.on&&x.t==='att';})||(c.stamps||[]).some(function(x){return x.on&&x.t==='att';});
+  }catch(e){return false;}
+}
+function attNudgePaint(){
+  var el=$('dAtt');if(!el)return;
+  var on=attNeed();
+  if(!on){el.style.display='none';el.innerHTML='';return;}
+  var h='<div style="font-size:19px">🙋 선생님께 “수업 태도” 눌러 달라고 말씀드려요</div><div style="font-size:13px;font-weight:700;opacity:.8;margin-top:4px">선생님이 눌러 주셔야 오늘의 스탬프를 받을 수 있어요</div>';
+  if(el._h!==h){el._h=h;el.innerHTML=h;}
+  el.style.display='';
+}
 function finishAll(){
   pcClose();
   $('dName').textContent=S.name+', 수고했어요';
@@ -2348,6 +2383,7 @@ function finishAll(){
   try{leftSave(false);}catch(e){console.warn(e);}   // fin: 이 회차 점검을 모두 마침
   try{pdNow({t1:LOG.endAt,fin:true});}catch(e){}
   show('sDone');
+  try{attNudgePaint();}catch(e){console.warn(e);}
   try{var _nb=$('nxBtn');if(_nb)_nb.style.display=(S.sx&&S.sess===1)?'':'none';}catch(e){}
   try{var _rb=$('rwBtn');if(_rb)_rb.style.display=rwOn()?'':'none';if(rwOn())setTimeout(rwOpen,500);}catch(e){console.warn(e);}
 }
@@ -2546,7 +2582,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1215-b";
+var APP_BUILD="1221-a";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}

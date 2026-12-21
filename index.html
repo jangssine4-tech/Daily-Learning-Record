@@ -793,7 +793,7 @@ function showConfirm(msg,okLabel,cancelLabel,danger){
   <div id="write-flow-panel" style="flex:1;min-width:260px;max-width:380px;display:none;align-self:flex-start;position:sticky;top:14px;max-height:calc(100vh - 80px);overflow-y:auto">
     <div id="hold-info" style="display:none"></div>
     <div class="card" id="write-stamp-panel" style="padding:12px 14px;margin-bottom:10px;display:none"></div>
-    <div class="card" id="write-live-panel" style="padding:12px 14px;margin-bottom:10px;display:none"><div id="write-live-content"></div></div>
+    <div class="card" id="write-live-panel" style="padding:12px 14px;margin-bottom:10px;display:none"><div id="write-live-content"></div><div id="write-live-b2" style="display:none"></div></div>
     <div class="card" id="write-home-panel" style="padding:12px 14px;margin-bottom:10px;display:none"></div>
     <div class="card" style="padding:14px">
       <div id="write-flow-content"></div>
@@ -2222,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1221-b";
+var APP_BUILD="1221-d";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6886,6 +6886,7 @@ function _wlStop(){
   if(_wl.unsubL){try{_wl.unsubL();}catch(e){}}
   if(_wl.unsubC){try{_wl.unsubC();}catch(e){}}
   _wl.unsubL=_wl.unsubC=null;_wl.sid=_wl.date=null;_wl.sess=1;_wl.log=null;_wl.checks={};
+  try{_wl2Stop();var _b2x=$('write-live-b2');if(_b2x){_b2x.style.display='none';_b2x.innerHTML='';}}catch(e){}
 }
 /* 선생님이 수업 태도를 평가하면, 그걸 기다리던 체크콜 스탬프를 학생 화면이 없어도 스탬프북에 자동으로 넣어요 (체크콜이 남겨 둔 rwx 값으로 계산) */
 var _wlRwBusy={};
@@ -7116,7 +7117,7 @@ function _whPaint(){
     var _ex=Array.isArray(s.hcEx)?s.hcEx:[],_isEx=function(sec,it){return _ex.indexOf(sec.title+'|'+it.l)>=0;},_exN=0;
     secs.forEach(function(sec){sec.items.forEach(function(it){if(_isEx(sec,it))_exN++;});});
     var _mt=[];   // 진도(Unit·Lesson)는 위 제목 줄, 유의사항은 새로고침 옆에 보여서 여기서는 빼요
-    if(x&&x.upd)_mt.push('마지막 체크 '+_wlHM(x.upd));
+    if(x&&x.upd)_mt.push('마지막 체크 '+_wlDT(x.upd));
     if(c.les2)_mt.push(_bcEsc(c.les2)+' = 새 진도');
     if(_exN)_mt.push('<span style="color:#b45309;font-weight:700">🚫 이 학생만 뺀 숙제 '+_exN+'개</span>');
     body+=_mt.length?'<div class="wl-meta" style="margin:8px 0">'+_mt.join(' · ')+'</div>':'<div style="height:8px"></div>';   // 버튼 줄과 첫 구역 사이도 구역끼리 간격(8px)만큼 띄워요
@@ -7271,6 +7272,8 @@ function _wlCiHtml(){
 function _wlCiSet(i,on){var c=_wlCiGet();c[i]=on?1:0;try{localStorage.setItem(_wlCiKey(),JSON.stringify(c));}catch(e){}}
 function _wlCiHelp(btn){_ccBubble(btn,'<div style="font-weight:800;color:var(--navy);margin-bottom:4px">✅ 체크콜 활용 확인</div>학생이 체크콜을 활용하여 <b>공부방법 대로 했는지를 확인</b>하는 체크박스예요.','wlci',300);}
 function _wlHM(ms){if(!ms)return '';var d=new Date(ms),p=function(n){return String(n).padStart(2,'0');};return p(d.getHours())+':'+p(d.getMinutes());}
+// 1221-c: 날짜까지 함께 (예: 12/20(일) 17:38). 올해가 아니면 연도도 붙여요
+function _wlDT(ms){if(!ms)return '';var d=new Date(ms),p=function(n){return String(n).padStart(2,'0');},w=['일','월','화','수','목','금','토'][d.getDay()];return (d.getFullYear()!==new Date().getFullYear()?d.getFullYear()+'/':'')+(d.getMonth()+1)+'/'+d.getDate()+'('+w+') '+p(d.getHours())+':'+p(d.getMinutes());}
 /* ── 학습 일지: 체크콜 타이머 기록 (checkLogs.tmr) ── */
 function _ccTmrMs(r){return Math.max(0,(r.a||0)+(r.s?Date.now()-r.s:0));}
 function _ccTmrFmt(ms){var s=Math.floor(ms/1000);return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
@@ -7451,6 +7454,82 @@ function _wlPaint(){
   }
   if(L.pc)npw='<div style="margin-top:7px;padding:6px 10px;border-radius:8px;background:#e0e7ff;color:#3730a3;font-size:12px;font-weight:700">'+(L.pc.a==='review'||L.pc.a==='cont'?(L.pc.a==='review'?'🔁 학생 선택: 복습(':'⏯ 학생 선택: 지난 수업 이어하기(')+_bcEsc(L.pc.pg||'')+') · 자동 진도는 '+_bcEsc(L.pc.from||'없음'):'📘 학생 확인: '+_bcEsc(L.pc.pg||'')+' 맞아요')+'</div>'+npw;
   el.innerHTML=head+npw+meta+_wlRwHtml(L)+_wlCcqHtml(L)+(_wl.open?'<div style="margin-top:8px">'+h+'</div>':'');
+  try{_wl2Show();}catch(x){console.warn(x);}   // 1221-d: ② 새 진도를 추가했으면 ①·② 체크콜을 함께 보여요
+}
+/* ── 1221-d: ② 새 진도를 추가하면 오른쪽 체크콜에 ① 지난 진도와 ② 새 진도를 함께 보여 줘요 (①이 위, ②가 아래) ──
+   지금 고른 탭의 체크콜은 위의 _wlPaint 가 그대로 그리고(초기화·완료 처리 등 조작 가능), 다른 쪽 진도는 여기서 읽기 전용으로 아래/위에 붙여 줘요.
+   하루 한 번 수업하는 학생은 ①=1회차 기록, ②=2회차 기록(_2)을 읽고, 그 외에는 진도에 맞는 계획표만 미리 보여 줘요. */
+var _wl2={key:'',unsubL:null,unsubC:null,log:null,checks:{}};
+function _wl2Stop(){
+  if(_wl2.unsubL){try{_wl2.unsubL();}catch(e){}}
+  if(_wl2.unsubC){try{_wl2.unsubC();}catch(e){}}
+  _wl2.unsubL=_wl2.unsubC=null;_wl2.key='';_wl2.log=null;_wl2.checks={};
+}
+function _wl2Show(){
+  var box=$('write-live-b2'),main=$('write-live-content');if(!box||!main)return;
+  var s=_wl.sid&&students.find(function(x){return x.id===_wl.sid;});
+  if(!s||!db||typeof _b2==='undefined'||!_b2.on){_wl2Stop();box.style.display='none';box.innerHTML='';return;}
+  var date=_wl.date||todayISO(),one=false;try{one=date===todayISO()&&_b2OneClass(s,date);}catch(e){}
+  var cur=_b2.cur===2?2:1,num=cur===1?2:1,o=cur===1?_b2.s2:_b2.s1,sess=one?(num===2?2:1):0,sid=s.id,key=sid+'|'+date+'|'+sess;
+  if(_wl2.key!==key){
+    _wl2Stop();_wl2.key=key;
+    if(sess){
+      try{
+        _wl2.unsubL=db.collection('checkLogs').doc(_ccDocId(date,sid,sess)).onSnapshot(function(snap){
+          if(_wl2.key!==key)return;_wl2.log=snap.exists?snap.data():null;try{_wl2Show();}catch(e){}
+        },function(e){console.warn('wl2 log',e);});
+        _wl2.unsubC=db.collection('bookChecks').where('studentId','==',sid).where('date','==',date).onSnapshot(function(snap){
+          if(_wl2.key!==key)return;_wl2.checks={};snap.forEach(function(d){var x=d.data();if(x.kind==='ask'||x.kind==='shop')return;if((x.sess===2?2:1)!==sess)return;_wl2.checks[x.item]=x;});try{_wl2Show();}catch(e){}
+        },function(e){console.warn('wl2 chk',e);});
+      }catch(e){console.warn(e);}
+    }
+  }
+  var panel=box.parentNode;   // ①은 항상 위, ②는 항상 아래
+  if(cur===2){if(box.nextSibling!==main)panel.insertBefore(box,main);}
+  else if(main.nextSibling!==box)panel.insertBefore(box,main.nextSibling);
+  box.style.display='';
+  _wl2Paint(s,o,num,cur);
+}
+function _wl2Paint(s,o,num,cur){
+  var box=$('write-live-b2');if(!box)return;
+  var L=_wl2.log||{},e=L.e||{},v=L.v||{},ck=_wl2.checks||{};
+  var fz=(L.fin&&L.fpl&&L.fpl.pg)?L.fpl:null;
+  var lvl=(fz&&fz.lv)||(o&&o.level)||L.lv||getStudentLevel(s)||'',pg=(fz&&fz.pg)||(o&&o.progress)||L.pg||'';
+  var tpl=null;if(pg){try{tpl=ccResolve(_ccEffPlan(ccPlanKey(lvl,s.grade)),lvl,pg);}catch(x){}}
+  var found=!!(tpl&&tpl.sections&&tpl.sections.length);
+  var tag=num===2?'② 새 진도':'① 지난 진도',col=num===2?'#b45309':'#0f766e';
+  var hasLog=!!_wl2.log,one=_wl2.key&&_wl2.key.slice(-1)!=='0';
+  var done=0,total=0,h='';
+  if(found){
+    try{if(hasLog)_wlAliasIds(tpl.sections||[],L);}catch(x){}
+    var secs=tpl.sections||[];try{secs=_ccSoApply(secs,s.ccSecOrd);}catch(x){}
+    secs.forEach(function(sec){
+      var items=(sec.items||[]).filter(function(i){return i&&i.l;});if(!items.length)return;
+      var rows='',all=true;
+      items.forEach(function(it){
+        var ok=false,right='',lb=_bcEsc(it.l);
+        if(it.t==='check'||it.t==='timer'){ok=!!e[it.id];if(ok)right=_wlHM(e[it.id]);rows+='<div class="wl-row'+(ok?' on':'')+'"><span class="wl-dot'+(ok?' on':'')+'">'+(ok?'✓':'')+'</span><span class="wl-lb">'+lb+'</span><span class="wl-t">'+right+'</span></div>';}
+        else if(it.t==='number'){var nv=v[it.id];ok=nv!==undefined&&nv!==null&&nv!=='';rows+='<div class="wl-row"><span class="wl-lb">'+lb+'</span><span class="wl-val'+(ok?' on':'')+'">'+(ok?(nv==='skip'?'시험이 없어요':_bcEsc(nv)+(it.u?_bcEsc(it.u):'점')):'')+'</span></div>';}
+        else if(it.t==='ox'){var ov=v[it.id];ok=ov==='O'||ov==='X';rows+='<div class="wl-row"><span class="wl-lb">'+lb+'</span><span class="wl-val'+(ok?' on':'')+'" style="'+(ov==='X'?'color:#c0392b':'')+'">'+(ok?ov:'')+'</span></div>';}
+        else if(it.t==='dict'||it.t==='test'){var dv=v[it.id];if(dv==='skip'){ok=true;rows+='<div class="wl-row"><span class="wl-lb">'+lb+'</span><span class="wl-val on">시험이 없어요</span></div>';}else{var d=dv||{},hc=d.c!==undefined&&d.c!==null&&d.c!=='';ok=hc&&d.t!==undefined&&d.t!=='';rows+='<div class="wl-row"><span class="wl-lb">'+lb+'</span><span class="wl-val'+(hc?' on':'')+'">'+(hc?_bcEsc(d.c)+' / '+_bcEsc(d.t===undefined?'?':d.t)+'개':'')+'</span></div>';}}
+        else{var c=ck[it.l],st=c?c.status:'none',au=!!(L.au&&L.au[it.id]&&(!c||!c.status||c.status==='none'));if(au)st='done';var tx='대기 전',k='';
+          if(st==='waiting'){tx='호출 중';k=' wait';}else if(st==='called'){tx=_bcEsc(c.calledBy||'선생님')+' 선생님 호출됨';k=' call';}else if(st==='done'){tx=au?'앞 시험 통과 · 자동':(c&&c.doneAt&&c.doneAt.toMillis?_wlHM(c.doneAt.toMillis()):'검사 끝');k=' done';}
+          ok=!!(c&&c.status&&c.status!=='none')||au;rows+='<div class="wl-call'+k+'"><span>'+lb+'</span><small>'+tx+'</small></div>';}
+        total++;if(ok)done++;else all=false;
+      });
+      var sk=!!(L.sk&&L.sk[String(sec.title||'').trim()]);
+      h+='<div class="wl-sec'+(sk?' skip':(all?' ok':''))+'"><div class="wl-sh">'+_bcEsc(sec.title||'')+(all&&!sk?' <span style="font-weight:700;color:#0f766e">· 완료</span>':'')+(sk?' <span style="font-weight:700;color:#92400e">· 선생님 완료</span>':'')+'</div>'+rows+'</div>';
+    });
+  }
+  var pct=total?Math.round(done/total*100):0;
+  var st=!pg?'<span style="color:var(--txt3)">진도를 골라 주세요</span>':(!hasLog?(one?'<span style="color:var(--txt3)">아직 시작 전</span>':'<span style="color:var(--txt3)">계획표 미리보기</span>'):(L.fin?'<span style="color:#0f766e;font-weight:800">모두 마침</span>':(L.startAt?'진행 중':'시작 전')));
+  var head='<div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="_wlOpenToggle()"><b class="wl-head" style="margin:0;flex:1;color:'+col+'">'+tag+' · '+_bcEsc(s.name)+' 체크콜</b>'
+    +(pg?'<span style="font-size:11px;color:#0f766e;font-weight:700">'+_bcEsc(pg)+'</span>':'')+'<span style="font-size:12px;color:var(--txt3)">'+(_wl.open?'▲':'▼')+'</span></div>'
+    +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn btn-outline btn-xs" style="font-size:11px;padding:1px 9px" onclick="event.stopPropagation();_b2Switch('+num+')" title="이 진도 탭으로 가서 체크콜을 직접 관리해요">'+tag.slice(0,1)+' 탭에서 보기·관리</button><span style="margin-left:auto;font-size:11px">'+st+'</span></div>';
+  var meta=(found&&total)?'<div style="margin-top:7px;height:7px;border-radius:5px;background:var(--surface2);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(pct>=100?'#0f766e':'#3b82f6')+'"></div></div>':'';
+  var warn=(pg&&!found)?'<div role="alert" style="margin-top:7px;padding:8px 10px;border:1.5px solid #f59e0b;border-radius:8px;background:#fef3c7;color:#92400e;font-size:12px;line-height:1.5"><b>⚠️ 맞는 계획표가 없어요</b> · '+_bcEsc((lvl||'단계 없음')+' · '+pg)+'<br>진도가 맞는지, 전체 계획표에 이 칸의 항목이 있는지 확인해 주세요.</div>':'';
+  var edge=cur===2?'border-bottom:2px dashed '+col+';padding-bottom:10px;margin-bottom:10px':'border-top:2px dashed '+col+';padding-top:10px;margin-top:10px';
+  box.innerHTML='<div style="'+edge+'">'+head+meta+warn+((_wl.open&&found)?'<div style="margin-top:8px">'+h+'</div>':'')+'</div>';
 }
 (function(){
   var st=document.createElement('style');
@@ -12734,6 +12813,7 @@ function _b2Ui(){
     note.style.display='none';   // 안내 문구는 쓰지 않아요 (탭 색으로 구분돼요)
   }
   if(w){w.classList.toggle('b2-on1',_b2.on&&_b2.cur===1);w.classList.toggle('b2-on2',_b2.on&&_b2.cur===2);}
+  try{_wl2Show();}catch(e){}   // 새 진도를 추가·삭제하면 오른쪽 체크콜의 ②칸도 바로 보이거나 사라져요
 }
 function _b2Switch(n){
   if(!_b2.on||n===_b2.cur)return;
