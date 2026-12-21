@@ -2222,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1221-d";
+var APP_BUILD="1221-e";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -12756,6 +12756,16 @@ function _rtGet(){return {dictRetest1:($('r-rt1')&&$('r-rt1').value)||'',dictRet
 // ①(지난 진도 마무리·평소 수업)과 ②(오늘 새 진도)는 같은 일지 화면의 항목(진도·복습·태도·숙제·받아쓰기·재시험·퀴즈·오답노트·평가 모듈·코멘트·칭찬)을 각각 따로 기록해요.
 // 위의 ①/② 탭을 누르면 화면의 항목이 해당 기록으로 바뀌고, 저장하면 ①은 일지 본문에, ②는 blk2에 저장돼요. 다음 진도 계산은 ②를 가장 최근 진도로 봐요.
 var _b2={on:false,cur:1,s1:null,s2:null};
+// 1221-e: ② 새 진도 탭에 있었다는 것을 일지(학생·날짜·회차)별로 기억해요. 다른 화면에 갔다가 돌아오거나 일지를 다시 불러와도 ② 탭이 그대로 열려요
+function _b2TabKey(){return 'b2tab_'+(window._currentReportStudentId||(($('r-student-id')||{}).value)||'')+'_'+((($('r-date')||{}).value)||todayISO())+'_'+(window._currentMakeupId||'')+'_'+(window._currentSessionTime||'');}
+function _b2TabSave(){try{var k=_b2TabKey();if(_b2.on&&_b2.cur===2)localStorage.setItem(k,'2');else localStorage.removeItem(k);}catch(e){}}
+function _b2TabRestore(ep,sid){
+  try{
+    if(window._lpEpoch!==ep||window._currentReportStudentId!==sid)return;   // 그 사이 다른 학생으로 넘어갔으면 하지 않아요
+    if(!_b2.on||_b2.cur!==1||localStorage.getItem(_b2TabKey())!=='2')return;
+    _b2Switch(2);
+  }catch(e){console.warn(e);}
+}
 function _b2Set(id,v){
   var e=$(id);if(!e)return;v=(v==null?'':String(v));
   if(e.tagName==='SELECT'&&v&&![].some.call(e.options,function(o){return o.value===v;})){var o=document.createElement('option');o.value=v;o.textContent=v;e.appendChild(o);}
@@ -12822,6 +12832,7 @@ function _b2Switch(n){
   _b2.cur=n;_b2.pulse=false;_b2Apply(n===1?_b2.s1:_b2.s2);_b2Ui();
   try{var _sd=($('r-student-id')||{}).value;if(_sd){_wlShow(_sd);try{_hcPushForm();}catch(e){}}}catch(e){console.warn(e);}   // 오른쪽 체크콜·홈체크도 ①/②에 맞춰 바꿔요
   try{setTimeout(_ccFillJournal,0);}catch(e){}   // 탭을 넘기면 그 탭의 체크콜 점수·숙제도 바로 채워요
+  _b2TabSave();
 }
 function _b2Enable(on,go,quiet){
   if(!on||_b2.on){if(go&&_b2.on)_b2Switch(2);return;}
@@ -12830,12 +12841,13 @@ function _b2Enable(on,go,quiet){
   _b2.on=true;_b2.cur=1;_b2.s1=null;_b2.s2={level:lv,progress:pg,hwStatus:'미확인',evalModule:lv?(getEvalModuleForLevel(lv)||''):''};
   _b2.pulse=!go;_b2Ui();
   try{_hcPushForm();_bcSyncSoon();}catch(e){}   // 저장 전이라도 체크콜에 '① 지난 진도 / ② 새 진도' 버튼이 바로 생겨요
-  if(go)_b2Switch(2);
+  if(go)_b2Switch(2);else _b2TabSave();
 }
 function _b2Remove(){
   if(!_b2.on)return;if(!confirm('② 오늘 새 진도 기록을 삭제할까요?'))return;
   if(_b2.cur===2)_b2Switch(1);
   _b2.on=false;_b2.s1=null;_b2.s2=null;_b2.pulse=false;var h=$('r-blk2');if(h)h.value='';_b2Ui();
+  _b2TabSave();
   try{_hcPushForm();_bcSyncSoon();}catch(e){}   // 체크콜의 ② 새 진도 버튼도 함께 없애요
 }
 function _b2Load(o){
@@ -12843,6 +12855,7 @@ function _b2Load(o){
   _b2.cur=1;_b2.s1=null;_b2.pulse=false;
   if(o&&_b2Has(o)){_b2.on=true;_b2.s2=o;}else{_b2.on=false;_b2.s2=null;}
   _b2Ui();
+  if(_b2.on){var _ep=window._lpEpoch,_sd=window._currentReportStudentId;setTimeout(function(){_b2TabRestore(_ep,_sd);},350);}   // 일지를 다 채운 뒤, 마지막에 보던 탭이 ②였으면 ②로 돌아가요
 }
 function _b2Clear(){_b2.on=false;_b2.cur=1;_b2.s1=null;_b2.s2=null;_b2.pulse=false;var h=$('r-blk2');if(h)h.value='';try{_b2Ui();}catch(e){}}
 function _b2Get(prev){var h=$('r-blk2');if(!h)return prev||null;if(!h.value)return null;try{return JSON.parse(h.value);}catch(e){return null;}}
@@ -12985,6 +12998,7 @@ function _clearReportForm(){
   // _evalState, _currentEvalModule 은 startReport 진입 시 초기화되므로 여기서 건드리지 않음
 }
 function startReport(studentId,makeupId,sessionTime){
+  try{if(typeof _b2!=='undefined'&&_b2.on&&window._curView==='write'&&(($('r-student-id')||{}).value)&&_wTouched===(window._lpEpoch||0)){_b2TabSave();tempSaveReport(true);}}catch(e){console.warn(e);}   // 1221-e: ② 새 진도를 쓰던 일지를 다시 불러오기 전에 임시 저장해서 ②가 사라지지 않게 해요
   window._lpEpoch=(window._lpEpoch||0)+1;
   if(window._lpAutoT){clearTimeout(window._lpAutoT);window._lpAutoT=0;try{_autoSaveLvPg();}catch(e){}}   // 학생 전환 직전에 방금 고른 단계·진도 보관
   if(window._reportSaving){toast('⚠️ 저장 중입니다. 잠시 후 다시 시도해주세요');return;}
