@@ -221,7 +221,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2p
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1221-a';   // 게이트 G: 학부모 로그인(parentLogin) + 기존 익명 로그인 임시 대체   // V1.2 화면 개선   // V1.1 안정화
+var APP_BUILD='p-1221-b';   // 게이트 G: 학부모 로그인(parentLogin) + 기존 익명 로그인 임시 대체   // V1.2 화면 개선   // V1.1 안정화
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -425,7 +425,7 @@ function render(){
   else if(TAB==='academy')html+=academyView(t);
   else html+=soonView(TAB);
   var upd=(toNum(DOC.upd)>0)?kstParts(toNum(DOC.upd)):null;
-  html+='<div class="foot">'+(upd?('마지막 업데이트 '+upd.m+'/'+upd.d+' '+p2(upd.h)+':'+p2(upd.mi)+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')+(QP.get('dbg')==='1'&&!DEMO?(AUTHMODE==='parent'?' · 🔐 학부모 로그인':AUTHMODE==='staff'?' · 선생님 로그인':' · 임시 로그인'):'')
+  html+='<div class="foot">'+(upd?('마지막 업데이트 '+upd.m+'/'+upd.d+' '+p2(upd.h)+':'+p2(upd.mi)+' · '):'')+'잉글리시아이위드멘토링<br>'+APP_BUILD+(DEMO?' · 샘플 데이터':'')+(QP.get('dbg')==='1'&&!DEMO?(AUTHMODE==='parent'?' · 🔐 학부모 로그인':AUTHMODE==='staff'?' · 선생님 로그인':' · 임시 로그인'+(AUTHERR?' ('+AUTHERR+')':'')):'')
     +((DEMO||PREVIEW)?'':'<br><button class="unlink" data-act="unlink">이 기기에서 연결 해제</button>')+'</div>';
   html+='</div>';
   html+='<div class="tabs"><div class="in">'+[['today','🏠','오늘'],['study','📚','학습'],['report','📈','성장'],['academy','🏫','학원']].map(function(x){return '<button class="'+(TAB===x[0]?'on':'')+'" data-act="tab" data-t="'+x[0]+'"'+(TAB===x[0]?' aria-current="page"':'')+'><span class="ic">'+x[1]+'</span>'+x[2]+(x[0]==='academy'&&ncUnread().length?'<i class="tdot">'+ncUnread().length+'</i>':'')+'</button>';}).join('')+'</div></div>';
@@ -934,7 +934,7 @@ async function initFb(){
 /* 게이트 G: Cloud Function parentLogin 이 토큰을 확인하고 학부모 전용 로그인(parent:true, pt:[본인·형제 토큰])을 줘요.
    이미 같은 토큰이 든 학부모 로그인이면 다시 부르지 않아요. 함수가 아직 배포 전(not-found 등)이면 임시로 익명 로그인 —
    규칙을 게이트 G 로 바꾼 뒤에는 익명으로 읽을 수 없으니 반드시 🔐(학부모 로그인)를 확인한 뒤 규칙을 게시하세요. */
-var AUTHMODE='';
+var AUTHMODE='',AUTHERR='';
 async function ensureParentAuth(tok){
   var A=firebase.auth(),u=A.currentUser;
   if(u){
@@ -952,6 +952,8 @@ async function ensureParentAuth(tok){
   }catch(e){
     var c=(e&&e.code)||'';
     if(c==='functions/permission-denied'||c==='functions/invalid-argument'){var er=new Error('denied');er.code='permission-denied';throw er;}   // 링크 자체가 잘못됨·중지됨
+    AUTHERR=String(c||(e&&e.name)||'error').replace('functions/','').slice(0,40);   // 오류 종류만 (토큰·개인정보 아님)
+    console.warn('[parent] login',AUTHERR);
     if(!A.currentUser)await A.signInAnonymously();   // 함수 미배포·일시 장애: 임시 대체 (규칙 전환 전까지만 동작)
     AUTHMODE='anon';
   }
