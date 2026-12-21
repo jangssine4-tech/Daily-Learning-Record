@@ -2456,6 +2456,73 @@ function setPresence(status){
 }
 // 자정이 지나면 오늘 기록으로 자동 갱신 (로그아웃은 하지 않아요)
 setInterval(function(){if(S&&S.date&&S.date!==todayISO())resume(S.sid);},60000);
+/* ── 1222-c: 30분 동안 아무것도 안 누르면 화면이 잠겨요. 선생님이 일지 앱에서 풀어 줘요 ──
+   잠금은 checkLocks/{학생} 문서에 남겨서, 나가기 후 다시 들어와도 그대로예요.
+   세지 않는 때: 선생님을 부르고 기다리는 동안(화장실·물·질문 포함), '멈춤'으로 직접 멈춘 동안, 스탬프 교환을 기다리는 동안 */
+var IDLE_MS=30*60000,_idAct=Date.now(),_idSid='',_idUn=null,_idDoc=null,_idLocked=false,_idIl=0;
+document.addEventListener('pointerdown',function(e){
+  if(_idLocked)return;var t=e.target;
+  if(t&&t.closest&&t.closest('button,input,select,textarea,label,a,[onclick],[role="button"]'))_idAct=Date.now();
+},true);
+function _idExempt(){
+  try{
+    if(_psOpen())return true;
+    if(Object.keys(checks||{}).some(function(k){var c=checks[k];return c&&(c.status==='waiting'||c.status==='called');}))return true;
+    if(typeof SHP!=='undefined'&&SHP&&SHP.reqs&&Object.keys(SHP.reqs).some(function(k){return SHP.reqs[k].status==='waiting';}))return true;
+  }catch(e){}
+  return false;
+}
+function _idShow(on,il){
+  var el=document.getElementById('idleLock');
+  if(!on){if(el&&el.parentNode)el.parentNode.removeChild(el);return;}
+  if(!el){
+    el=document.createElement('div');el.id='idleLock';el.setAttribute('role','alert');
+    el.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(15,23,42,.95);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:inherit';
+    document.body.appendChild(el);
+  }
+  var d=il?new Date(+il):null,hm=d?(('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)):'';
+  el.innerHTML='<div style="font-size:64px">🔒</div><div style="font-size:26px;font-weight:900;margin:10px 0 6px">화면이 잠겼어요</div>'
+    +'<div style="font-size:17px;opacity:.9;line-height:1.6">30분 동안 아무것도 누르지 않았어요<br>선생님을 불러 주세요</div>'
+    +(hm?'<div style="margin-top:14px;font-size:13px;opacity:.6">'+hm+'에 잠겼어요</div>':'');
+}
+function _idApply(){
+  var was=_idLocked;_idLocked=!!_idDoc;
+  if(_idLocked){_idIl=+_idDoc.il||_idIl||Date.now();_idShow(true,_idIl);return;}
+  _idShow(false);
+  if(was){
+    _idAct=Date.now();
+    try{var m=Math.max(1,Math.round((Date.now()-(_idIl||Date.now()))/60000));logRef().set({lkm:firebase.firestore.FieldValue.increment(m)},{merge:true});}catch(e){}   // 잠겨 있던 시간(분) 합계
+    _idIl=0;
+  }
+}
+function _idWatch(){
+  var sid=(S&&S.sid)||'';
+  if(sid===_idSid)return;
+  if(_idUn){try{_idUn();}catch(e){}_idUn=null;}
+  _idSid=sid;_idDoc=null;_idLocked=false;_idIl=0;_idApply();_idAct=Date.now();   // 학생이 바뀌면 이전 학생의 잠금 기록은 정리만 해요
+  if(!sid||!db)return;
+  _idUn=db.collection('checkLocks').doc(sid).onSnapshot(function(d){
+    if(!S||S.sid!==sid)return;
+    if(d.metadata&&d.metadata.fromCache&&!d.exists)return;   // 서버 확인 전에는 잠금을 풀지 않아요
+    var x=d.exists?d.data():null;
+    _idDoc=(x&&x.date===todayISO())?x:null;
+    _idApply();
+  },function(e){console.warn('[잠금]',e);});
+}
+setInterval(function(){
+  try{
+    _idWatch();
+    if(!S||_idLocked||!db)return;
+    var mn=document.getElementById('sMain');if(!mn||!mn.classList.contains('on'))return;   // 점검 화면에서만
+    if(_idExempt()){_idAct=Date.now();return;}
+    if(Date.now()-_idAct<IDLE_MS)return;
+    if(PR&&PR.dev&&PR.dev!==DEV)return;
+    var now=Date.now(),sid=S.sid;_idAct=now;
+    db.collection('checkLocks').doc(sid).set({studentId:sid,studentName:S.name||'',date:todayISO(),il:now,dev:DEV}).then(function(){
+      try{logRef().set({lkn:firebase.firestore.FieldValue.increment(1)},{merge:true});}catch(e){}
+    }).catch(function(e){console.warn('[잠금]',e);});
+  }catch(e){console.warn('[잠금]',e);}
+},5000);
 
 function openCall(c){
   var ask=ASKS.filter(function(a){return a.k===c.item;})[0];
@@ -2579,7 +2646,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1222-b";
+var APP_BUILD="1222-c";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}

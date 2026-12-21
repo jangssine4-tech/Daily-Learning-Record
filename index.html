@@ -2222,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1222-a";
+var APP_BUILD="1222-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -3981,6 +3981,14 @@ function _bcSubscribeToday(){
       _bcRender();try{_ccPaintPres();}catch(e){}
     },function(e){console.warn('checkPresence',e);});
   }catch(e){}
+  // 1222-b: 30분 동안 아무것도 안 눌러서 잠긴 학생 (체크콜 태블릿이 checkLocks/{학생} 에 남겨요)
+  if(window._bcLUnsub2){try{window._bcLUnsub2();}catch(e){}}
+  try{
+    window._bcLUnsub2=db.collection('checkLocks').where('date','==',_bcDate).onSnapshot(function(snap){
+      window._bcLocks=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});
+      try{_bcRender();_ccPaintPres();}catch(e){}
+    },function(e){console.warn('checkLocks',e);});
+  }catch(e){}
 }
 function _bcBeep(){
   try{
@@ -4074,12 +4082,19 @@ function _bcRender(){
   var dn=all.filter(function(x){return x.status==='done'&&x.kind!=='ask';});
   var waiting=act.filter(function(x){return x.status==='waiting';}).length;
   var isOpen=!!(window._schDdOpen&&window._schDdOpen.check);
-  var h='<button class="sch-dd-btn'+(waiting?' bc-blink':(act.length?' has':''))+'" onclick="event.stopPropagation();if(window._bcDragged)return;_schDdToggle(\'check\')">🔔 점검 받을 학생 ('+act.length+')'+(waiting?' <span class="bc-new">NEW</span>':'')+' <span style="font-size:9px">▼</span></button>'
+  var locks=(window._bcLocks||[]);
+  var h='<button class="sch-dd-btn'+((waiting||locks.length)?' bc-blink':(act.length?' has':''))+'" onclick="event.stopPropagation();if(window._bcDragged)return;_schDdToggle(\'check\')">🔔 점검 받을 학생 ('+act.length+')'+(locks.length?' 🔒'+locks.length:'')+(waiting?' <span class="bc-new">NEW</span>':'')+' <span style="font-size:9px">▼</span></button>'
     +'<div class="sch-dd-panel" style="display:'+(isOpen?'block':'none')+';min-width:340px">'
     ;
   var pres=(window._bcPresence||[]).slice().sort(function(a,b){var ta=a.at&&a.at.toMillis?a.at.toMillis():0,tb=b.at&&b.at.toMillis?b.at.toMillis():0;return tb-ta;});
   var presMap={};pres.forEach(function(p){presMap[p.studentId]=p;});
-  if(!act.length)h+='<div style="padding:14px 6px;font-size:12px;color:var(--txt3);text-align:center">대기 중인 학생이 없어요</div>';
+  locks.forEach(function(l){
+    var d=l.il?new Date(+l.il):null,hm=d?(('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)):'';
+    h+='<div class="bc-row" style="background:#fef2f2"><span class="bc-no">🔒</span><span class="bc-nm">'+_bcEsc(l.studentName||'')+'</span>'
+      +'<span class="bc-it">30분 동안 움직임이 없어서 화면이 잠겼어요'+(hm?' ('+hm+')':'')+'</span>'
+      +'<span style="margin-left:auto;display:flex;gap:4px"><button class="bc-b ok" data-sid="'+_bcEsc(l.id)+'" onclick="event.stopPropagation();_ccUnlock(this.dataset.sid)">🔓 잠금 풀기</button></span></div>';
+  });
+  if(!act.length&&!locks.length)h+='<div style="padding:14px 6px;font-size:12px;color:var(--txt3);text-align:center">대기 중인 학생이 없어요</div>';
   act.forEach(function(x,i){
     var called=x.status==='called';
     if(x.kind==='shop'){   // 스탬프 교환 요청: 승인하면 그때 스탬프가 차감돼요
@@ -4123,8 +4138,19 @@ function _ccPresHtml0(sid){
   var on=p.status==='in';
   return '<span style="display:inline-flex;align-items:center;gap:3px;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px;white-space:nowrap;margin-left:2px;'+(on?'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0':'background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0')+'"><i style="width:5px;height:5px;border-radius:50%;background:'+(on?'#10b981':'#94a3b8')+'"></i>'+(on?'접속 중':'로그아웃 '+hm)+'</span>';
 }
+function _ccLockHtml(sid){
+  var l=(window._bcLocks||[]).find(function(x){return x.id===sid;});
+  if(!l)return '';
+  return '<button type="button" data-sid="'+_bcEsc(sid)+'" onclick="event.stopPropagation();_ccUnlock(this.dataset.sid)" title="30분 동안 움직임이 없어 화면이 잠겼어요. 누르면 풀려요" style="font-size:9px;font-weight:800;padding:1px 6px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;cursor:pointer;margin-left:2px;white-space:nowrap">🔒 잠김 · 풀기</button>';
+}
 function _ccPaintPres(){
-  document.querySelectorAll('.cc-pres').forEach(function(el){el.innerHTML=_ccPresHtml(el.dataset.sid);});
+  document.querySelectorAll('.cc-pres').forEach(function(el){el.innerHTML=_ccPresHtml(el.dataset.sid)+_ccLockHtml(el.dataset.sid);});
+}
+// 1222-b: 잠긴 체크콜 화면 풀기 (학생 태블릿에서 바로 풀려요)
+async function _ccUnlock(sid){
+  if(!sid||!db)return;
+  try{await db.collection('checkLocks').doc(sid).delete();toast('🔓 잠금을 풀었어요');}
+  catch(e){toast('잠금을 풀지 못했어요: '+((e&&e.message)||e));}
 }
 // ── 2회차(특강) 지원: 하루에 수업이 두 번인 학생은 늦은 시간 수업을 2회차로 구분해요 ──
 var _CC_DN=['일','월','화','수','목','금','토'];
