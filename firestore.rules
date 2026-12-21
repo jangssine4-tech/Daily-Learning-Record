@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    // 선생님 = 등록된 이메일 3개만 (익명·그 밖의 가입 계정은 선생님이 아님)
+    function isStaff() {
+      return signedIn()
+        && request.auth.token.email in [
+          'talky73@gmail.com',
+          'jangssine4@gmail.com',
+          'gentlecow@daum.net'
+        ];
+    }
+    // 학부모 앱 로그인(Cloud Function parentLogin)이 붙여 주는 표시예요. 학부모는 이메일이 없어서 선생님이 아니에요.
+    function isParent() { return signedIn() && request.auth.token.get('parent', false) == true; }
+    // 학생 앱(홈체크·체크콜: 익명 로그인)용 컬렉션에서 학부모만 빼요
+    function isStudentApp() { return signedIn() && !isParent(); }
+
+    match /homeRoster/{id} {
+      allow read: if isStudentApp();
+      allow write: if isStaff();
+    }
+    match /homeLogs/{id} {
+      allow read: if isStudentApp();
+      allow create, update: if isStudentApp();
+      allow delete: if isStaff();
+    }
+    match /homeRace/{id} {
+     allow read, write: if isStudentApp();
+    }
+    match /homeUploads/{id} {
+      allow read: if isStudentApp();
+      allow create: if isStudentApp()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == '제출';
+      allow update: if isStaff();
+      allow delete: if isStaff()
+        || (isStudentApp() && resource.data.uid == request.auth.uid && resource.data.status!= '확인');
+    }
+
+    // ── 스탬프북 (추가) ──
+    match /stampBook/{id} {
+      allow read: if isStudentApp();
+      // 학생(익명)은 스탬프 상점에서 '교환'만 가능: bal·log·mo·upd만 바꾸고, 잔액은 늘릴 수 없어요
+      allow update: if isStudentApp()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bal','log','mo','upd'])
+        && request.resource.data.bal >= 0
+        && request.resource.data.bal <= resource.data.get('bal', 0);
+    }
+    match /config/{id} {
+      // 학생 앱이 읽는 설정만 공개 (다른 설정은 선생님만)
+      allow read: if isStudentApp() && (id == 'stampBook' || id == 'stampShop'||id=='appMin');
+    }
+
+    // ── 학부모 앱 요약 문서 (게이트 G) ──
+    // 학부모 로그인은 토큰(본인·형제)이 든 문서 1건만 읽어요. 익명 로그인(학생 앱)은 읽을 수 없어요. 목록 조회는 불가.
+    // 선생님은 아래 맨 끝 규칙으로 읽고 써요(학부모 시선으로 보기 포함).
+    match /parentDigest/{token} {
+      allow get: if isParent() && (token in request.auth.token.get('pt', []));
+      allow list: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if isStaff();
+    }
+    // 가정통신문 읽음: 학부모 로그인이 본인·형제 토큰으로만 한 번 만들 수 있어요
+    match /noticeReads/{rid} {
+      allow create: if isParent()
+        && request.resource.data.keys().hasOnly(['n','t','at'])
+        && (request.resource.data.t in request.auth.token.get('pt', []))
+        && rid == request.resource.data.n + '_' + request.resource.data.t;
+      allow read: if isStaff();
+    }
+    match /notices/{id} {
+      allow read, write: if isStaff();
+    }
+  }
+}
