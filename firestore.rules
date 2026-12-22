@@ -22,6 +22,16 @@ service cloud.firestore {
       allow list: if false;
       allow write: if isStaff();
     }
+    // 학부모 응원 homeCheers/{학생}: 학부모 앱이 보낸 응원을 Cloud Function(sendCheer)이 여기에 써요. 학생 폰은 본인 문서 1건만 읽고,
+    // '고마워요'(seen = 응원 시각)만 쓸 수 있어요. 학부모 토큰은 이 문서에 없어요.
+    match /homeCheers/{sid} {
+      allow get: if isStudentApp();
+      allow list: if false;
+      allow update: if isStudentApp()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])
+        && request.resource.data.seen == resource.data.at;
+      allow create, delete: if isStaff();
+    }
     // 홈체크 로그인용 안내 목록 homePins/{학생번호}={sid}: 번호를 알아야 한 건씩 읽어요. 전체 목록은 못 봐요.
     match /homePins/{pin} {
       allow get: if isStudentApp();

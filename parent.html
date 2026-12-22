@@ -199,6 +199,11 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
 .hwh{font-size:12.5px;font-weight:800;color:var(--g2);margin:10px 0 2px}.hwh:first-child{margin-top:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .chip[data-act]{min-height:44px;padding:0 16px;cursor:pointer}
+.cheer-ta{display:block;width:100%;box-sizing:border-box;margin-top:10px;border:1.5px solid #cfe3dc;border-radius:14px;padding:11px 13px;font:inherit;font-size:16px;line-height:1.5;resize:none;color:var(--ink);background:#fff}
+.cheer-ta:focus{outline:2px solid #0F9D7A;border-color:#0F9D7A}
+.cheer-go{display:block;width:100%;margin-top:10px;min-height:48px;border:0;border-radius:14px;background:linear-gradient(135deg,#0F5C4D,#0F9D7A);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.cheer-go[disabled]{opacity:.5;cursor:default}
+.cheer-er{margin-top:8px;font-size:13.5px;font-weight:700;color:#B3261E}
 .sib button{min-height:44px}.tabs button{min-height:52px}.mnav button{width:44px;height:44px}.rf{width:44px;height:44px;line-height:44px}
 .ct{font-size:14px}.tile .k,.leg,.sd .w{font-size:12.5px}.tile .n{font-size:12.5px}.foot{font-size:12.5px}
 button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2px}
@@ -221,7 +226,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2p
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1221-b';   // 게이트 G: 학부모 로그인(parentLogin) + 기존 익명 로그인 임시 대체   // V1.2 화면 개선   // V1.1 안정화
+var APP_BUILD='p-1222-a';   // 응원 보내기(sendCheer)
+//   // 게이트 G: 학부모 로그인(parentLogin) + 기존 익명 로그인 임시 대체   // V1.2 화면 개선   // V1.1 안정화
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -465,6 +471,48 @@ function emptyCard(date,t){
   return '<div class="card hero"><h2>'+h+'</h2><div class="sub">'+esc(sub)+'</div>'+(last&&last!==date?'<div class="chips"><button class="chip gr" data-act="pick" data-d="'+last+'">최근 수업 보기 ('+md(last)+')</button></div>':'')+'</div>';
 }
 
+/* 응원 보내기: 학부모 앱 → Cloud Function sendCheer → 아이 홈체크 화면. 하루 1번, 60자까지 (함수가 다시 확인해요) */
+var CH={txt:'',busy:false,err:''};
+var CHEER_PRESETS=['오늘도 수고했어! 👏','숙제 끝까지 해냈구나, 멋져! 🌟','천천히 해도 괜찮아, 응원해! 💪','엄마 아빠가 자랑스러워 ❤','오늘 하루도 파이팅! 🔥'];
+function cheerCard(t){
+  if(!DOC||SEL!==t)return '';
+  var c=DOC.cheer,sent=c&&typeof c==='object'&&c.d===t&&c.t;
+  if(sent){
+    var seen=toNum(c.at)>0&&toNum(DOC.cheerSeen)>=toNum(c.at);
+    return '<div class="card"><div class="ct">💌 오늘 보낸 응원<em>'+(seen?'아이가 확인했어요 ❤':'아이가 아직 보지 않았어요')+'</em></div><div style="font-size:15.5px;line-height:1.6;font-weight:600">'+esc(String(c.t).slice(0,100))+'</div></div>';
+  }
+  var off=PREVIEW||DEMO;
+  return '<div class="card"><div class="ct">💌 아이에게 응원 보내기<em>하루 1번 · 아이의 숙제 화면에 보여요</em></div>'
+    +'<div class="chips" style="margin-top:0">'+CHEER_PRESETS.map(function(m,i){return '<button class="chip gr" data-act="cheerpick" data-i="'+i+'">'+esc(m)+'</button>';}).join('')+'</div>'
+    +'<textarea id="cheerTxt" class="cheer-ta" rows="2" maxlength="60" placeholder="직접 쓸 수도 있어요 (60자까지)"'+(off||CH.busy?' disabled':'')+'>'+esc(CH.txt)+'</textarea>'
+    +(CH.err?'<div class="cheer-er">'+esc(CH.err)+'</div>':'')
+    +'<button class="cheer-go" data-act="cheersend"'+(off||CH.busy?' disabled':'')+'>'+(off?'미리보기에서는 보낼 수 없어요':(CH.busy?'보내는 중…':'응원 보내기'))+'</button></div>';
+}
+async function sendCheer(){
+  if(CH.busy||DEMO||PREVIEW||!TOK)return;
+  var m=String(CH.txt||'').replace(/\s+/g,' ').trim();
+  if(!m){CH.err='보낼 말을 고르거나 적어 주세요';render();return;}
+  CH.busy=true;CH.err='';render();
+  try{
+    await ensureFb();
+    var res=await firebase.app().functions('asia-northeast3').httpsCallable('sendCheer')({t:TOK,m:m});
+    var r=res&&res.data||{};
+    if(DOC){DOC.cheer={t:m,at:+r.at||Date.now(),d:r.d||today()};DOC.cheerSeen=0;}
+    CH.txt='';
+  }catch(e){
+    var c=String((e&&e.code)||'').replace('functions/','');
+    CH.err=c==='resource-exhausted'?'오늘은 이미 응원을 보냈어요. 내일 또 보내 주세요.'
+      :c==='permission-denied'?'이 화면에서는 보낼 수 없어요. 학원에서 받은 링크로 열어 주세요.'
+      :c==='invalid-argument'?'60자 안으로 적어 주세요.'
+      :c==='not-found'?'응원 기능을 준비하고 있어요. 조금 뒤에 다시 해 주세요.'
+      :'보내지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.';
+    console.warn('[응원]',c);
+    if(c==='resource-exhausted'){try{load(true);}catch(x){}}   // 이미 보낸 응원을 화면에 보여 줘요
+  }
+  CH.busy=false;render();
+}
+document.addEventListener('input',function(ev){var el=ev.target;if(el&&el.id==='cheerTxt'){CH.txt=el.value;CH.err='';}});
+
 function todayView(t){
   var un=ncUnread(),ban='';
   if(un.length)ban='<button class="nbn" '+(un.length===1?'data-act="notice" data-id="'+esc(un[0].i)+'"':'data-act="tab" data-t="academy"')+'><span style="font-size:26px">📬</span><span>새 가정통신문이 '+un.length+'건 있어요<small>'+esc(un[0].t)+(un.length>1?' 외':'')+'</small></span></button>';
@@ -473,10 +521,10 @@ function todayView(t){
     h+=emptyCard(SEL,t);
     var hw=SEL<=t?homeworkOf(SEL):[];   // 수업 없는 날의 홈체크도 보여줘요
     if(hw.length)h+='<div class="card"><div class="ct">홈체크 숙제</div><div class="list">'+hw.map(function(o){return row('홈체크 숙제',hoText(o));}).join('')+'</div></div>';
-    return h+hwCard(SEL,t);
+    return h+hwCard(SEL,t)+cheerCard(t);
   }
   es.forEach(function(r){h+=dayCard(r,SEL,(es.length>1||r.round>1)?r.round:0,t);});
-  return h+hwCard(SEL,t);
+  return h+hwCard(SEL,t)+cheerCard(t);
 }
 
 function hoText(o){
@@ -903,6 +951,8 @@ document.addEventListener('click',function(ev){
   else if(act==='close')closeNotice();
   else if(act==='refresh')refresh(true);
   else if(act==='sib'){var s=DOC&&DOC.sibs&&DOC.sibs[+d.i];if(s)switchTo(String(s.t));}
+  else if(act==='cheerpick'){CH.txt=CHEER_PRESETS[+d.i]||'';CH.err='';render();}
+  else if(act==='cheersend')sendCheer();
   else if(act==='retry')location.reload();
   else if(act==='unlink')unlink();
 });

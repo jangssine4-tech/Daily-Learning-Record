@@ -1431,15 +1431,16 @@ function pdHwItems(secs,key,sp){
   if(s&&((s.ps&&s.ps.length)||(s.ch&&s.ch.length)||(s.th&&s.th.on)))out.unshift({i:'_sp',l:'Speak Pop!',s:'말하기',t:''});
   return out;
 }
-/* 학부모가 학부모 앱에서 남긴 응원 (parentDigest/{토큰}.cheer) — 7일 동안, '고마워요'를 누르기 전까지 보여요 */
-var CHEER=null,_chUn=null,_chTok='';
-function stopCheer(){if(_chUn){_chUn();_chUn=null;}_chTok='';CHEER=null;cheerPaint();}
+/* 학부모가 학부모 앱에서 보낸 응원 (homeCheers/{학생}) — 7일 동안, '고마워요'를 누르기 전까지 보여요.
+   학부모 앱 → Cloud Function sendCheer → 이 문서. 학생 폰은 학부모 토큰을 모르고, 본인 문서 1건만 읽어요. */
+var CHEER=null,_chUn=null,_chSid='';
+function stopCheer(){if(_chUn){_chUn();_chUn=null;}_chSid='';CHEER=null;cheerPaint();}
 function watchCheer(){
-  var tk=(R&&R.pt)||'';if(tk===_chTok)return;
-  stopCheer();_chTok=tk;if(!tk)return;
-  _chUn=db.collection('parentDigest').doc(tk).onSnapshot(function(d){
-    if(_chTok!==tk)return;var x=d.exists&&d.data();
-    CHEER=(x&&x.cheer&&x.cheer.t)?{t:String(x.cheer.t).slice(0,100),at:+x.cheer.at||0,seen:+x.cheerSeen||0}:null;cheerPaint();
+  var sid=S||'';if(sid===_chSid)return;
+  stopCheer();_chSid=sid;if(!sid)return;
+  _chUn=db.collection('homeCheers').doc(sid).onSnapshot(function(d){
+    if(_chSid!==sid)return;var x=d.exists&&d.data();
+    CHEER=(x&&x.t)?{t:String(x.t).slice(0,100),at:+x.at||0,seen:+x.seen||0}:null;cheerPaint();
   },function(e){console.warn('[응원]',e);});
 }
 function cheerPaint(){
@@ -1451,8 +1452,8 @@ function cheerPaint(){
   el.innerHTML='<span><small>💌 집에서 온 응원</small>'+esc(CHEER.t)+'</span><button type="button" onclick="cheerThanks()">고마워요 ❤</button>';
 }
 function cheerThanks(){
-  if(!CHEER||!_chTok)return;var at=CHEER.at;CHEER.seen=at;cheerPaint();
-  db.collection('parentDigest').doc(_chTok).update({cheerSeen:at}).catch(function(e){console.warn('[응원 확인]',e);});
+  if(!CHEER||!_chSid)return;var at=CHEER.at;CHEER.seen=at;cheerPaint();
+  db.collection('homeCheers').doc(_chSid).update({seen:at}).catch(function(e){console.warn('[응원 확인]',e);});   // 서버가 학부모 앱에 '아이가 확인했어요'를 전해요
 }
 var _pdHwT=null,_pdHwSig='',_pdHwDead='';
 function pdHwLater(){clearTimeout(_pdHwT);_pdHwT=setTimeout(pdHwSend,1500);}
@@ -1987,7 +1988,7 @@ window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1222-b";
+var APP_BUILD="1222-c";
 (function(){
   var NAME="홈체크";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
