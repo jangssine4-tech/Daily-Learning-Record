@@ -204,6 +204,11 @@ button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer
 .cheer-go{display:block;width:100%;margin-top:10px;min-height:48px;border:0;border-radius:14px;background:linear-gradient(135deg,#0F5C4D,#0F9D7A);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
 .cheer-go[disabled]{opacity:.5;cursor:default}
 .cheer-er{margin-top:8px;font-size:13.5px;font-weight:700;color:#B3261E}
+.hwt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;margin:-6px 0 0;padding:0;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:var(--ink2);text-align:left;cursor:pointer}
+.hwt em{font-style:normal;font-weight:600;font-size:12.5px;opacity:.85;white-space:nowrap}
+.hwt .ar{display:inline-block;margin-left:6px;transition:transform .15s}
+.hwt[aria-expanded=true] .ar{transform:rotate(180deg)}
+.hwc.shut{padding-bottom:6px}
 .sib button{min-height:44px}.tabs button{min-height:52px}.mnav button{width:44px;height:44px}.rf{width:44px;height:44px;line-height:44px}
 .ct{font-size:14px}.tile .k,.leg,.sd .w{font-size:12.5px}.tile .n{font-size:12.5px}.foot{font-size:12.5px}
 button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2px}
@@ -226,7 +231,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2p
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1222-a';   // 응원 보내기(sendCheer)
+var APP_BUILD='p-1222-b';   // 학습 탭 숙제 접기·펼치기 (p-1222-a: 응원 보내기)
 //   // 게이트 G: 학부모 로그인(parentLogin) + 기존 익명 로그인 임시 대체   // V1.2 화면 개선   // V1.1 안정화
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
@@ -626,21 +631,26 @@ function hwItems(date){
   return total?{secs:secs,total:total,done:done}:null;
 }
 /* 마감은 숙제가 나온 날 밤 12시(한국 시간). 마감 전에는 '아직', 지난 뒤에는 '마치지 못했어요' */
-function hwCard(date,t){
+var HWOPEN={};   // 학습 탭 숙제 카드를 사용자가 열고 닫은 상태 {날짜:true|false}
+function hwCard(date,t,fold,defOpen){
   if(date>t)return '';
   var x=hwItems(date);if(!x)return '';
   var past=date<t,title=date===t?'오늘의 숙제':md(date)+'('+wd(date)+') 숙제';
-  var body=x.secs.map(function(sc){
+  var open=!fold||(Object.prototype.hasOwnProperty.call(HWOPEN,date)?HWOPEN[date]===true:!!defOpen);
+  var body=!open?'':x.secs.map(function(sc){
     return (sc.s?'<div class="hwh">'+esc(sc.s)+'</div>':'')+sc.rows.map(function(r){
       var st=r.done?'<b class="ok">✓ 했어요</b>':(past?'<b class="warn">마치지 못했어요</b>':'<b class="warn">오늘 밤 12시까지</b>');
       return '<div class="li"><span class="l">'+esc(r.l)+'</span>'+st+'</div>';
     }).join('');
   }).join('');
-  return '<div class="card"><div class="ct">'+title+'<em>'+x.total+'개 중 '+x.done+'개 완료</em></div><div class="list">'+body+'</div></div>';
+  var sum=x.total+'개 중 '+x.done+'개 완료';
+  if(!fold)return '<div class="card"><div class="ct">'+title+'<em>'+sum+'</em></div><div class="list">'+body+'</div></div>';
+  return '<div class="card hwc'+(open?'':' shut')+'"><button class="hwt" data-act="hwtoggle" data-d="'+date+'" aria-expanded="'+open+'"><span>'+title+'</span><em>'+sum+'<span class="ar" aria-hidden="true">▾</span></em></button>'
+    +(open?'<div class="list" style="margin-top:6px">'+body+'</div>':'')+'</div>';
 }
 function hwHistoryCard(){
   var t=today();
-  return Object.keys((DOC&&DOC.hw)||{}).filter(function(k){return /^\d{4}-\d{2}-\d{2}$/.test(k)&&k<=t;}).sort().reverse().slice(0,3).map(function(k){return hwCard(k,t);}).join('');
+  return Object.keys((DOC&&DOC.hw)||{}).filter(function(k){return /^\d{4}-\d{2}-\d{2}$/.test(k)&&k<=t;}).sort().reverse().slice(0,3).map(function(k,i){return hwCard(k,t,true,i===0);}).join('');   // 가장 최근 숙제만 펼쳐 두고 나머지는 눌러서 펼쳐요
 }
 function goalCard(){
   var g=DOC&&DOC.goal;if(!g||typeof g!=='object')return '';
@@ -951,6 +961,7 @@ document.addEventListener('click',function(ev){
   else if(act==='close')closeNotice();
   else if(act==='refresh')refresh(true);
   else if(act==='sib'){var s=DOC&&DOC.sibs&&DOC.sibs[+d.i];if(s)switchTo(String(s.t));}
+  else if(act==='hwtoggle'){var hd=d.d,cur=el.getAttribute('aria-expanded')==='true';HWOPEN[hd]=!cur;render();}
   else if(act==='cheerpick'){CH.txt=CHEER_PRESETS[+d.i]||'';CH.err='';render();}
   else if(act==='cheersend')sendCheer();
   else if(act==='retry')location.reload();
