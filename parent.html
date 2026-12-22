@@ -231,7 +231,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #2F80ED;outline-offset:2p
    비워 두면 이 브라우저에 저장된 설정(fb_cfg)이나 주소의 ?cfg= 값을 써요(선생님 확인용). */
 var PARENT_FB_CFG={apiKey:'AIzaSyBaxcYn-PwBDTVoD4knE2awpwSrt0PscnE',authDomain:'daily-report-5a26e.firebaseapp.com',projectId:'daily-report-5a26e',storageBucket:'daily-report-5a26e.firebasestorage.app'};
 
-var APP_BUILD='p-1222-b';   // 학습 탭 숙제 접기·펼치기 (p-1222-a: 응원 보내기)
+var APP_BUILD='p-1222-c';   // 학습 탭: 숙제 접기·펼치기, 옛 홈체크 요약은 항목별 카드가 없는 날만 (p-1222-a: 응원 보내기)
 //   // 게이트 G: 학부모 로그인(parentLogin) + 기존 익명 로그인 임시 대체   // V1.2 화면 개선   // V1.1 안정화
 var PD_SUPPORTED=1;
 var $=function(s,r){return(r||document).querySelector(s);};
@@ -648,9 +648,13 @@ function hwCard(date,t,fold,defOpen){
   return '<div class="card hwc'+(open?'':' shut')+'"><button class="hwt" data-act="hwtoggle" data-d="'+date+'" aria-expanded="'+open+'"><span>'+title+'</span><em>'+sum+'<span class="ar" aria-hidden="true">▾</span></em></button>'
     +(open?'<div class="list" style="margin-top:6px">'+body+'</div>':'')+'</div>';
 }
+function hwHistoryKeys(){   // 학습 탭에 항목별 숙제 카드로 보여 주는 날짜 (최근 3건)
+  var t=today();
+  return Object.keys((DOC&&DOC.hw)||{}).filter(function(k){return /^\d{4}-\d{2}-\d{2}$/.test(k)&&k<=t&&hwItems(k);}).sort().reverse().slice(0,3);
+}
 function hwHistoryCard(){
   var t=today();
-  return Object.keys((DOC&&DOC.hw)||{}).filter(function(k){return /^\d{4}-\d{2}-\d{2}$/.test(k)&&k<=t;}).sort().reverse().slice(0,3).map(function(k,i){return hwCard(k,t,true,i===0);}).join('');   // 가장 최근 숙제만 펼쳐 두고 나머지는 눌러서 펼쳐요
+  return hwHistoryKeys().map(function(k,i){return hwCard(k,t,true,i===0);}).join('');   // 가장 최근 숙제만 펼쳐 두고 나머지는 눌러서 펼쳐요
 }
 function goalCard(){
   var g=DOC&&DOC.goal;if(!g||typeof g!=='object')return '';
@@ -711,9 +715,9 @@ function studyView(t){
   h+=barChart('받아쓰기 정답률',d,'%',tt?'기록 전체 '+tc+' / '+tt+'개 맞았어요 (문항 수 기준 '+Math.round(tc/tt*100)+'%)':'');
   h+=hwHistoryCard();
   /* 홈체크 */
-  var lh=[];
-  homeDates().reverse().forEach(function(dd){homeworkOf(dd).forEach(function(o){if(lh.length<6)lh.push(row(md(dd)+'('+wd(dd)+')',hoText(o)));});});
-  if(lh.length)h+='<div class="card"><div class="ct">홈체크 숙제<em>집에서 한 숙제예요</em></div><div class="list">'+lh.join('')+'</div></div>';
+  var lh=[],shown={};hwHistoryKeys().forEach(function(k){shown[k]=1;});   // 위에 항목별 카드가 있는 날은 요약에서 빼요
+  homeDates().reverse().forEach(function(dd){if(shown[dd])return;homeworkOf(dd).forEach(function(o){if(lh.length<6)lh.push(row(md(dd)+'('+wd(dd)+')',hoText(o)));});});
+  if(lh.length)h+='<div class="card"><div class="ct">지난 숙제 기록 (요약)<em>집에서 한 숙제예요</em></div><div class="list">'+lh.join('')+'</div></div>';
   return h;
 }
 
