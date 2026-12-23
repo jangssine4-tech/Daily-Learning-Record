@@ -2225,7 +2225,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1223-f";
+var APP_BUILD="1223-h";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6707,6 +6707,7 @@ async function loadRevenues(){
     var existing=new Set(revenues.map(function(r){return r.id;}));
     s2.docs.forEach(function(d){if(!existing.has(d.id))revenues.push({id:d.id,...d.data()});});
   }catch(e){var s3=await db.collection('revenues').orderBy('paidDate','desc').limit(500).get();revenues=s3.docs.map(function(d){return{id:d.id,...d.data()};});}
+  await loadBilling();
 }
 async function loadExpenses(){
   // 1223-b: 올해 것만 읽으면 해가 바뀐 뒤 지난해 지출이 안 보여서, 2026년 것부터 모두 읽어요(연도 표시 없는 옛 기록은 날짜로).
@@ -18208,12 +18209,13 @@ function calcAutoFee(s,yr,mo,lastRev){
     else if(!item) missing=who+'이 「'+rawLevel+'」 수업을 들을 때의 수업료가 교육비 기준표에 아직 없어요';
     else{
       var wd=Math.round(hours/4);
+      var rowName=(item.stage||'').indexOf(item.level)>=0?item.stage:((item.stage||'')+' '+item.level).trim();
       var col=(wd<=3||hours<=8)?'feeW3':wd===4?'feeW4':wd===5?'feeW5':'feeW6';
       tuition=parseInt(item[col])||0;
-      if(!tuition) missing='교육비 기준표에서 「'+(item.stage||'')+' '+item.level+'」의 주 '+col.slice(4)+'회 수업료 칸이 비어 있어요';
+      if(!tuition) missing='교육비 기준표에서 「'+rowName+'」의 주 '+col.slice(4)+'회 수업료 칸이 비어 있어요';
       else if(TEXTBOOK_INCLUDED.indexOf((item.level||'').trim())<0){
         textbook=parseInt(item.textbookFeeRef)||0;
-        if(!textbook) noBook='교육비 기준표에서 「'+(item.stage||'')+' '+item.level+'」의 교재비 칸이 비어 있어서, 교재비를 빼고 계산했어요';
+        if(!textbook) noBook='교육비 기준표에서 「'+rowName+'」의 교재비 칸이 비어 있어서, 교재비를 빼고 계산했어요';
       }
     }
   }else{
@@ -18225,9 +18227,113 @@ function calcAutoFee(s,yr,mo,lastRev){
   var expected=missing?0:Math.max(0,tuition+textbook+subMat-discount);
   return{expected:expected,tuition:tuition,textbook:textbook,subMat:subMat,discount:discount,missing:missing,noBook:noBook,item:item,hours:hours,level:rawLevel,grade:grade};
 }
+// ── 1223-g: 청구 확정 — 확정한 금액은 billing/{학생}_{연-월} 에 저장해 두고, 기준표가 바뀌어도 그대로 보여줘요 ──
+// 우선순위: 직접 고친 금액 > 확정 금액 > 자동 계산
+var billing={},_billingLoaded=false;
+function _billKey(sid,yr,mo){return sid+'_'+_ymKey(yr,mo);}
+async function loadBilling(){
+  try{
+    var q=await db.collection('billing').where('yr','>=',2026).get();
+    var m={};q.docs.forEach(function(d){m[d.id]=d.data();});var first=!_billingLoaded;billing=m;_billingLoaded=true;
+    if(first&&window._curView==='summary')setTimeout(renderSummaryView,0);
+  }catch(e){console.error('청구 확정 불러오기 실패:',e);}
+}
+function _billData(s,yr,mo,st,by){
+  var a=st.auto;
+  return{studentId:s.id,studentName:s.name||'',yr:yr,mo:mo,expected:st.expected,tuition:a.tuition,textbook:a.textbook,subMat:a.subMat,discount:a.discount,level:a.level||'',hours:a.hours||0,manual:st.isManual,by:by,confirmedAt:new Date().toISOString()};
+}
+// 청구서를 만들거나 수납을 등록할 때 자동 확정 (이미 확정한 달은 그대로)
+async function lockBill(sid,yr,mo,by){
+  try{
+    var s=students.find(function(x){return x.id===sid;});if(!s||!_billingLoaded)return;
+    var key=_billKey(sid,yr,mo);if(billing[key])return;
+    var st=getRevPayStatus(s,yr,mo);if(!(st.expected>0))return;
+    var ref=db.collection('billing').doc(key),doc=await ref.get();
+    if(doc.exists){billing[key]=doc.data();return;}
+    var data=_billData(s,yr,mo,st,by);await ref.set(data);billing[key]=data;
+  }catch(e){console.error('청구 확정 실패:',e);toast('⚠️ 청구 확정 저장 실패: '+e.message);}
+}
+function _billTargets(yr,mo){
+  return students.filter(function(s){
+    if(isTestStudent(s))return false;
+    var st=getStudentStatusAtMonth(s,yr,mo);if(st!=='재원'&&st!=='신규')return false;
+    var sd=getStudentEffectiveStartDate(s);
+    if(sd){var d=new Date(sd);if(d.getFullYear()>yr||(d.getFullYear()===yr&&d.getMonth()+1>mo))return false;}
+    return true;
+  });
+}
+async function confirmMonthBills(yr,mo){
+  await loadBilling();
+  if(!_billingLoaded){toast('⚠️ 확정 기록을 불러오지 못했어요. 다시 시도해 주세요');return;}
+  var add=[],skip=[],sum=0;
+  _billTargets(yr,mo).forEach(function(s){
+    if(billing[_billKey(s.id,yr,mo)])return;
+    var st=getRevPayStatus(s,yr,mo);
+    if(st.expected>0){add.push({s:s,st:st});sum+=st.expected;}else skip.push(s.name);
+  });
+  if(!add.length){toast(skip.length?'확정할 금액이 있는 학생이 없어요 (금액 없음 '+skip.length+'명)':'이미 모두 확정했어요');renderRevMonthly(yr,mo);return;}
+  var now=new Date(),past=_ymKey(yr,mo)<_ymKey(now.getFullYear(),now.getMonth()+1);
+  var ok=await showConfirm(yr+'년 '+mo+'월 청구 금액을 확정할까요?\n'+add.length+'명 · 합계 '+sum.toLocaleString()+'원'
+    +(skip.length?'\n금액이 없어 빠지는 학생 '+skip.length+'명: '+skip.join(', '):'')
+    +(past?'\n지난달이에요. 실제로 청구한 금액과 같은지 먼저 확인해 주세요.':''),'확정');
+  if(!ok)return;
+  try{
+    for(var i=0;i<add.length;i+=400){
+      var batch=db.batch(),part=add.slice(i,i+400).map(function(x){return{k:_billKey(x.s.id,yr,mo),d:_billData(x.s,yr,mo,x.st,'bulk')};});
+      part.forEach(function(p){batch.set(db.collection('billing').doc(p.k),p.d);});
+      await batch.commit();
+      part.forEach(function(p){billing[p.k]=p.d;});
+    }
+    toast('✅ '+add.length+'명 청구 확정');
+  }catch(e){toast('❌ 확정 실패: '+e.message);}
+  renderRevMonthly(yr,mo);
+}
+async function releaseBills(keys,yr,mo,msg){
+  if(!keys.length)return;
+  if(!await showConfirm(msg,'해제'))return;
+  try{
+    for(var i=0;i<keys.length;i+=400){
+      var batch=db.batch(),part=keys.slice(i,i+400);
+      part.forEach(function(k){batch.delete(db.collection('billing').doc(k));});
+      await batch.commit();
+      part.forEach(function(k){delete billing[k];});
+    }
+    toast('확정을 해제했어요');
+  }catch(e){toast('❌ 해제 실패: '+e.message);}
+  renderRevMonthly(yr,mo);
+}
+function releaseMonthBills(yr,mo){
+  var keys=Object.keys(billing).filter(function(k){return billing[k].yr===yr&&billing[k].mo===mo;});
+  releaseBills(keys,yr,mo,yr+'년 '+mo+'월 확정 '+keys.length+'건을 모두 해제할까요?\n현재 기준으로 다시 계산돼요. 직접 고친 금액은 남아요.');
+}
+function _billBtn(s,st,yr,mo){
+  if(!st.locked)return '';
+  var changed=!st.isManual&&st.auto.expected!==st.locked.expected;
+  return '<button type="button" data-sid="'+s.id+'" onclick="_showBill(event,this,'+yr+','+mo+')" title="청구 확정 내역" aria-label="청구 확정 내역 보기" style="margin-left:4px;background:'+(changed?'#ffedd5':'none')+';border:'+(changed?'1px solid #ea580c':'none')+';border-radius:6px;cursor:pointer;font-size:12px;padding:1px 3px;vertical-align:middle">🔒</button>';
+}
+function _showBill(ev,btn,yr,mo){
+  ev.stopPropagation();_closeFeeWarn();
+  var s=students.find(function(x){return x.id===btn.dataset.sid;});if(!s)return;
+  var st=getRevPayStatus(s,yr,mo),b=st.locked;if(!b)return;
+  var w=function(n){return (n||0).toLocaleString()+'원';};
+  var p=document.createElement('div');p.id='fee-warn-pop';
+  p.style.cssText='position:fixed;z-index:10000;width:270px;max-width:calc(100vw - 16px);background:var(--surface);color:var(--txt);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.2);padding:14px;font-size:12px;line-height:1.8;text-align:left';
+  p.innerHTML='<div style="font-weight:800">🔒 '+s.name+' · '+yr+'년 '+mo+'월 확정</div><div style="color:var(--txt3);margin-bottom:6px">확정일 '+new Date(b.confirmedAt).toLocaleDateString('ko-KR')+'</div>'
+    +'<div style="font-size:16px;font-weight:900">'+w(b.expected)+'</div>'
+    +(b.manual?'<div>직접 고친 금액을 확정했어요</div>':'<div>수강료 '+w(b.tuition)+' · 교재비 '+w(b.textbook)+'<br>부교재 '+w(b.subMat)+' · 할인 -'+w(b.discount)+'</div>')
+    +(st.isManual&&st.expected!==b.expected?'<div style="color:#ea580c;margin-top:6px">이후 직접 고친 금액 '+w(st.expected)+'이 적용 중이에요</div>':'')
+    +(!st.isManual&&st.auto.expected!==b.expected?'<div style="color:#ea580c;margin-top:6px">지금 기준으로 계산하면 '+(st.auto.missing?'기준 없음':w(st.auto.expected))+'이에요. 바꾸려면 확정을 해제하세요.</div>':'')
+    +'<button type="button" id="bill-release" class="btn btn-outline" style="width:100%;justify-content:center;margin-top:10px">이 학생 확정 해제</button>';
+  document.body.appendChild(p);
+  var r=btn.getBoundingClientRect();
+  p.style.left=Math.max(8,Math.min(window.innerWidth-p.offsetWidth-8,r.left+r.width/2-p.offsetWidth/2))+'px';
+  p.style.top=Math.max(8,(r.bottom+8+p.offsetHeight>window.innerHeight)?r.top-p.offsetHeight-8:r.bottom+8)+'px';
+  p.querySelector('#bill-release').onclick=function(){_closeFeeWarn();releaseBills([_billKey(s.id,yr,mo)],yr,mo,s.name+' 학생의 '+mo+'월 확정을 해제할까요?');};
+  document.addEventListener('click',_feeWarnOutside,true);
+}
 // ── 1223-e: 기준 없음·교재비 미입력 해결 안내 말풍선 ──
 function _feeWarnBtn(sid,yr,mo,color){
-  return '<button type="button" data-sid="'+sid+'" onclick="_showFeeWarn(event,this,'+yr+','+mo+')" aria-label="해결 방법 보기" style="margin-left:5px;width:22px;height:22px;border-radius:50%;border:none;background:'+color+';color:#fff;font-weight:900;font-size:13px;line-height:22px;padding:0;cursor:pointer;vertical-align:middle">!</button>';
+  return '<button type="button" data-sid="'+sid+'" onclick="_showFeeWarn(event,this,'+yr+','+mo+')" aria-label="해결 방법 보기" style="margin-left:4px;width:14px;height:14px;border-radius:50%;border:none;background:'+color+';color:#fff;font-weight:900;font-size:10px;line-height:14px;padding:0;cursor:pointer;vertical-align:middle">!</button>';
 }
 function _closeFeeWarn(){var p=document.getElementById('fee-warn-pop');if(p)p.remove();document.removeEventListener('click',_feeWarnOutside,true);}
 function _feeWarnOutside(e){var p=document.getElementById('fee-warn-pop');if(p&&!p.contains(e.target))_closeFeeWarn();}
@@ -18235,9 +18341,8 @@ function _showFeeWarn(ev,btn,yr,mo){
   ev.stopPropagation();_closeFeeWarn();
   var s=students.find(function(x){return x.id===btn.dataset.sid;});if(!s)return;
   var st=getRevPayStatus(s,yr,mo),why=st.missing||st.noBook;if(!why)return;
-  var how='<b>모든 학생에게 반영하려면 :</b><br><b>교육비 기준 열기</b>를 눌러 '+(st.missing?'빠진 수업료를':'교재비를')+' 입력해요.'
-    +'<div style="height:8px"></div><b>이 학생에게만 반영하려면 :</b><br><b>금액 직접 입력</b>을 눌러 이번 달 금액을 저장해요.'
-    +(st.missing?'<div style="margin-top:8px;color:var(--txt3)">학생의 단계나 학년이 잘못 입력되지 않았는지도 👤 버튼으로 확인해 주세요.</div>':'');
+  var how='<div style="color:var(--txt2)">① <b>모든 학생에게 반영하려면</b> 아래의 <b>교육비 기준 열기</b>를 눌러 '+(st.missing?'빠진 수업료를':'빠진 교재비를')+' 입력해요.'
+    +'<div style="margin-top:6px">② <b>이 학생에게만 반영하려면</b> 아래의 <b>금액 직접 입력</b>을 눌러 이번 달 금액을 저장해요.</div></div>';
   var p=document.createElement('div');p.id='fee-warn-pop';
   p.style.cssText='position:fixed;z-index:10000;width:290px;max-width:calc(100vw - 16px);background:var(--surface);color:var(--txt);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.2);padding:14px;font-size:12px;line-height:1.7;text-align:left';
   p.innerHTML='<div style="font-weight:800;margin-bottom:4px">'+s.name+' · '+yr+'년 '+mo+'월</div><div style="color:#dc2626;margin-bottom:8px">'+why+'</div>'+how
@@ -18265,10 +18370,12 @@ function getRevPayStatus(s,yr,mo){
   var expected=auto.expected;
   var manRev=sRevs.slice().sort(function(a,b){return String(b.paidDate||'')>String(a.paidDate||'')?1:-1;}).find(function(r){return r.manualExpected!==undefined&&r.manualExpected!==null&&r.manualExpected!=='';});
   var isManual=!!manRev;
+  var locked=billing[_billKey(s.id,yr,mo)]||null;
   if(isManual)expected=parseInt(manRev.manualExpected)||0;
+  else if(locked)expected=locked.expected;
   var unpaid=paid>0?Math.max(0,expected-paid):expected;
   var status=paid>0?(paid>=expected?'paid':'partial'):(expected>0?'unpaid':'none');
-  return{expected:expected,paid:paid,unpaid:unpaid,status:status,isManual:isManual,lastRev:lastRev,missing:isManual?'':auto.missing,noBook:isManual?'':auto.noBook};
+  return{expected:expected,paid:paid,unpaid:unpaid,status:status,isManual:isManual,lastRev:lastRev,auto:auto,locked:locked,missing:(isManual||locked)?'':auto.missing,noBook:(isManual||locked)?'':auto.noBook};
 }
 function getSubMaterialFee(subName){
   if(!subName) return 0;
@@ -18585,6 +18692,13 @@ function renderRevMonthly(yr,mo){
     +'<span style="color:var(--txt3);margin-left:auto;padding-left:16px;border-left:1px solid var(--border);white-space:nowrap;flex-shrink:0">👤 1인 평균 <b style="color:var(--navy)">'+(activeStudents.length>0?Math.round(preExpectedTotal/activeStudents.length).toLocaleString()+'원':'-')+'</b>'+(activeStudents.length>0?' <span style="font-size:10px;color:var(--txt3)">('+activeStudents.length+'명 기준)</span>':'')+'</span>'
     +'</div>'
     +'<div style="font-size:10px;color:var(--txt3);padding:4px 2px">* 납부예정액·실납부액은 학생별 수강료 합계이며, 기타 매출(특강비 등)은 총 매출에만 포함됩니다. 미수금 카드 클릭 시 미납 학생만 표시됩니다.</div>';
+  var _nLock=activeStudents.filter(function(s){return billing[_billKey(s.id,yr,mo)];}).length;
+  var _anyLock=Object.keys(billing).some(function(k){return billing[k].yr===yr&&billing[k].mo===mo;});
+  $('rev-summary').insertAdjacentHTML('beforeend','<div style="width:100%;margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">'
+    +'<span style="font-weight:700">🔒 청구 확정 '+_nLock+' / '+activeStudents.length+'명</span>'
+    +'<button type="button" class="btn btn-navy" onclick="confirmMonthBills('+yr+','+mo+')">'+yr+'년 '+mo+'월 청구 확정</button>'
+    +(_anyLock?'<button type="button" class="btn btn-outline" onclick="releaseMonthBills('+yr+','+mo+')">이 달 확정 모두 해제</button>':'')
+    +'</div>');
   // 1223-e: 확인이 필요한 학생을 표 위에도 알려줘요
   var _warn=activeStudents.map(function(s){return{s:s,p:getRevPayStatus(s,yr,mo)};}).filter(function(x){return x.p.missing||x.p.noBook;});
   if(_warn.length){
@@ -18673,8 +18787,8 @@ function renderRevMonthly(yr,mo){
       +'<button data-sid="'+s.id+'" onclick="event.stopPropagation();openStudentModal(this.dataset.sid,{yr:'+yr+',mo:'+mo+'})" style="background:none;border:none;cursor:pointer;font-size:13px;padding:0 0 0 4px;vertical-align:middle" title="학생 정보 보기" aria-label="학생 정보 보기">👤</button></td>'
       +'<td style="'+c+'">'+( s.grade||'-')+'</td>'
       +'<td style="'+c+'">'+rawLevel+'</td>'
-      +'<td style="'+c+';font-weight:600"><span style="cursor:pointer;color:'+(isManual?'var(--blue)':'inherit')+'" onmousedown="_editingExpected=true" onclick="event.stopPropagation();editExpectedAmt(this.parentElement,\''+s.id+'\','+yr+','+mo+','+dispExpected+')">'+(_ps.missing?'<span style="color:#dc2626;font-weight:700">기준 없음</span>'+_feeWarnBtn(s.id,yr,mo,'#dc2626'):(dispExpected>0?dispExpected.toLocaleString()+'원':'-')+(_ps.noBook?_feeWarnBtn(s.id,yr,mo,'#ea580c'):''))+'</span>'
-      +'<button data-sid="'+s.id+'" data-yr="'+yr+'" data-mo="'+mo+'" onclick="event.stopPropagation();openExpectedDetailModal(this.dataset.sid,parseInt(this.dataset.yr),parseInt(this.dataset.mo))" style="background:none;border:none;cursor:pointer;font-size:13px;color:var(--txt3);padding:0 2px;vertical-align:middle" title="납부예정액 상세">ⓘ</button>'
+      +'<td style="'+c+';font-weight:600"><span style="cursor:pointer;color:'+(isManual?'var(--blue)':'inherit')+'" onmousedown="_editingExpected=true" onclick="event.stopPropagation();editExpectedAmt(this.parentElement,\''+s.id+'\','+yr+','+mo+','+dispExpected+')">'+(_ps.missing?'<span style="color:#dc2626;font-weight:700">기준 없음</span>':(dispExpected>0?dispExpected.toLocaleString()+'원':'-'))+'</span>'+(_ps.missing?_feeWarnBtn(s.id,yr,mo,'#dc2626'):_ps.noBook?_feeWarnBtn(s.id,yr,mo,'#ea580c'):'')+_billBtn(s,_ps,yr,mo)
+      +(_ps.missing||_ps.noBook?'':'<button data-sid="'+s.id+'" data-yr="'+yr+'" data-mo="'+mo+'" onclick="event.stopPropagation();openExpectedDetailModal(this.dataset.sid,parseInt(this.dataset.yr),parseInt(this.dataset.mo))" style="background:none;border:none;cursor:pointer;font-size:13px;color:var(--txt3);padding:0 2px;vertical-align:middle" title="납부예정액 상세">ⓘ</button>')
       +'</td>'
       +'<td style="'+c+';color:'+(paid?'var(--mint)':'var(--txt3)')+';font-weight:600">'+(paid?paidAmt.toLocaleString()+'원'+(_ps.status==='partial'?'<span style="font-size:9px;color:#ea580c;font-weight:700;display:block">일부납부</span>':''):'-')+'</td>'
       +'<td style="'+c+';color:'+(unpaidAmt>0?'#dc2626':'var(--txt3)')+';font-weight:'+(unpaidAmt>0?'700':'400')+'">'+(unpaidAmt>0?unpaidAmt.toLocaleString()+'원':'0원')+'</td>'
@@ -18762,7 +18876,8 @@ function openExpectedDetailModal(studentId,yr,mo){
   // 저장된 manualExpected 있으면 그걸로, 없으면 자동계산
   var savedExpected=lastRev&&lastRev.manualExpected!=null&&lastRev.manualExpected!==''?parseInt(lastRev.manualExpected):null;
   var autoExpected=Math.max(0,tuitionFee+subMatFee-discountAmt-absentDeduct);
-  var initTotal=savedExpected!==null?savedExpected:autoExpected;
+  var lockedBill=billing[_billKey(studentId,yr,mo)];
+  var initTotal=savedExpected!==null?savedExpected:(lockedBill?lockedBill.expected:autoExpected);
 
   var moLabel=mo+'월';
   var weekLabel=weeklyDays+'회';
@@ -19192,9 +19307,19 @@ function openExpectedDetailModal(studentId,yr,mo){
 
   // 초기 계산 실행
   edmCalc();
+  // 확정한 달은 처음에 확정 금액을 보여줘요(항목을 바꾸면 다시 계산)
+  if(savedExpected!==null||lockedBill){
+    document.getElementById('edm-total-top').textContent=initTotal.toLocaleString()+'원';
+    document.getElementById('edm-total').textContent=initTotal.toLocaleString()+'원';
+  }
+  _edmInit={total:initTotal,touched:false};
+  overlay.addEventListener('input',function(){_edmInit.touched=true;});
+  overlay.addEventListener('change',function(){_edmInit.touched=true;});
+  overlay.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('#edm-absent-apply-btn,#edm-reset-btn'))_edmInit.touched=true;},true);
 }
 
 
+var _edmInit=null;
 function saveExpectedDetailModal(studentId,yr,mo,overlay){
   var rawBase=(document.getElementById('edm-base').value||'').replace(/[^0-9]/g,'');
   var base=parseInt(rawBase)||0;
@@ -19215,8 +19340,18 @@ function saveExpectedDetailModal(studentId,yr,mo,overlay){
   var sRevs=list.filter(function(r){return r.studentId===studentId&&!r.extraType&&!r.isManualMeta;});
   var lastRev=sRevs.sort(function(a,b){return b.paidDate>a.paidDate?1:-1;})[0];
 
+  // 1223-g: 아무것도 안 바꿨으면 처음 금액 그대로, 자동(또는 확정) 금액과 같으면 '직접 수정'으로 저장하지 않아요
+  if(_edmInit&&!_edmInit.touched)total=_edmInit.total;
+  var stu=students.find(function(x){return x.id===studentId;});
+  var bill=billing[_billKey(studentId,yr,mo)];
+  var base0=bill?bill.expected:(stu?calcAutoFee(stu,yr,mo,Object.assign({},lastRev,{subMaterial:subMat})).expected:null);
+  var manualVal=total===base0?null:total;
+  if(manualVal===null)sRevs.forEach(function(r){
+    if(r!==lastRev&&r.manualExpected!=null){r.manualExpected=null;db.collection('revenues').doc(r.id).update({manualExpected:null});}
+  });
+
   var updateData={
-    manualExpected:total,
+    manualExpected:manualVal,
     absentDeduction:absent,
     subMaterial:subMat,
     discountReason:discReason,
@@ -19359,7 +19494,7 @@ async function saveExpectedAmt(studentId,val,yr,mo){
 }
 
 async function openRevenueModal(id,presetStudentId,selYr,selMo){if(_editingExpected)return;var r=id?revenues.find(function(x){return x.id===id;}):null;$('rev-id').value=id||'';$('rev-modal-title').textContent=id?'수납 수정':'수납 등록';$('rev-del-wrap').style.display=(id&&r)?'block':'none';$('rev-student').value=r?.studentId||presetStudentId||'';var yr2=selYr||parseInt($('rev-year')?.value)||new Date().getFullYear();var mo2=selMo||parseInt($('rev-month')?.value)||new Date().getMonth()+1;var defaultDate=yr2+'-'+String(mo2).padStart(2,'0')+'-01';$('rev-paid-date').value=r?.paidDate||defaultDate;$('rev-amount').value=r?.amount||'';$('rev-method').value=r?.method||'계좌이체';$('rev-memo').value=r?.memo||'';$('rev-extra1-type').value=r?.extra1Type||'';$('rev-extra1-amount').value=r?.extra1Amount||'';$('rev-extra1-date').value=r?.extra1Date||'';$('rev-extra1-method').value=r?.extra1Method||'카드';$('rev-extra2-type').value=r?.extra2Type||'';$('rev-extra2-amount').value=r?.extra2Amount||'';$('rev-extra2-date').value=r?.extra2Date||'';$('rev-extra2-method').value=r?.extra2Method||'카드';try{[1,2].forEach(function(n){var bx=$('rev-ex'+n+'-box');if(bx)bx.open=!!(r&&(r['extra'+n+'Amount']||r['extra'+n+'Type']||r['extra'+n+'Date']));});}catch(e){}$('modal-revenue').style.display='flex';}
-async function saveRevenue(){var sId=$('rev-student').value;if(!sId){toast('⚠️ 학생 선택');return;}var s=students.find(function(x){return x.id===sId;});var selYr=parseInt($('rev-year')?.value)||new Date().getFullYear();var selMo=parseInt($('rev-month')?.value)||new Date().getMonth()+1;loading(true);var data={studentId:sId,studentName:s?.name||'',paidDate:$('rev-paid-date').value||'',revYear:selYr,revMonth:selMo,amount:parseInt($('rev-amount').value)||0,method:$('rev-method').value,memo:$('rev-memo').value.trim(),extra1Type:$('rev-extra1-type').value,extra1Amount:parseInt($('rev-extra1-amount').value)||0,extra1Date:$('rev-extra1-date').value,extra1Method:$('rev-extra1-method').value,extra2Type:$('rev-extra2-type').value,extra2Amount:parseInt($('rev-extra2-amount').value)||0,extra2Date:$('rev-extra2-date').value,extra2Method:$('rev-extra2-method').value,updatedAt:new Date().toISOString()};var id=$('rev-id').value;if(!id){var existingRev=revenues.find(function(r2){return r2.studentId===sId&&!r2.isManualMeta&&!r2.extraType&&r2.revYear===selYr&&r2.revMonth===selMo;});if(existingRev){id=existingRev.id;toast('⚠️ 기존 수납 수정');}}if(id)await db.collection('revenues').doc(id).update(data);else await db.collection('revenues').add({...data,createdAt:new Date().toISOString()});await loadRevenues();renderSummaryView();closeM('revenue');loading(false);saveCacheDebounced();toast('✅ 저장됨');}
+async function saveRevenue(){var sId=$('rev-student').value;if(!sId){toast('⚠️ 학생 선택');return;}var s=students.find(function(x){return x.id===sId;});var selYr=parseInt($('rev-year')?.value)||new Date().getFullYear();var selMo=parseInt($('rev-month')?.value)||new Date().getMonth()+1;loading(true);var data={studentId:sId,studentName:s?.name||'',paidDate:$('rev-paid-date').value||'',revYear:selYr,revMonth:selMo,amount:parseInt($('rev-amount').value)||0,method:$('rev-method').value,memo:$('rev-memo').value.trim(),extra1Type:$('rev-extra1-type').value,extra1Amount:parseInt($('rev-extra1-amount').value)||0,extra1Date:$('rev-extra1-date').value,extra1Method:$('rev-extra1-method').value,extra2Type:$('rev-extra2-type').value,extra2Amount:parseInt($('rev-extra2-amount').value)||0,extra2Date:$('rev-extra2-date').value,extra2Method:$('rev-extra2-method').value,updatedAt:new Date().toISOString()};var id=$('rev-id').value;if(!id){var existingRev=revenues.find(function(r2){return r2.studentId===sId&&!r2.isManualMeta&&!r2.extraType&&r2.revYear===selYr&&r2.revMonth===selMo;});if(existingRev){id=existingRev.id;toast('⚠️ 기존 수납 수정');}}if(id)await db.collection('revenues').doc(id).update(data);else await db.collection('revenues').add({...data,createdAt:new Date().toISOString()});await loadRevenues();if(data.amount>0)await lockBill(sId,selYr,selMo,'payment');renderSummaryView();closeM('revenue');loading(false);saveCacheDebounced();toast('✅ 저장됨');}
 async function deleteCurrentRevenue(){var id=$('rev-id').value;if(!id)return;var _cm=await showConfirm('삭제?',true);if(!_cm)return;loading(true);await db.collection('revenues').doc(id).delete();await loadRevenues();renderSummaryView();closeM('revenue');loading(false);saveCacheDebounced();toast('🗑 삭제됨');}
 async function saveRevManual(studentId,field,val,yr,mo){var existing=revenues.find(function(r2){return r2.studentId===studentId&&!r2.extraType&&r2.revYear===yr&&r2.revMonth===mo;});var update={};update[field==='lesson'?'manualLesson':'manualAbsent']=parseInt(val)||0;update.updatedAt=new Date().toISOString();if(existing){await db.collection('revenues').doc(existing.id).update(update);var idx2=revenues.findIndex(function(r2){return r2.id===existing.id;});if(idx2>=0)revenues[idx2]={...revenues[idx2],...update};}else{var s=students.find(function(x){return x.id===studentId;});var nd=await db.collection('revenues').add({studentId:studentId,studentName:s?.name||'',paidDate:yr+'-'+String(mo).padStart(2,'0')+'-01',amount:0,method:'메모',isManualMeta:true,revYear:yr,revMonth:mo,...update,createdAt:new Date().toISOString()});revenues.push({id:nd.id,studentId:studentId,isManualMeta:true,...update});}}
 
@@ -19427,6 +19562,7 @@ function saveInvoiceImage(studentId, expectedAmt, yr, mo){
 function _generateInvoice(studentId,expectedAmt,yr,mo,overlay,extra1Amt,extra1Type,extra2Amt,extra2Type){
   var s=students.find(function(x){return x.id===studentId;});if(!s)return;
   var greeting=$('inv-greeting').value;
+  lockBill(studentId,yr,mo,'invoice').then(function(){renderRevMonthly(yr,mo);});
   if(!window._invoiceGreetings)window._invoiceGreetings={};
   var key=yr+'_'+mo;
   window._invoiceGreetings[key]=greeting;
