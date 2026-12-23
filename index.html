@@ -2222,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1223-a";
+var APP_BUILD="1223-b";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6706,8 +6706,17 @@ async function loadRevenues(){
   }catch(e){var s3=await db.collection('revenues').orderBy('paidDate','desc').limit(500).get();revenues=s3.docs.map(function(d){return{id:d.id,...d.data()};});}
 }
 async function loadExpenses(){
-  try{var yr=new Date().getFullYear();var s=await db.collection('expenses').where('revYear','==',yr).get();if(s.docs.length>0){expenses=s.docs.map(function(d){return{id:d.id,...d.data()};});return;}}catch(e){}
-  var s2=await db.collection('expenses').orderBy('date','desc').limit(200).get();expenses=s2.docs.map(function(d){return{id:d.id,...d.data()};});
+  // 1223-b: 올해 것만 읽으면 해가 바뀐 뒤 지난해 지출이 안 보여서, 2026년 것부터 모두 읽어요(연도 표시 없는 옛 기록은 날짜로).
+  try{
+    var yr=Math.min(2026,new Date().getFullYear());
+    var s=await db.collection('expenses').where('revYear','>=',yr).get();
+    var list=s.docs.map(function(d){return{id:d.id,...d.data()};});
+    var seen=new Set(list.map(function(e){return e.id;}));
+    var s1=await db.collection('expenses').where('date','>=',yr+'-01-01').get();
+    s1.docs.forEach(function(d){if(!seen.has(d.id))list.push({id:d.id,...d.data()});});
+    expenses=list;return;
+  }catch(e){console.warn('지출 불러오기 오류:',e);}
+  var s2=await db.collection('expenses').orderBy('date','desc').limit(500).get();expenses=s2.docs.map(function(d){return{id:d.id,...d.data()};});
 }
 async function loadTeachers(){try{var d=await db.collection('config').doc('teachers').get();teachers=d.exists?(d.data().list||[]):[];}catch(e){teachers=[];}}
 async function loadUsers(){var s=await db.collection('users').get();users=s.docs.map(function(d){return{id:d.id,...d.data()};});
