@@ -2225,7 +2225,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1223-h";
+var APP_BUILD="1223-i";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -18645,6 +18645,62 @@ function _toggleUnpaidFilter(){
     }
   });
 }
+// ── 1223-i: 대시보드 접기/펼치기 (기기마다 기억, 처음엔 접힘) ──
+function _dashOpen(key){try{return localStorage.getItem('dashOpen_'+key)==='1';}catch(e){return !!(window._dashMem&&window._dashMem[key]);}}
+function _dashToggle(key){
+  var open=!_dashOpen(key);
+  try{localStorage.setItem('dashOpen_'+key,open?'1':'0');}catch(e){window._dashMem=window._dashMem||{};window._dashMem[key]=open;}
+  var body=document.getElementById(key+'-dash'),btn=document.getElementById(key+'-dash-btn');
+  if(body)body.style.display=open?'':'none';
+  if(btn){btn.textContent=open?'▲ 요약 접기':'▼ 요약 펼치기';btn.setAttribute('aria-expanded',open);}
+}
+function _dashBtn(key){
+  var open=_dashOpen(key);
+  return '<button type="button" id="'+key+'-dash-btn" class="btn btn-outline" aria-expanded="'+open+'" onclick="_dashToggle(\''+key+'\')">'+(open?'▲ 요약 접기':'▼ 요약 펼치기')+'</button>';
+}
+// ── 1223-i: 지난달 미납 (2026년 10월분부터, 보고 있는 달과 이번 달보다 앞선 달만) ──
+var ARREARS_FROM='2026-10';
+function getArrears(s,yr,mo){
+  var out=[];if(!revenues.length)return out;   // 수납 기록을 아직 못 읽었으면 표시하지 않음
+  var now=new Date(),limit=_ymKey(yr,mo),cur=_ymKey(now.getFullYear(),now.getMonth()+1);
+  if(cur<limit)limit=cur;
+  var y=parseInt(ARREARS_FROM.slice(0,4)),m=parseInt(ARREARS_FROM.slice(5));
+  var sd=getStudentEffectiveStartDate(s),start=sd?String(sd).slice(0,7):'';
+  while(_ymKey(y,m)<limit){
+    var st=getStudentStatusAtMonth(s,y,m);
+    if((st==='재원'||st==='신규')&&(!start||start<=_ymKey(y,m))){
+      var p=getRevPayStatus(s,y,m);
+      if(p.expected>p.paid)out.push({yr:y,mo:m,expected:p.expected,paid:p.paid,unpaid:p.expected-p.paid});
+    }
+    if(++m>12){m=1;y++;}
+  }
+  return out;
+}
+function _arrearsBtn(s,list,yr,mo,withName){
+  if(!list.length)return '';
+  return '<button type="button" data-sid="'+s.id+'" onclick="_showArrears(event,this,'+yr+','+mo+')" aria-label="지난 미납 내역 보기" style="margin-left:4px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;border-radius:10px;font-size:10px;font-weight:800;padding:1px 7px;cursor:pointer;vertical-align:middle;white-space:nowrap">'+(withName?s.name+' · ':'')+'미납 '+list.length+'</button>';
+}
+function _showArrears(ev,btn,yr,mo){
+  ev.stopPropagation();_closeFeeWarn();
+  var s=students.find(function(x){return x.id===btn.dataset.sid;});if(!s)return;
+  var list=getArrears(s,yr,mo);if(!list.length)return;
+  var sum=list.reduce(function(a,x){return a+x.unpaid;},0);
+  var p=document.createElement('div');p.id='fee-warn-pop';
+  p.style.cssText='position:fixed;z-index:10000;width:270px;max-width:calc(100vw - 16px);max-height:70vh;overflow:auto;background:var(--surface);color:var(--txt);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.2);padding:14px;font-size:12px;text-align:left';
+  p.innerHTML='<div style="font-weight:800;margin-bottom:8px">'+s.name+' · 지난 미납</div>'
+    +list.map(function(x){return '<button type="button" data-y="'+x.yr+'" data-m="'+x.mo+'" style="display:flex;justify-content:space-between;width:100%;gap:8px;background:var(--surface2);border:none;border-radius:8px;padding:8px 10px;margin-bottom:4px;cursor:pointer;font-size:12px;color:var(--txt)"><span>'+x.yr+'년 '+x.mo+'월'+(x.paid?' (일부납부)':'')+'</span><b style="color:#dc2626">'+x.unpaid.toLocaleString()+'원 ›</b></button>';}).join('')
+    +'<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:8px;margin-top:4px;font-weight:800"><span>합계</span><span style="color:#dc2626">'+sum.toLocaleString()+'원</span></div>'
+    +'<div style="color:var(--txt3);margin-top:6px">월을 누르면 그 달 매출현황으로 가요.</div>';
+  document.body.appendChild(p);
+  var r=btn.getBoundingClientRect();
+  p.style.left=Math.max(8,Math.min(window.innerWidth-p.offsetWidth-8,r.left))+'px';
+  p.style.top=Math.max(8,(r.bottom+8+p.offsetHeight>window.innerHeight)?r.top-p.offsetHeight-8:r.bottom+8)+'px';
+  Array.prototype.forEach.call(p.querySelectorAll('button[data-y]'),function(b){b.onclick=function(){
+    _closeFeeWarn();var y=parseInt(b.dataset.y),m=parseInt(b.dataset.m);
+    $('rev-year').value=y;$('rev-month').value=m;renderRevMonthly(y,m);
+  };});
+  document.addEventListener('click',_feeWarnOutside,true);
+}
 function renderRevMonthly(yr,mo){
   var list=revenues.filter(function(r){if(r.isManualMeta)return false;if(r.revYear&&r.revMonth)return r.revYear===yr&&r.revMonth===mo;var d=new Date(r.paidDate);return d.getFullYear()===yr&&d.getMonth()===mo-1;});
   var totalRev=list.reduce(function(s,r){return s+(parseInt(r.amount)||0);},0);
@@ -18669,6 +18725,10 @@ function renderRevMonthly(yr,mo){
   var recvRate2=preExpectedTotal>0?Math.round(totalRev/preExpectedTotal*100):0;
   // 미납 학생 수 (렌더링 후 업데이트)
   $('rev-summary').innerHTML=''
+    +'<div id="rev-minibar" style="width:100%;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;margin-bottom:6px">'+_dashBtn('rev')
+    +'<span>납부예정 <b>'+preExpectedTotal.toLocaleString()+'원</b></span><span>실납부 <b style="color:var(--mint)">'+totalRev.toLocaleString()+'원</b></span>'
+    +'<span onclick="_toggleUnpaidFilter()" style="cursor:pointer" title="누르면 미납 학생만 보기">미수금 <b style="color:#dc2626" id="rev-mini-unpaid">'+unpaidAmt2.toLocaleString()+'원</b></span></div>'
+    +'<div id="rev-dash" style="width:100%;display:'+(_dashOpen('rev')?'':'none')+'">'
     +'<div style="width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px">'
     +'<div class="rev-sum-card" style="border-left:4px solid var(--navy)"><div class="rev-sum-val" style="color:var(--navy)">'+preExpectedTotal.toLocaleString()+'원</div><div class="rev-sum-lbl">납부예정액</div></div>'
     +'<div class="rev-sum-card" style="border-left:4px solid var(--mint)"><div class="rev-sum-val" style="color:var(--mint)">'+totalRev.toLocaleString()+'원</div><div class="rev-sum-lbl">실납부액</div></div>'
@@ -18691,10 +18751,10 @@ function renderRevMonthly(yr,mo){
     +'</div>'
     +'<span style="color:var(--txt3);margin-left:auto;padding-left:16px;border-left:1px solid var(--border);white-space:nowrap;flex-shrink:0">👤 1인 평균 <b style="color:var(--navy)">'+(activeStudents.length>0?Math.round(preExpectedTotal/activeStudents.length).toLocaleString()+'원':'-')+'</b>'+(activeStudents.length>0?' <span style="font-size:10px;color:var(--txt3)">('+activeStudents.length+'명 기준)</span>':'')+'</span>'
     +'</div>'
-    +'<div style="font-size:10px;color:var(--txt3);padding:4px 2px">* 납부예정액·실납부액은 학생별 수강료 합계이며, 기타 매출(특강비 등)은 총 매출에만 포함됩니다. 미수금 카드 클릭 시 미납 학생만 표시됩니다.</div>';
+    +'<div style="font-size:10px;color:var(--txt3);padding:4px 2px">* 납부예정액·실납부액은 학생별 수강료 합계이며, 기타 매출(특강비 등)은 총 매출에만 포함됩니다. 미수금 카드 클릭 시 미납 학생만 표시됩니다.</div></div>';
   var _nLock=activeStudents.filter(function(s){return billing[_billKey(s.id,yr,mo)];}).length;
   var _anyLock=Object.keys(billing).some(function(k){return billing[k].yr===yr&&billing[k].mo===mo;});
-  $('rev-summary').insertAdjacentHTML('beforeend','<div style="width:100%;margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">'
+  $('rev-minibar').insertAdjacentHTML('beforeend','<div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
     +'<span style="font-weight:700">🔒 청구 확정 '+_nLock+' / '+activeStudents.length+'명</span>'
     +'<button type="button" class="btn btn-navy" onclick="confirmMonthBills('+yr+','+mo+')">'+yr+'년 '+mo+'월 청구 확정</button>'
     +(_anyLock?'<button type="button" class="btn btn-outline" onclick="releaseMonthBills('+yr+','+mo+')">이 달 확정 모두 해제</button>':'')
@@ -18708,8 +18768,11 @@ function renderRevMonthly(yr,mo){
       +_warn.map(function(x){return '<button type="button" data-sid="'+x.s.id+'" onclick="_showFeeWarn(event,this,'+yr+','+mo+')" style="font-size:12px;font-weight:700;border:1px solid #fca5a5;background:#fff;color:'+(x.p.missing?'#dc2626':'#ea580c')+';border-radius:14px;padding:4px 10px;cursor:pointer">'+x.s.name+' !</button>';}).join('')
       +'</div></div>');
   }
-  var tb=$('rev-monthly-tbody');if(!tb)return;
   var active=[...activeStudents,...graduatedWithRev].sort(function(a,b){return a.name.localeCompare(b.name,'ko');});
+  // 이 달 표에 없는(퇴원·휴원) 학생의 미납
+  var _gone=students.filter(function(s){return !isTestStudent(s)&&active.indexOf(s)<0;}).map(function(s){return{s:s,a:getArrears(s,yr,mo)};}).filter(function(x){return x.a.length;});
+  if(_gone.length)$('rev-summary').insertAdjacentHTML('beforeend','<div style="width:100%;margin-top:6px;font-size:12px"><b style="color:#dc2626">이 달 명단에 없는 미납 학생</b> '+_gone.map(function(x){return _arrearsBtn(x.s,x.a,yr,mo,true);}).join('')+'</div>');
+  var tb=$('rev-monthly-tbody');if(!tb)return;
   if(!active.length){tb.innerHTML='<tr><td colspan="13" style="text-align:center;padding:20px;color:var(--txt3)">학생 없음</td></tr>';return;}
   var subMatOpts=getSubMaterialOptions();
   var rowNum=1;
@@ -18784,7 +18847,7 @@ function renderRevMonthly(yr,mo){
     return '<tr style="'+(unpaidAmt>0?'background:#fff8f8':'')+'" data-paid="'+(paidAmt>=dispExpected&&paidAmt>0?'1':'0')+'">'
       +'<td style="'+c+'">'+rowNum+++'</td>'
       +'<td style="'+c+';font-weight:700;cursor:pointer" onclick="openRevenueModal(\''+(lastRev&&lastRev.id?lastRev.id:'')+'\',\''+s.id+'\','+yr+','+mo+')"><span class="badge '+({신규:'bg-blue',재원:'bg-green',휴원:'bg-gold',퇴원:'bg-red'}[getStudentStatusAtMonth(s,yr,mo)]||'bg-gray')+'" style="font-size:9px;padding:1px 6px;vertical-align:middle;margin-right:3px">'+(getStudentStatusAtMonth(s,yr,mo)||'퇴원')+'</span>'+s.name
-      +'<button data-sid="'+s.id+'" onclick="event.stopPropagation();openStudentModal(this.dataset.sid,{yr:'+yr+',mo:'+mo+'})" style="background:none;border:none;cursor:pointer;font-size:13px;padding:0 0 0 4px;vertical-align:middle" title="학생 정보 보기" aria-label="학생 정보 보기">👤</button></td>'
+      +'<button data-sid="'+s.id+'" onclick="event.stopPropagation();openStudentModal(this.dataset.sid,{yr:'+yr+',mo:'+mo+'})" style="background:none;border:none;cursor:pointer;font-size:13px;padding:0 0 0 4px;vertical-align:middle" title="학생 정보 보기" aria-label="학생 정보 보기">👤</button>'+_arrearsBtn(s,getArrears(s,yr,mo),yr,mo)+'</td>'
       +'<td style="'+c+'">'+( s.grade||'-')+'</td>'
       +'<td style="'+c+'">'+rawLevel+'</td>'
       +'<td style="'+c+';font-weight:600"><span style="cursor:pointer;color:'+(isManual?'var(--blue)':'inherit')+'" onmousedown="_editingExpected=true" onclick="event.stopPropagation();editExpectedAmt(this.parentElement,\''+s.id+'\','+yr+','+mo+','+dispExpected+')">'+(_ps.missing?'<span style="color:#dc2626;font-weight:700">기준 없음</span>':(dispExpected>0?dispExpected.toLocaleString()+'원':'-'))+'</span>'+(_ps.missing?_feeWarnBtn(s.id,yr,mo,'#dc2626'):_ps.noBook?_feeWarnBtn(s.id,yr,mo,'#ea580c'):'')+_billBtn(s,_ps,yr,mo)
@@ -18818,6 +18881,7 @@ function renderRevMonthly(yr,mo){
   }).length;
   var unpaidCntEl=$('rev-unpaid-cnt');if(unpaidCntEl)unpaidCntEl.textContent='· '+unpaidCnt+'명';
   var unpaidValEl=$('rev-unpaid-val');if(unpaidValEl)unpaidValEl.textContent=totalUnpaid.toLocaleString()+'원';
+  var miniUn=$('rev-mini-unpaid');if(miniUn)miniUn.textContent=totalUnpaid.toLocaleString()+'원 ('+unpaidCnt+'명)';
   var rateEl=$('rev-rate-val');
   if(rateEl&&preExpectedTotal>0)rateEl.textContent=Math.round(totalPaid/preExpectedTotal*100)+'%';
   requestAnimationFrame(function(){
@@ -21880,7 +21944,11 @@ function renderRevExpense(yr,mo){
   var curNetEstColor=curNetEst>=0?'var(--mint)':'var(--red)';var curNetColor=curNet>=0?'var(--mint)':'var(--red)';
   var rv='font-size:17px;font-weight:800';var rl='font-size:11px;color:var(--txt3);margin-top:2px';
   function sumRow(label,val,color){return '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border)"><span style="font-size:13px;font-weight:600">'+label+'</span><span style="'+rv+';color:'+color+'">'+val.toLocaleString()+'원</span></div>';}
-  el.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">'
+  el.innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;margin-bottom:10px">'+_dashBtn('exp')
+    +'<span>수입 <b style="color:var(--mint)">'+totalRev.toLocaleString()+'원</b></span><span>지출 <b style="color:var(--red)">'+totalExp.toLocaleString()+'원</b></span>'
+    +'<span>순수익 <b style="color:'+curNetColor+'">'+curNet.toLocaleString()+'원</b></span></div>'
+    +'<div id="exp-dash" style="display:'+(_dashOpen('exp')?'':'none')+'">'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">'
     +'<div class="rev-sum-card" style="padding:14px 16px"><div style="font-size:13px;font-weight:800;color:var(--navy);margin-bottom:8px;border-bottom:2px solid var(--navy);padding-bottom:5px">📊 당월 예상</div>'
     +sumRow('수입',estRevMonth,'var(--blue)')
     +sumRow('지출',totalExp,'#e67e22')
@@ -21894,7 +21962,7 @@ function renderRevExpense(yr,mo){
     +'<div class="rev-sum-card" style="border-style:dashed;padding:10px"><div style="font-size:15px;font-weight:700;color:var(--blue)">'+estRev.toLocaleString()+'원</div><div style="font-size:11px;font-weight:600;color:var(--txt3);margin-top:2px">전월 수입</div></div>'
     +'<div class="rev-sum-card" style="border-style:dashed;padding:10px"><div style="font-size:15px;font-weight:700;color:var(--red)">'+estExp.toLocaleString()+'원</div><div style="font-size:11px;font-weight:600;color:var(--txt3);margin-top:2px">전월 지출</div></div>'
     +'<div class="rev-sum-card" style="border-style:dashed;padding:10px"><div style="font-size:15px;font-weight:700;color:'+estColor+'">'+estNet.toLocaleString()+'원</div><div style="font-size:11px;font-weight:600;color:var(--txt3);margin-top:2px">전월 순이익</div></div>'
-    +'</div>'
+    +'</div></div>'
     +'<div class="expense-section"><h4>📊 카테고리별 지출 &nbsp;&nbsp;<button class="btn btn-green btn-xs" onclick="openExpenseModal()">+ 추가</button></h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">'+catGroupsHTML+'</div></div><div class="expense-section"><h4>📝 지출 상세</h4>'+listHTML+'</div>';
 }
 async function openExpenseModal(id){var e=id?expenses.find(function(x){return x.id===id;}):null;$('exp-id').value=id||'';$('exp-override-of').value='';$('exp-del-wrap').style.display=id?'block':'none';var selYr=parseInt($('exp-year')?.value)||parseInt($('rev-year')?.value)||new Date().getFullYear();var selMo=parseInt($('exp-month')?.value)||parseInt($('rev-month')?.value)||new Date().getMonth()+1;$('exp-date').value=e?.originalDate||e?.date||selYr+'-'+String(selMo).padStart(2,'0')+'-01';$('exp-category').value=e?.category||'학원 임대료';$('exp-name').value=e?.name||'';$('exp-amount').value=e?.amount||'';$('exp-method').value=e?.method||'계좌이체';$('exp-memo').value=e?.memo||'';$('exp-installment').value=e?.installment||'1';$('modal-expense').style.display='flex';}
