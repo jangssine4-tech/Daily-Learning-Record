@@ -2225,7 +2225,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1223-j";
+var APP_BUILD="1223-m";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -18176,7 +18176,7 @@ function switchSummaryTab(tab){currentSummaryTab=tab;_fillAccYears($('rev-year')
   }
   if(tab==='staff'){switchStaffSub('staff');loadUsers().then(async function(){renderStaffArea();});}
   renderSummaryView();}
-function renderSummaryView(){_fillAccYears($('rev-year'));var yr=parseInt($('rev-year').value)||new Date().getFullYear();var mo=parseInt($('rev-month').value)||new Date().getMonth()+1;if(currentSummaryTab==='summary')renderRevSummary(yr);else if(currentSummaryTab==='monthly')renderRevMonthly(yr,mo);else if(currentSummaryTab==='expense'){var eyr=parseInt($('exp-year')?.value)||yr;var emo=parseInt($('exp-month')?.value)||mo;renderRevExpense(eyr,emo);}else if(currentSummaryTab==='staff'){loadUsers().then(async function(){renderStaffArea();});}else if(currentSummaryTab==='tax'){renderTaxArea(yr);}}
+function renderSummaryView(){if(!users.length&&currentUser&&!window._usersTried){window._usersTried=true;loadUsers().then(renderSummaryView).catch(function(){});}_fillAccYears($('rev-year'));var yr=parseInt($('rev-year').value)||new Date().getFullYear();var mo=parseInt($('rev-month').value)||new Date().getMonth()+1;if(currentSummaryTab==='summary')renderRevSummary(yr);else if(currentSummaryTab==='monthly')renderRevMonthly(yr,mo);else if(currentSummaryTab==='expense'){var eyr=parseInt($('exp-year')?.value)||yr;var emo=parseInt($('exp-month')?.value)||mo;renderRevExpense(eyr,emo);}else if(currentSummaryTab==='staff'){loadUsers().then(async function(){renderStaffArea();});}else if(currentSummaryTab==='tax'){renderTaxArea(yr);}}
 
 function getTuitionByMonthlyHours(baseFee, monthlyHours, tuitionItem){
   // 주N회 직접 조회 방식
@@ -18572,52 +18572,7 @@ function doPrintRev(yr,mo,overlay){
   if(overlay)overlay.remove();
   setTimeout(function(){window.print();setTimeout(function(){var pa=document.getElementById('print-area');if(pa)pa.remove();},500);},200);
 }
-function calcMonthExpTotal(yr,mo){
-  // Replicate exact same logic as renderRevExpense totalExp
-  var list=expenses.filter(function(e){if(e.revYear&&e.revMonth)return e.revYear===yr&&e.revMonth===mo;var d=new Date(e.date||e.createdAt);return d.getFullYear()===yr&&d.getMonth()===mo-1;});
-  var allCats=['학원 임대료','복사기 임대료','정수기 임대료','세무 기장료','카드 단말기','인건비','학원 관리비','교재비','물품 구입비','카드 수수료','홍보비-블로그 광고','홍보비-당근마켓 광고','홍보비-인스타 광고','홍보비-콘텐츠 제작','홍보비','차량 유지비','통신비','세금-원천 소득세','세금-원천 지방 소득세','세금-종합 소득세','세금-자동차세','세금-지방교육세','세금-등록 면허세','대출','기타','보험료-국민연금','보험료-건강보험','보험료-노란우산 공제','보험료-롯데 손해보험','보험료-KB 손해보험','보험료-메리츠','카드-농협 BC카드','카드-현대카드','카드','아파트-임대료','아파트-관리비','아파트-대출 원리금 상환'];
-  var fixedC=['학원 임대료','복사기 임대료','정수기 임대료','세무 기장료','카드 단말기','보험료-국민연금','보험료-건강보험','보험료-노란우산 공제','보험료-롯데 손해보험','보험료-KB 손해보험','보험료-메리츠'];
-  var pmo=mo-1,pyr=yr;if(pmo<1){pmo=12;pyr--;}
-  var tl=users.filter(function(u){return u.role==='teacher';});
-  // Auto 인건비+세금 (전월분) - same check as renderRevExpense (autoFromLedger)
-  if(!list.some(function(e2){return e2.category==='인건비'&&e2.autoFromLedger;})){
-    tl.forEach(function(u2){
-      var pp=calcStaffPay(u2,pyr,pmo);var bt=pp.biz,rt=pp.res,nt=pp.net;
-      if(nt>0)list.push({category:'인건비',amount:nt,autoFromLedger:true});
-      if(bt>0)list.push({category:'세금-원천 소득세',amount:bt,autoFromLedger:true});
-      if(rt>0)list.push({category:'세금-원천 지방 소득세',amount:rt,autoFromLedger:true});
-    });
-  }
-  // Auto 교재비
-  if(!list.some(function(e2){return e2.category==='교재비'&&e2.autoFromLedger;})){
-    var rc=calcExpectedRevenue(yr,mo);if(rc.totalTextbook>0)list.push({category:'교재비',amount:rc.totalTextbook,autoFromLedger:true});
-  }
-  // Auto 카드수수료
-  if(!list.some(function(e2){return e2.category==='카드 수수료'&&e2.autoFromLedger;})){
-    var cRevs=revenues.filter(function(r2){if(r2.isManualMeta||r2.extraType)return false;if(r2.revYear&&r2.revMonth)return r2.revYear===yr&&r2.revMonth===mo;return false;}).filter(function(r2){return r2.method==='카드'||r2.method==='결제 선생'||r2.method==='지역화폐';});
-    var cf=Math.round(cRevs.reduce(function(s2,r2){return s2+(parseInt(r2.amount)||0);},0)*0.008);
-    if(cf>0)list.push({category:'카드 수수료',amount:cf,autoFromLedger:true});
-  }
-  // Auto 고정비 전월 복사 (2026년 5월 이후부터)
-  var autoFixedEnabled2=(yr>2026||(yr===2026&&mo>5));
-  if(autoFixedEnabled2){
-    fixedC.forEach(function(fc){
-      if(!list.some(function(e2){return e2.category===fc&&!e2.autoFromPrevMonth;})){
-        var sY=yr,sM=mo,prev=[],maxLook=24;
-        while(maxLook-->0){
-          sM--;if(sM<1){sM=12;sY--;}
-          if(sY<2026||(sY===2026&&sM<5))break;
-          prev=expenses.filter(function(e2){if(e2.revYear&&e2.revMonth)return e2.revYear===sY&&e2.revMonth===sM;var d2=new Date(e2.date||e2.createdAt);return d2.getFullYear()===sY&&d2.getMonth()===sM-1;}).filter(function(e2){return e2.category===fc&&!e2.autoFromPrevMonth;});
-          if(prev.length)break;
-        }
-        prev.forEach(function(pe){list.push({category:fc,amount:parseInt(pe.amount)||0,autoFromPrevMonth:true,autoFromLedger:true});});
-      }
-    });
-  }
-  // Sum ONLY allCats categories
-  var ct={};allCats.forEach(function(cat){ct[cat]=list.filter(function(e2){return e2.category===cat;}).reduce(function(s,e2){return s+(parseInt(e2.amount)||0);},0);});
-  return Object.values(ct).reduce(function(s,v){return s+v;},0);
-}
+function calcMonthExpTotal(yr,mo){return getMonthExp(yr,mo).total;}
 function calcExpectedRevenue(yr,mo){
   var list=revenues.filter(function(r){if(r.isManualMeta)return false;if(r.revYear&&r.revMonth)return r.revYear===yr&&r.revMonth===mo;var d=new Date(r.paidDate);return d.getFullYear()===yr&&d.getMonth()===mo-1;});
   var activeStudents=students.filter(function(s){if(isTestStudent(s))return false;var st=getStudentStatusAtMonth(s,yr,mo);if(st!=='재원'&&st!=='신규')return false;var _sd=getStudentEffectiveStartDate(s);if(_sd){var ed=new Date(_sd);if(ed.getFullYear()>yr||(ed.getFullYear()===yr&&ed.getMonth()+1>mo))return false;}return true;});
@@ -19529,7 +19484,8 @@ function editExpectedAmt(td,studentId,yr,mo,current){
       // 값이 바뀌지 않았으면 원래 표시로 복원
       renderRevMonthly(yr,mo);
     }else{
-      saveExpectedAmt(studentId,newVal,yr,mo);
+      saveExpectedAmt(studentId,newVal,yr,mo).then(function(){toast('✅ 납부예정액 저장됨');})
+        .catch(function(e){toast('❌ 저장 실패: '+e.message);renderRevMonthly(yr,mo);});
     }
   };
 }
@@ -19540,9 +19496,17 @@ async function editMonthlyHours(td,studentId,yr,mo,current){
   td.innerHTML='<input type="number" step="0.5" style="width:50px;font-size:11px;padding:2px 4px;border:1px solid var(--blue);border-radius:4px" value="'+current+'" onclick="event.stopPropagation()" onblur="saveMonthlyHours(\''+studentId+'\',this.value,'+yr+','+mo+')" onkeydown="if(event.key===\'Enter\')this.blur()">';
   td.querySelector('input').focus();
 }
+// 1223-l: 화면이 읽는 것과 같은 순서(납부일이 늦은 것 먼저)로 그 달 수납 기록을 골라요
+function _monthRevs(studentId,yr,mo){
+  return revenues.filter(function(r){
+    if(r.studentId!==studentId||r.isManualMeta||r.extraType)return false;
+    if(r.revYear&&r.revMonth)return r.revYear===yr&&r.revMonth===mo;
+    var d=new Date(r.paidDate);return d.getFullYear()===yr&&d.getMonth()===mo-1;
+  }).sort(function(a,b){return String(b.paidDate||'')>String(a.paidDate||'')?1:-1;});
+}
 async function saveMonthlyHours(studentId,val,yr,mo){
   var amt=parseFloat(val)||0;
-  var existing=revenues.find(function(r){return r.studentId===studentId&&!r.isManualMeta&&!r.extraType&&r.revYear===yr&&r.revMonth===mo;});
+  var sRevs=_monthRevs(studentId,yr,mo),existing=sRevs[0];
   if(existing){
     await db.collection('revenues').doc(existing.id).update({manualMonthlyHours:amt,updatedAt:new Date().toISOString()});
     var idx=revenues.findIndex(function(r){return r.id===existing.id;});if(idx>=0)revenues[idx].manualMonthlyHours=amt;
@@ -19555,8 +19519,11 @@ async function saveMonthlyHours(studentId,val,yr,mo){
 }
 async function saveExpectedAmt(studentId,val,yr,mo){
   var amt=parseInt(val)||0;
-  var existing=revenues.find(function(r){return r.studentId===studentId&&!r.isManualMeta&&!r.extraType&&r.revYear===yr&&r.revMonth===mo;});
+  var sRevs=_monthRevs(studentId,yr,mo),existing=sRevs[0];
   if(existing){
+    for(var k=1;k<sRevs.length;k++){   // 다른 기록에 남은 옛 금액은 지워요
+      if(sRevs[k].manualExpected!=null){await db.collection('revenues').doc(sRevs[k].id).update({manualExpected:null});sRevs[k].manualExpected=null;}
+    }
     await db.collection('revenues').doc(existing.id).update({manualExpected:amt,updatedAt:new Date().toISOString()});
     var idx=revenues.findIndex(function(r){return r.id===existing.id;});if(idx>=0)revenues[idx].manualExpected=amt;
   } else {
@@ -21761,21 +21728,19 @@ function _renderPayrollImg(cardHTML,name,yr,mo){
 }
 
 // ══ EXPENSE ══
-function renderRevExpense(yr,mo){
-  var el=$('rev-expense-area');if(!el)return;
+// ── 1223-m: 한 달 지출 = 저장한 기록 + 자동 계산 항목. 지출 화면·요약·종소세가 모두 이 계산을 써요 ──
+var EXP_CAT_GROUPS={
+  '학원 운영비':{
+    '고정비':['학원 임대료','복사기 임대료','정수기 임대료','세무 기장료','카드 단말기'],
+    '변동비':['인건비','학원 관리비','교재비','물품 구입비','카드 수수료','홍보비-블로그 광고','홍보비-당근마켓 광고','홍보비-인스타 광고','홍보비-콘텐츠 제작','홍보비','차량 유지비','통신비','세금-원천 소득세','세금-원천 지방 소득세','세금-종합 소득세','세금-자동차세','세금-지방교육세','세금-등록 면허세','대출','기타']
+  },
+  '개인 지출':{
+    '고정비':['보험료-국민연금','보험료-건강보험','보험료-노란우산 공제','보험료-롯데 손해보험','보험료-KB 손해보험','보험료-메리츠'],
+    '변동비':['카드-농협 BC카드','카드-현대카드','카드','아파트-임대료','아파트-관리비','아파트-대출 원리금 상환']
+  }
+};
+function getMonthExp(yr,mo){
   var list=expenses.filter(function(e){if(e.revYear&&e.revMonth)return e.revYear===yr&&e.revMonth===mo;var d=new Date(e.date||e.createdAt);return d.getFullYear()===yr&&d.getMonth()===mo-1;});
-  var catGroups={
-    '학원 운영비':{
-      '고정비':['학원 임대료','복사기 임대료','정수기 임대료','세무 기장료','카드 단말기'],
-      '변동비':['인건비','학원 관리비','교재비','물품 구입비','카드 수수료','홍보비-블로그 광고','홍보비-당근마켓 광고','홍보비-인스타 광고','홍보비-콘텐츠 제작','홍보비','차량 유지비','통신비','세금-원천 소득세','세금-원천 지방 소득세','세금-종합 소득세','세금-자동차세','세금-지방교육세','세금-등록 면허세','대출','기타']
-    },
-    '개인 지출':{
-      '고정비':['보험료-국민연금','보험료-건강보험','보험료-노란우산 공제','보험료-롯데 손해보험','보험료-KB 손해보험','보험료-메리츠'],
-      '변동비':['카드-농협 BC카드','카드-현대카드','카드','아파트-임대료','아파트-관리비','아파트-대출 원리금 상환']
-    }
-  };
-  var parentDisplayNames={'세금':'세금 & 공과금','대출':'대출','보험료':'보험료','카드':'카드','아파트':'아파트','홍보비':'마케팅 비용'};
-  var allCats=[];Object.values(catGroups).forEach(function(grp){Object.values(grp).forEach(function(cats){allCats=allCats.concat(cats);});});
   var revCalc=calcExpectedRevenue(yr,mo);
   // ── Auto-populate 인건비 from freelancer ledger (전월 - 당월 인건비는 다음달 10일 지급) ──
   var teacherList=users.filter(function(u){return u.role==='teacher';});
@@ -21827,7 +21792,7 @@ function renderRevExpense(yr,mo){
     if(autoCardFee>0&&!cfOverridden) list.push({id:'auto_cardfee',category:'카드 수수료',name:'카드 수수료 0.8% (자동 계산)',amount:autoCardFee,date:'',autoFromLedger:true,method:'-',autoKey:cfKey});
   }
   // ── Auto: 고정비 전월 복사 (2026년 5월 이후부터) ──
-  var fixedCats=catGroups['학원 운영비']['고정비'].concat(catGroups['개인 지출']['고정비']);
+  var fixedCats=EXP_CAT_GROUPS['학원 운영비']['고정비'].concat(EXP_CAT_GROUPS['개인 지출']['고정비']);
   var autoFixedEnabled=(yr>2026||(yr===2026&&mo>5));
   if(autoFixedEnabled){
     fixedCats.forEach(function(fcat){
@@ -21852,6 +21817,17 @@ function renderRevExpense(yr,mo){
       }
     });
   }
+  var cats=[];Object.values(EXP_CAT_GROUPS).forEach(function(grp){Object.values(grp).forEach(function(c){cats=cats.concat(c);});});
+  var total=list.reduce(function(s,e){return cats.indexOf(e.category)>=0?s+(parseInt(e.amount)||0):s;},0);
+  return{list:list,total:total,revCalc:revCalc};
+}
+function renderRevExpense(yr,mo){
+  var el=$('rev-expense-area');if(!el)return;
+  var list=expenses.filter(function(e){if(e.revYear&&e.revMonth)return e.revYear===yr&&e.revMonth===mo;var d=new Date(e.date||e.createdAt);return d.getFullYear()===yr&&d.getMonth()===mo-1;});
+  var catGroups=EXP_CAT_GROUPS;
+  var parentDisplayNames={'세금':'세금 & 공과금','대출':'대출','보험료':'보험료','카드':'카드','아파트':'아파트','홍보비':'마케팅 비용'};
+  var allCats=[];Object.values(catGroups).forEach(function(grp){Object.values(grp).forEach(function(cats){allCats=allCats.concat(cats);});});
+  var exp=getMonthExp(yr,mo);list=exp.list;var revCalc=exp.revCalc;
   // ── catTotals ──
   var catTotals={};allCats.forEach(function(cat){catTotals[cat]=list.filter(function(e2){return e2.category===cat;}).reduce(function(s,e2){return s+(parseInt(e2.amount)||0);},0);});
   var totalExp=Object.values(catTotals).reduce(function(s,v){return s+v;},0);
@@ -22039,12 +22015,41 @@ await loadExpenses();renderSummaryView();closeM('expense');loading(false);toast(
 async function deleteExpense(id){var _cm=await showConfirm('삭제?',true);if(!_cm)return;loading(true);await db.collection('expenses').doc(id).delete();await loadExpenses();renderSummaryView();loading(false);saveCacheDebounced();toast('🗑 삭제됨');}
 async function deleteExpenseFromModal(){var id=$('exp-id').value;if(!id)return;var _cm=await showConfirm('삭제?',true);if(!_cm)return;loading(true);await db.collection('expenses').doc(id).delete();await loadExpenses();renderSummaryView();closeM('expense');loading(false);saveCacheDebounced();toast('🗑 삭제됨');}
 
+// ── 1223-k: 월별 수입·지출 막대 + 순수익 선 (아래 표와 같은 숫자) ──
+function _summaryChart(monthData,shown){
+  var idx=monthData.map(function(d,i){return i;}).filter(shown);
+  if(!idx.length)return '';
+  var vals=[0];idx.forEach(function(i){var d=monthData[i];vals.push(d.totalRev,d.totalExp,d.net);});
+  var max=Math.max.apply(null,vals),min=Math.min.apply(null,vals);if(max===min)max=1;
+  var W=840,L=64,T=10,H=200,step=(W-L)/12;
+  var Y=function(v){return T+H-(v-min)/(max-min)*H;},man=function(v){return Math.round(v/10000).toLocaleString()+'만';};
+  var svg='';
+  var ticks=[max,max/2,0];if(min<0)ticks.push(min);
+  ticks.forEach(function(v){svg+='<line x1="'+L+'" x2="'+W+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--border)"/><text x="'+(L-8)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="11" fill="var(--txt3)">'+man(v)+'</text>';});
+  var bar=function(x,v,color,label){return '<rect x="'+x+'" y="'+Math.min(Y(v),Y(0))+'" width="20" height="'+Math.abs(Y(v)-Y(0))+'" rx="2" fill="'+color+'"><title>'+label+' '+v.toLocaleString()+'원</title></rect>';};
+  var pts=[];
+  for(var i=0;i<12;i++){
+    var cx=L+step*i+step/2;
+    svg+='<text x="'+cx+'" y="'+(T+H+18)+'" text-anchor="middle" font-size="11" fill="var(--txt3)">'+(i+1)+'월</text>';
+    if(idx.indexOf(i)<0)continue;
+    var d=monthData[i];
+    svg+=bar(cx-22,d.totalRev,'var(--mint)',(i+1)+'월 수입')+bar(cx+2,d.totalExp,'#f0997b',(i+1)+'월 지출');
+    svg+='<text x="'+cx+'" y="'+(T+H+34)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+(d.net<0?'var(--red)':'var(--navy)')+'">'+man(d.net)+'</text>';
+    pts.push({x:cx,y:Y(d.net),v:d.net,m:i+1});
+  }
+  svg+='<polyline fill="none" stroke="var(--navy)" stroke-width="2.5" points="'+pts.map(function(p){return p.x+','+p.y;}).join(' ')+'"/>';
+  pts.forEach(function(p){svg+='<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="var(--navy)"><title>'+p.m+'월 순수익 '+p.v.toLocaleString()+'원</title></circle>';});
+  var dot=function(c,t){return '<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><i style="width:10px;height:10px;border-radius:2px;background:'+c+'"></i>'+t+'</span>';};
+  return '<div style="margin-bottom:10px;font-size:12px">'+dot('var(--mint)','수입')+dot('#f0997b','지출')+dot('var(--navy)','순수익(선·월 아래 숫자)')+'</div>'
+    +'<div style="overflow-x:auto;margin-bottom:14px"><svg viewBox="0 0 '+W+' '+(T+H+42)+'" style="width:100%;min-width:640px;display:block" role="img" aria-label="월별 수입, 지출, 순수익 그래프">'+svg+'</svg></div>';
+}
+
 // ══ SUMMARY ══
 function renderRevSummary(yr){
   var el=$('rev-summary-area');if(!el)return;
   var months=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
   var curMoNow=new Date().getMonth();var curYrNow=new Date().getFullYear();
-  var monthData=months.map(function(m,i){var mo=i+1;var revs=revenues.filter(function(r2){if(r2.isManualMeta)return false;if(r2.revYear&&r2.revMonth)return r2.revYear===yr&&r2.revMonth===mo;var d=new Date(r2.paidDate);return d.getFullYear()===yr&&d.getMonth()+1===mo;});var exps=expenses.filter(function(e2){if(e2.revYear&&e2.revMonth)return e2.revYear===yr&&e2.revMonth===mo;var d=new Date(e2.date||e2.createdAt);return d.getFullYear()===yr&&d.getMonth()+1===mo;});var totalRev=revs.reduce(function(s,r2){return s+(parseInt(r2.amount)||0);},0);var totalExp=exps.reduce(function(s,e2){return s+(parseInt(e2.amount)||0);},0);return{mo:mo,totalRev:totalRev,totalExp:totalExp,net:totalRev-totalExp,hasData:revs.length>0||exps.length>0};});
+  var monthData=months.map(function(m,i){var mo=i+1;var revs=revenues.filter(function(r2){if(r2.isManualMeta)return false;if(r2.revYear&&r2.revMonth)return r2.revYear===yr&&r2.revMonth===mo;var d=new Date(r2.paidDate);return d.getFullYear()===yr&&d.getMonth()+1===mo;});var exps=expenses.filter(function(e2){if(e2.revYear&&e2.revMonth)return e2.revYear===yr&&e2.revMonth===mo;var d=new Date(e2.date||e2.createdAt);return d.getFullYear()===yr&&d.getMonth()+1===mo;});var totalRev=revs.reduce(function(s,r2){return s+(parseInt(r2.amount)||0);},0);var _now=new Date(),_past=yr<_now.getFullYear()||(yr===_now.getFullYear()&&mo<=_now.getMonth()+1);var totalExp=(_past&&(revs.length||exps.length))?getMonthExp(yr,mo).total:0;return{mo:mo,totalRev:totalRev,totalExp:totalExp,net:totalRev-totalExp,hasData:revs.length>0||exps.length>0};});
   var isFuture=function(i){return(yr>curYrNow)||(yr===curYrNow&&i>curMoNow);};var hasD=function(i){return monthData[i].hasData;};
   var cellR=function(i,val,style){if(isFuture(i)||!hasD(i))return'<td></td>';return'<td style="text-align:center;'+(style||'')+'">'+val+'</td>';};
   var mTHR=months.map(function(m){return'<th style="text-align:center;min-width:52px">'+m+'</th>';}).join('');
@@ -22059,12 +22064,19 @@ function renderRevSummary(yr){
     +'<tr style="background:var(--surface2)"><td style="font-weight:700">순수익</td>'+monthData.map(function(d,i){return cellR(i,d.net.toLocaleString()+'원',d.net>=0?'color:var(--mint);font-weight:700':'color:var(--red);font-weight:700');}).join('')+'</tr>'
     +'<tr style="background:#e8f4fd;border-top:2px solid var(--navy)"><td style="font-weight:700;color:#1e3a8a;border-top:2px solid var(--navy)">수강료 누적</td>'+monthData.map(function(d,i){if(isFuture(i)||!hasD(i))return'<td style="border-top:2px solid var(--navy)"></td>';return'<td style="border-top:2px solid var(--navy);text-align:center;color:#1e3a8a;font-weight:700;font-size:11px">'+cumRevArr2[i].toLocaleString()+'원</td>';}).join('')+'</tr>'
     +'<tr style="background:#e8f4fd"><td style="font-weight:700;color:#1e3a8a">순익 누적</td>'+monthData.map(function(d,i){if(isFuture(i)||!hasD(i))return'<td></td>';var cv=cumNetArr[i];return'<td style="text-align:center;font-weight:700;font-size:11px;color:'+(cv>=0?'#1e3a8a':'var(--red)')+'">'+cv.toLocaleString()+'원</td>';}).join('')+'</tr>';
-  el.innerHTML='<div class="expense-section"><h4>💰 매출 현황 ('+yr+'년)</h4><div style="overflow-x:auto"><table class="rev-tbl" style="min-width:800px"><thead><tr><th>항목</th>'+mTHR+'</tr></thead><tbody>'+revRowsHTML+'</tbody></table></div></div>';
+  el.innerHTML='<div class="expense-section"><h4>💰 매출 현황 ('+yr+'년)</h4>'+_summaryChart(monthData,function(i){return !isFuture(i)&&hasD(i);})+'<div style="overflow-x:auto"><table class="rev-tbl" style="min-width:800px"><thead><tr><th>항목</th>'+mTHR+'</tr></thead><tbody>'+revRowsHTML+'</tbody></table></div></div>';
 }
 function renderTaxArea(yr){
   var el=$('tax-area');if(!el)return;
   var totalRev=revenues.filter(function(r){if(r.isManualMeta)return false;var ry=r.revYear||new Date(r.paidDate).getFullYear();return ry===yr;}).reduce(function(s,r){return s+(parseInt(r.amount)||0);},0);
-  var totalExp=expenses.filter(function(e){var ey=e.revYear||new Date(e.date||e.createdAt).getFullYear();return ey===yr;}).reduce(function(s,e){return s+(parseInt(e.amount)||0);},0);
+  // 1223-m: 이번 달까지는 자동 계산 항목 포함, 앞으로의 달은 저장된 지출(할부 등)만
+  var totalExp=0,_now=new Date();
+  for(var _m=1;_m<=12;_m++){
+    var _rec=expenses.filter(function(e){if(e.revYear&&e.revMonth)return e.revYear===yr&&e.revMonth===_m;var d=new Date(e.date||e.createdAt);return d.getFullYear()===yr&&d.getMonth()+1===_m;});
+    var _past=yr<_now.getFullYear()||(yr===_now.getFullYear()&&_m<=_now.getMonth()+1);
+    var _hasRev=revenues.some(function(r){return !r.isManualMeta&&r.revYear===yr&&r.revMonth===_m;});
+    totalExp+=(_past&&(_rec.length||_hasRev))?getMonthExp(yr,_m).total:_rec.reduce(function(s,e){return s+(parseInt(e.amount)||0);},0);
+  }
   var netIncome=totalRev-totalExp;
   // 종합소득세 간이 계산 (단순경비율 기준)
   var simpleExpRate=64.1; // 학원 단순경비율 (교육서비스업)
@@ -22086,7 +22098,7 @@ function renderTaxArea(yr){
   var localTax1=Math.round(estTax1*0.1);
   var localTax2=Math.round(estTax2*0.1);
   el.innerHTML='<div style="padding:14px"><div style="font-size:16px;font-weight:800;color:var(--navy);margin-bottom:14px">🧾 '+yr+'년 종합소득세 예상</div>'
-    +'<div style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:12px">총 경비에는 저장된 지출 기록만 들어가요. 월별 지출 화면의 자동 계산 항목(인건비·원천세·교재비·카드 수수료·이월 고정비)은 빠져 있을 수 있어요.</div>'
+    +'<div style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:12px">총 경비는 월별 지출 화면과 같은 기준이라 자동 계산 금액(인건비·원천세·교재비·카드 수수료·이월 고정비)이 들어가요. 개인 지출 항목도 포함되니, 신고할 경비는 세무 기장 자료와 맞춰 보세요.</div>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">'
     +'<div class="rev-sum-card"><div class="rev-sum-val" style="color:var(--mint)">'+totalRev.toLocaleString()+'원</div><div class="rev-sum-lbl">총 수입</div></div>'
     +'<div class="rev-sum-card"><div class="rev-sum-val" style="color:#dc2626">'+totalExp.toLocaleString()+'원</div><div class="rev-sum-lbl">총 경비(지출)</div></div>'
