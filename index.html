@@ -2225,7 +2225,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1223-i";
+var APP_BUILD="1223-j";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -6849,6 +6849,16 @@ function initYearSelects(which){
   var yrEl=$(yrId);var moEl=$(moId);
   if(yrEl&&!yrEl.value){yrEl.innerHTML='';for(var y=yr-1;y<=yr+1;y++)yrEl.innerHTML+='<option value="'+y+'"'+(y===yr?' selected':'')+'>'+y+'년</option>';}
   if(moEl&&!moEl.value){moEl.innerHTML='';for(var m=1;m<=12;m++)moEl.innerHTML+='<option value="'+m+'"'+(m===new Date().getMonth()+1?' selected':'')+'>'+m+'월</option>';}
+}
+
+// ── 1223-j: 회계 연도 목록 — 2026년부터 '올해+1년'까지 해가 바뀌면 자동으로 늘어나요 ──
+var ACC_FIRST_YEAR=2026;
+function _fillAccYears(el){
+  if(!el)return;
+  var now=new Date().getFullYear(),first=Math.min(ACC_FIRST_YEAR,now),keep=parseInt(el.value);
+  var sel=(keep>=first&&keep<=now+1)?keep:now,html='';
+  for(var y=first;y<=now+1;y++)html+='<option value="'+y+'">'+y+'년</option>';
+  el.innerHTML=html;el.value=sel;
 }
 
 // OPTIMIZED goto - ensures populate only when needed
@@ -18148,25 +18158,25 @@ function _qualZoom(img){
   var im=document.createElement('img');im.src=img.src;im.style.cssText='max-width:100%;max-height:100%;border-radius:8px;background:#fff';
   o.appendChild(im);o.onclick=function(){o.remove();};document.body.appendChild(o);
 }
-function switchSummaryTab(tab){currentSummaryTab=tab;['summary','monthly','expense','staff','tax'].forEach(function(t){var btn=$('stab-'+t);if(btn)btn.classList.toggle('active',t===tab);});$('summary-panel').style.display=tab==='summary'?'':'none';$('monthly-panel').style.display=tab==='monthly'?'flex':'none';$('expense-panel').style.display=tab==='expense'?'':'none';$('staff-panel').style.display=tab==='staff'?'':'none';$('tax-panel').style.display=tab==='tax'?'':'none';
+function switchSummaryTab(tab){currentSummaryTab=tab;_fillAccYears($('rev-year'));if($('exp-year')&&$('exp-year').options.length)_fillAccYears($('exp-year'));['summary','monthly','expense','staff','tax'].forEach(function(t){var btn=$('stab-'+t);if(btn)btn.classList.toggle('active',t===tab);});$('summary-panel').style.display=tab==='summary'?'':'none';$('monthly-panel').style.display=tab==='monthly'?'flex':'none';$('expense-panel').style.display=tab==='expense'?'':'none';$('staff-panel').style.display=tab==='staff'?'':'none';$('tax-panel').style.display=tab==='tax'?'':'none';
   var addBtn=$('rev-add-btn');var expBtn=$('rev-expense-add-btn');
   var revYr=$('rev-year');var revMo=$('rev-month');var expYr=$('exp-year');var expMo=$('exp-month');
   if(addBtn)addBtn.style.display=tab==='monthly'?'':'none';
   var printBtn=$('rev-print-btn');if(printBtn)printBtn.style.display=tab==='monthly'?'':'none';
   if(expBtn)expBtn.style.display=tab==='expense'?'':'none';
   // Show/hide appropriate year/month selectors
-  if(revYr)revYr.style.display=(tab==='summary'||tab==='monthly'||tab==='staff')?'':'none';
+  if(revYr)revYr.style.display=(tab==='summary'||tab==='monthly'||tab==='staff'||tab==='tax')?'':'none';
   if(revMo)revMo.style.display=(tab==='monthly'||tab==='staff')?'':'none';
   if(expYr)expYr.style.display=tab==='expense'?'':'none';
   if(expMo)expMo.style.display=tab==='expense'?'':'none';
   // Initialize expense selectors if not done
   if(tab==='expense'&&expYr&&!expYr.options.length){
-    var curYr=new Date().getFullYear();for(var yy=curYr-2;yy<=curYr+1;yy++){var o=document.createElement('option');o.value=yy;o.textContent=yy+'년';expYr.appendChild(o);}expYr.value=curYr;
+    _fillAccYears(expYr);
     for(var mm=1;mm<=12;mm++){var o2=document.createElement('option');o2.value=mm;o2.textContent=mm+'월';expMo.appendChild(o2);}expMo.value=new Date().getMonth()+1;
   }
   if(tab==='staff'){switchStaffSub('staff');loadUsers().then(async function(){renderStaffArea();});}
   renderSummaryView();}
-function renderSummaryView(){var yr=parseInt($('rev-year').value)||new Date().getFullYear();var mo=parseInt($('rev-month').value)||new Date().getMonth()+1;if(currentSummaryTab==='summary')renderRevSummary(yr);else if(currentSummaryTab==='monthly')renderRevMonthly(yr,mo);else if(currentSummaryTab==='expense'){var eyr=parseInt($('exp-year')?.value)||yr;var emo=parseInt($('exp-month')?.value)||mo;renderRevExpense(eyr,emo);}else if(currentSummaryTab==='staff'){loadUsers().then(async function(){renderStaffArea();});}else if(currentSummaryTab==='tax'){renderTaxArea(yr);}}
+function renderSummaryView(){_fillAccYears($('rev-year'));var yr=parseInt($('rev-year').value)||new Date().getFullYear();var mo=parseInt($('rev-month').value)||new Date().getMonth()+1;if(currentSummaryTab==='summary')renderRevSummary(yr);else if(currentSummaryTab==='monthly')renderRevMonthly(yr,mo);else if(currentSummaryTab==='expense'){var eyr=parseInt($('exp-year')?.value)||yr;var emo=parseInt($('exp-month')?.value)||mo;renderRevExpense(eyr,emo);}else if(currentSummaryTab==='staff'){loadUsers().then(async function(){renderStaffArea();});}else if(currentSummaryTab==='tax'){renderTaxArea(yr);}}
 
 function getTuitionByMonthlyHours(baseFee, monthlyHours, tuitionItem){
   // 주N회 직접 조회 방식
@@ -22076,6 +22086,7 @@ function renderTaxArea(yr){
   var localTax1=Math.round(estTax1*0.1);
   var localTax2=Math.round(estTax2*0.1);
   el.innerHTML='<div style="padding:14px"><div style="font-size:16px;font-weight:800;color:var(--navy);margin-bottom:14px">🧾 '+yr+'년 종합소득세 예상</div>'
+    +'<div style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:12px">총 경비에는 저장된 지출 기록만 들어가요. 월별 지출 화면의 자동 계산 항목(인건비·원천세·교재비·카드 수수료·이월 고정비)은 빠져 있을 수 있어요.</div>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">'
     +'<div class="rev-sum-card"><div class="rev-sum-val" style="color:var(--mint)">'+totalRev.toLocaleString()+'원</div><div class="rev-sum-lbl">총 수입</div></div>'
     +'<div class="rev-sum-card"><div class="rev-sum-val" style="color:#dc2626">'+totalExp.toLocaleString()+'원</div><div class="rev-sum-lbl">총 경비(지출)</div></div>'
