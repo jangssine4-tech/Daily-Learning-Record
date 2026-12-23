@@ -1861,6 +1861,9 @@ function getStudentStatusAtMonth(s,yr,mo){
     else break;
   }
   var base=matched?matched.status:(s.status||'재원');
+  // 1223-d: 첫 상태 변경보다 앞선 달은 현재 상태(퇴원 등)를 거슬러 적용하지 않아요
+  if(!matched&&history.length) base='재원';
+  else if(!history.length&&base==='퇴원'&&s.quitDate&&target<String(s.quitDate).slice(0,7)) base='재원';
   if(base==='휴원'||base==='퇴원')return base;
   var startDate=getStudentEffectiveStartDate(s);
   if(startDate){
@@ -2222,7 +2225,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1223-c";
+var APP_BUILD="1223-f";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -14767,6 +14770,9 @@ async function saveStudent(){
       stHistory.sort(function(a,b){return a.ym<b.ym?-1:a.ym>b.ym?1:0;});
       data.statusHistory=stHistory;
     }
+    // 지난달 화면에서 저장해도 그 뒤에 기록된 상태(예: 11월 퇴원)가 현재 상태로 유지되게 해요
+    var _lastSt=(data.statusHistory||oldS?.statusHistory||[]).slice().sort(function(a,b){return a.ym<b.ym?-1:a.ym>b.ym?1:0;}).pop();
+    if(_lastSt&&_lastSt.ym>_effYm) data.status=_lastSt.status;
     // 시수(수업 시간) 히스토리: 본수업+특강 주당 시수 합계가 바뀌면 선택된 월부터 적용
     var _newTotalHours=(weeklyHours||0)+(specialWeeklyHours||0);
     var _oldHoursAtMo=oldS?(_ctx?getStudentWeeklyHours(oldS):getStudentWeeklyHoursAtMonth(oldS,_sYr,_sMo)):null;
@@ -18195,15 +18201,20 @@ function calcAutoFee(s,yr,mo,lastRev){
   var item=findRefItem(rawLevel,'tuition',grade,ym);
   var man=lastRev?lastRev.manualMonthlyHours:undefined;
   var hours=(man!==undefined&&man!==null&&man!=='')?parseFloat(man):getStudentMonthlyHoursAtMonth(s,yr,mo);
-  var tuition=0,textbook=0,missing='';
+  var tuition=0,textbook=0,missing='',noBook='';
   if(ym>=REF_STAGE_RULE_FROM){
-    if(!item) missing='교육비 기준표에 '+(rawLevel||'(단계 없음)')+' '+(getSchoolLevel(grade)||'')+' 행이 없어요';
+    var who=({'초등':'초등학생','중등':'중학생','고등':'고등학생'})[getSchoolLevel(grade)]||'이 학생';
+    if(!rawLevel) missing='학생 정보에 수업 단계가 비어 있어서 수업료를 계산할 수 없어요';
+    else if(!item) missing=who+'이 「'+rawLevel+'」 수업을 들을 때의 수업료가 교육비 기준표에 아직 없어요';
     else{
       var wd=Math.round(hours/4);
       var col=(wd<=3||hours<=8)?'feeW3':wd===4?'feeW4':wd===5?'feeW5':'feeW6';
       tuition=parseInt(item[col])||0;
-      if(!tuition) missing='교육비 기준표의 '+item.level+' 행에 주 '+col.slice(4)+'회 금액이 비어 있어요';
-      else if(TEXTBOOK_INCLUDED.indexOf((item.level||'').trim())<0) textbook=parseInt(item.textbookFeeRef)||0;
+      if(!tuition) missing='교육비 기준표에서 「'+(item.stage||'')+' '+item.level+'」의 주 '+col.slice(4)+'회 수업료 칸이 비어 있어요';
+      else if(TEXTBOOK_INCLUDED.indexOf((item.level||'').trim())<0){
+        textbook=parseInt(item.textbookFeeRef)||0;
+        if(!textbook) noBook='교육비 기준표에서 「'+(item.stage||'')+' '+item.level+'」의 교재비 칸이 비어 있어서, 교재비를 빼고 계산했어요';
+      }
     }
   }else{
     tuition=getTuitionByMonthlyHours(item?parseInt(item.baseFee)||0:0,hours,item);
@@ -18212,7 +18223,32 @@ function calcAutoFee(s,yr,mo,lastRev){
   var subMat=(textbook&&item&&subName===item.level)?0:getSubMaterialFee(subName);   // 같은 교재를 두 번 더하지 않음
   var discount=getStudentDiscountAtMonth(s,yr,mo)?10000:0;
   var expected=missing?0:Math.max(0,tuition+textbook+subMat-discount);
-  return{expected:expected,tuition:tuition,textbook:textbook,subMat:subMat,discount:discount,missing:missing,item:item,hours:hours,level:rawLevel,grade:grade};
+  return{expected:expected,tuition:tuition,textbook:textbook,subMat:subMat,discount:discount,missing:missing,noBook:noBook,item:item,hours:hours,level:rawLevel,grade:grade};
+}
+// ── 1223-e: 기준 없음·교재비 미입력 해결 안내 말풍선 ──
+function _feeWarnBtn(sid,yr,mo,color){
+  return '<button type="button" data-sid="'+sid+'" onclick="_showFeeWarn(event,this,'+yr+','+mo+')" aria-label="해결 방법 보기" style="margin-left:5px;width:22px;height:22px;border-radius:50%;border:none;background:'+color+';color:#fff;font-weight:900;font-size:13px;line-height:22px;padding:0;cursor:pointer;vertical-align:middle">!</button>';
+}
+function _closeFeeWarn(){var p=document.getElementById('fee-warn-pop');if(p)p.remove();document.removeEventListener('click',_feeWarnOutside,true);}
+function _feeWarnOutside(e){var p=document.getElementById('fee-warn-pop');if(p&&!p.contains(e.target))_closeFeeWarn();}
+function _showFeeWarn(ev,btn,yr,mo){
+  ev.stopPropagation();_closeFeeWarn();
+  var s=students.find(function(x){return x.id===btn.dataset.sid;});if(!s)return;
+  var st=getRevPayStatus(s,yr,mo),why=st.missing||st.noBook;if(!why)return;
+  var how='<b>모든 학생에게 반영하려면 :</b><br><b>교육비 기준 열기</b>를 눌러 '+(st.missing?'빠진 수업료를':'교재비를')+' 입력해요.'
+    +'<div style="height:8px"></div><b>이 학생에게만 반영하려면 :</b><br><b>금액 직접 입력</b>을 눌러 이번 달 금액을 저장해요.'
+    +(st.missing?'<div style="margin-top:8px;color:var(--txt3)">학생의 단계나 학년이 잘못 입력되지 않았는지도 👤 버튼으로 확인해 주세요.</div>':'');
+  var p=document.createElement('div');p.id='fee-warn-pop';
+  p.style.cssText='position:fixed;z-index:10000;width:290px;max-width:calc(100vw - 16px);background:var(--surface);color:var(--txt);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.2);padding:14px;font-size:12px;line-height:1.7;text-align:left';
+  p.innerHTML='<div style="font-weight:800;margin-bottom:4px">'+s.name+' · '+yr+'년 '+mo+'월</div><div style="color:#dc2626;margin-bottom:8px">'+why+'</div>'+how
+    +'<div style="display:flex;gap:8px;margin-top:10px"><button type="button" id="fw-ref" class="btn btn-navy" style="flex:1;justify-content:center;font-size:12px">교육비 기준 열기</button><button type="button" id="fw-man" class="btn btn-outline" style="flex:1;justify-content:center;font-size:12px">금액 직접 입력</button></div>';
+  document.body.appendChild(p);
+  var r=btn.getBoundingClientRect();
+  p.style.left=Math.max(8,Math.min(window.innerWidth-p.offsetWidth-8,r.left+r.width/2-p.offsetWidth/2))+'px';
+  p.style.top=Math.max(8,(r.bottom+8+p.offsetHeight>window.innerHeight)?r.top-p.offsetHeight-8:r.bottom+8)+'px';
+  p.querySelector('#fw-ref').onclick=function(){_closeFeeWarn();goto('reference');setTimeout(function(){switchRefTab('fees');},100);};
+  p.querySelector('#fw-man').onclick=function(){_closeFeeWarn();openExpectedDetailModal(s.id,yr,mo);};
+  document.addEventListener('click',_feeWarnOutside,true);
 }
 // ── 월별 납부 상태 (오늘의 시간표 > 회계 모달과 월별 매출현황이 함께 사용) ──
 // 납부예정액 = 수강료(주N회) + 부교재비 − 할인, 직접 고친 납부예정액(manualExpected)이 있으면 그 값
@@ -18232,7 +18268,7 @@ function getRevPayStatus(s,yr,mo){
   if(isManual)expected=parseInt(manRev.manualExpected)||0;
   var unpaid=paid>0?Math.max(0,expected-paid):expected;
   var status=paid>0?(paid>=expected?'paid':'partial'):(expected>0?'unpaid':'none');
-  return{expected:expected,paid:paid,unpaid:unpaid,status:status,isManual:isManual,lastRev:lastRev,missing:isManual?'':auto.missing};
+  return{expected:expected,paid:paid,unpaid:unpaid,status:status,isManual:isManual,lastRev:lastRev,missing:isManual?'':auto.missing,noBook:isManual?'':auto.noBook};
 }
 function getSubMaterialFee(subName){
   if(!subName) return 0;
@@ -18549,6 +18585,15 @@ function renderRevMonthly(yr,mo){
     +'<span style="color:var(--txt3);margin-left:auto;padding-left:16px;border-left:1px solid var(--border);white-space:nowrap;flex-shrink:0">👤 1인 평균 <b style="color:var(--navy)">'+(activeStudents.length>0?Math.round(preExpectedTotal/activeStudents.length).toLocaleString()+'원':'-')+'</b>'+(activeStudents.length>0?' <span style="font-size:10px;color:var(--txt3)">('+activeStudents.length+'명 기준)</span>':'')+'</span>'
     +'</div>'
     +'<div style="font-size:10px;color:var(--txt3);padding:4px 2px">* 납부예정액·실납부액은 학생별 수강료 합계이며, 기타 매출(특강비 등)은 총 매출에만 포함됩니다. 미수금 카드 클릭 시 미납 학생만 표시됩니다.</div>';
+  // 1223-e: 확인이 필요한 학생을 표 위에도 알려줘요
+  var _warn=activeStudents.map(function(s){return{s:s,p:getRevPayStatus(s,yr,mo)};}).filter(function(x){return x.p.missing||x.p.noBook;});
+  if(_warn.length){
+    var _nMiss=_warn.filter(function(x){return x.p.missing;}).length,_nBook=_warn.length-_nMiss;
+    $('rev-summary').insertAdjacentHTML('beforeend','<div role="alert" style="width:100%;margin-top:6px;padding:10px 12px;border:1px solid #fca5a5;background:#fef2f2;border-radius:8px;font-size:12px;color:#991b1b">'
+      +'<b>⚠ 확인이 필요한 학생 '+_warn.length+'명</b>'+(_nMiss?' · 기준 없음 '+_nMiss+'명(합계에서 빠짐)':'')+(_nBook?' · 교재비 미입력 '+_nBook+'명':'')+' <span style="color:var(--txt3)">이름을 누르면 해결 방법이 보여요</span><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'
+      +_warn.map(function(x){return '<button type="button" data-sid="'+x.s.id+'" onclick="_showFeeWarn(event,this,'+yr+','+mo+')" style="font-size:12px;font-weight:700;border:1px solid #fca5a5;background:#fff;color:'+(x.p.missing?'#dc2626':'#ea580c')+';border-radius:14px;padding:4px 10px;cursor:pointer">'+x.s.name+' !</button>';}).join('')
+      +'</div></div>');
+  }
   var tb=$('rev-monthly-tbody');if(!tb)return;
   var active=[...activeStudents,...graduatedWithRev].sort(function(a,b){return a.name.localeCompare(b.name,'ko');});
   if(!active.length){tb.innerHTML='<tr><td colspan="13" style="text-align:center;padding:20px;color:var(--txt3)">학생 없음</td></tr>';return;}
@@ -18628,7 +18673,7 @@ function renderRevMonthly(yr,mo){
       +'<button data-sid="'+s.id+'" onclick="event.stopPropagation();openStudentModal(this.dataset.sid,{yr:'+yr+',mo:'+mo+'})" style="background:none;border:none;cursor:pointer;font-size:13px;padding:0 0 0 4px;vertical-align:middle" title="학생 정보 보기" aria-label="학생 정보 보기">👤</button></td>'
       +'<td style="'+c+'">'+( s.grade||'-')+'</td>'
       +'<td style="'+c+'">'+rawLevel+'</td>'
-      +'<td style="'+c+';font-weight:600"><span style="cursor:pointer;color:'+(isManual?'var(--blue)':'inherit')+'" onmousedown="_editingExpected=true" onclick="event.stopPropagation();editExpectedAmt(this.parentElement,\''+s.id+'\','+yr+','+mo+','+dispExpected+')">'+(_ps.missing?'<span style="color:#dc2626;font-weight:700" title="'+_ps.missing+' (눌러서 직접 입력)">기준 없음</span>':(dispExpected>0?dispExpected.toLocaleString()+'원':'-'))+'</span>'
+      +'<td style="'+c+';font-weight:600"><span style="cursor:pointer;color:'+(isManual?'var(--blue)':'inherit')+'" onmousedown="_editingExpected=true" onclick="event.stopPropagation();editExpectedAmt(this.parentElement,\''+s.id+'\','+yr+','+mo+','+dispExpected+')">'+(_ps.missing?'<span style="color:#dc2626;font-weight:700">기준 없음</span>'+_feeWarnBtn(s.id,yr,mo,'#dc2626'):(dispExpected>0?dispExpected.toLocaleString()+'원':'-')+(_ps.noBook?_feeWarnBtn(s.id,yr,mo,'#ea580c'):''))+'</span>'
       +'<button data-sid="'+s.id+'" data-yr="'+yr+'" data-mo="'+mo+'" onclick="event.stopPropagation();openExpectedDetailModal(this.dataset.sid,parseInt(this.dataset.yr),parseInt(this.dataset.mo))" style="background:none;border:none;cursor:pointer;font-size:13px;color:var(--txt3);padding:0 2px;vertical-align:middle" title="납부예정액 상세">ⓘ</button>'
       +'</td>'
       +'<td style="'+c+';color:'+(paid?'var(--mint)':'var(--txt3)')+';font-weight:600">'+(paid?paidAmt.toLocaleString()+'원'+(_ps.status==='partial'?'<span style="font-size:9px;color:#ea580c;font-weight:700;display:block">일부납부</span>':''):'-')+'</td>'
