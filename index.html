@@ -2222,7 +2222,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1223-b";
+var APP_BUILD="1223-c";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -18186,6 +18186,34 @@ function getSubMaterialOptions(selectedVal){
   var all=[...new Set([...names,...defaults])];
   return '<option value="">없음</option>'+all.map(function(n){return'<option value="'+n+'"'+(n===selectedVal?' selected':'')+'>'+n+'</option>';}).join('');
 }
+// ── 1223-c: 자동 계산은 여기 한 곳에서만 해요 ──
+// 2027년 1월분부터: 아래 교재는 수강료에 교재비가 들어 있고, 그 밖의 교재는 같은 행의 교재비를 더해요. 빈 칸·없는 행은 '기준 없음'.
+var TEXTBOOK_INCLUDED=['Phonics','Master Phonics','Basic','Grammar Plus','Prime','Advanced','First Grammar','Elite'];
+function calcAutoFee(s,yr,mo,lastRev){
+  var ym=_ymKey(yr,mo);
+  var rawLevel=getStudentLevelAtMonth(s,yr,mo),grade=getStudentGradeAtMonth(s,yr,mo);
+  var item=findRefItem(rawLevel,'tuition',grade,ym);
+  var man=lastRev?lastRev.manualMonthlyHours:undefined;
+  var hours=(man!==undefined&&man!==null&&man!=='')?parseFloat(man):getStudentMonthlyHoursAtMonth(s,yr,mo);
+  var tuition=0,textbook=0,missing='';
+  if(ym>=REF_STAGE_RULE_FROM){
+    if(!item) missing='교육비 기준표에 '+(rawLevel||'(단계 없음)')+' '+(getSchoolLevel(grade)||'')+' 행이 없어요';
+    else{
+      var wd=Math.round(hours/4);
+      var col=(wd<=3||hours<=8)?'feeW3':wd===4?'feeW4':wd===5?'feeW5':'feeW6';
+      tuition=parseInt(item[col])||0;
+      if(!tuition) missing='교육비 기준표의 '+item.level+' 행에 주 '+col.slice(4)+'회 금액이 비어 있어요';
+      else if(TEXTBOOK_INCLUDED.indexOf((item.level||'').trim())<0) textbook=parseInt(item.textbookFeeRef)||0;
+    }
+  }else{
+    tuition=getTuitionByMonthlyHours(item?parseInt(item.baseFee)||0:0,hours,item);
+  }
+  var subName=lastRev?lastRev.subMaterial||'':'';
+  var subMat=(textbook&&item&&subName===item.level)?0:getSubMaterialFee(subName);   // 같은 교재를 두 번 더하지 않음
+  var discount=getStudentDiscountAtMonth(s,yr,mo)?10000:0;
+  var expected=missing?0:Math.max(0,tuition+textbook+subMat-discount);
+  return{expected:expected,tuition:tuition,textbook:textbook,subMat:subMat,discount:discount,missing:missing,item:item,hours:hours,level:rawLevel,grade:grade};
+}
 // ── 월별 납부 상태 (오늘의 시간표 > 회계 모달과 월별 매출현황이 함께 사용) ──
 // 납부예정액 = 수강료(주N회) + 부교재비 − 할인, 직접 고친 납부예정액(manualExpected)이 있으면 그 값
 // status: 'paid'(납부완료) / 'partial'(일부납부) / 'unpaid'(미납) / 'none'(납부예정액 없음)
@@ -18197,22 +18225,14 @@ function getRevPayStatus(s,yr,mo){
   });
   var paid=sRevs.reduce(function(sum,r){return sum+(parseInt(r.amount)||0);},0);
   var lastRev=sRevs.slice().sort(function(a,b){return b.paidDate>a.paidDate?1:-1;})[0];
-  var rawLevel=getStudentLevelAtMonth(s,yr,mo);
-  var tuitionItem=findRefItem(rawLevel,'tuition',getStudentGradeAtMonth(s,yr,mo),_ymKey(yr,mo));
-  var baseFee=tuitionItem?parseInt(tuitionItem.baseFee)||0:0;
-  var mh=getStudentMonthlyHoursAtMonth(s,yr,mo);
-  var manualMh=lastRev?lastRev.manualMonthlyHours:undefined;
-  var dispMh=(manualMh!==undefined&&manualMh!==null&&manualMh!=='')?parseFloat(manualMh):mh;
-  var tuitionFee=getTuitionByMonthlyHours(baseFee,dispMh,tuitionItem);
-  var discountAmt=getStudentDiscountAtMonth(s,yr,mo)?10000:0;
-  var subMatFee=getSubMaterialFee(lastRev?lastRev.subMaterial||'':'');
-  var expected=Math.max(0,tuitionFee+subMatFee-discountAmt);
-  var manualExp=lastRev?lastRev.manualExpected:undefined;
-  var isManual=(manualExp!==undefined&&manualExp!==null&&manualExp!=='');
-  if(isManual)expected=parseInt(manualExp)||0;
+  var auto=calcAutoFee(s,yr,mo,lastRev);
+  var expected=auto.expected;
+  var manRev=sRevs.slice().sort(function(a,b){return String(b.paidDate||'')>String(a.paidDate||'')?1:-1;}).find(function(r){return r.manualExpected!==undefined&&r.manualExpected!==null&&r.manualExpected!=='';});
+  var isManual=!!manRev;
+  if(isManual)expected=parseInt(manRev.manualExpected)||0;
   var unpaid=paid>0?Math.max(0,expected-paid):expected;
   var status=paid>0?(paid>=expected?'paid':'partial'):(expected>0?'unpaid':'none');
-  return{expected:expected,paid:paid,unpaid:unpaid,status:status,isManual:isManual,lastRev:lastRev};
+  return{expected:expected,paid:paid,unpaid:unpaid,status:status,isManual:isManual,lastRev:lastRev,missing:isManual?'':auto.missing};
 }
 function getSubMaterialFee(subName){
   if(!subName) return 0;
@@ -18320,6 +18340,8 @@ function findRefItem(rawLevel, refType, studentGrade, ym){
     // 2순위: 카테고리 매칭 + 학교급 매칭
     r=sorted.find(function(ri){return typeOkT(ri)&&catMatch(ri)&&stageMatch(ri);});
     if(r)return r;
+    // 1223-c: 2027년 1월분부터는 학교급이 다른 행을 대신 쓰지 않고 '기준 없음'으로 보여줘요
+    if(ym&&ym>=REF_STAGE_RULE_FROM) return null;
     // 3순위: 학교급 무시 정확 매칭
     r=sorted.find(function(ri){return typeOkT(ri)&&exactMatch(ri);});
     if(r)return r;
@@ -18463,10 +18485,7 @@ function calcExpectedRevenue(yr,mo){
     var subMat=lastRev?.subMaterial||'';var subMatFee=getSubMaterialFee(subMat);
     var extra1Amt=lastRev?parseInt(lastRev.extra1Amount)||0:0;var extra2Amt=lastRev?parseInt(lastRev.extra2Amount)||0:0;
     var perHourFee=mh>0?tuitionFee/mh:0;var absentDeduction=Math.round(pendingMakeups*perHourFee);
-    // 납부예정액 = 수강료(주N회, 교재비 포함) + 부교재비 - 할인
-    var expectedAmt=tuitionFee+subMatFee-discountAmt;
-    if(expectedAmt<0)expectedAmt=0;
-    totalExpected+=expectedAmt;
+    totalExpected+=getRevPayStatus(s,yr,mo).expected;
   });
   return{totalExpected:totalExpected,totalRev:totalRev,totalTextbook:totalTextbook};
 }
@@ -18501,29 +18520,7 @@ function renderRevMonthly(yr,mo){
   });
   // Pre-calculate total expected for summary (same logic as table rows)
   var preExpectedTotal=0;
-  activeStudents.forEach(function(s){
-    var rawLevel=getStudentLevelAtMonth(s,yr,mo);
-    var tuitionItem=findRefItem(rawLevel,'tuition',getStudentGradeAtMonth(s,yr,mo),_ymKey(yr,mo));
-    var textbookItem=findRefItem(rawLevel,'textbook',getStudentGradeAtMonth(s,yr,mo),_ymKey(yr,mo));
-    var baseFee=tuitionItem?parseInt(tuitionItem.baseFee)||0:0;
-    var textbookFee=textbookItem?parseInt(textbookItem.textbookFee)||0:0;
-    var mh=getStudentMonthlyHoursAtMonth(s,yr,mo);
-    var tuitionFee=getTuitionByMonthlyHours(baseFee,mh,tuitionItem);
-    var discountAmt=getStudentDiscountAtMonth(s,yr,mo)?10000:0;
-    var pendingMk=makeups.filter(function(m){
-      if(m.studentId!==s.id)return false;
-      var ad=m.absentDate||'';if(!ad)return false;
-      var md=new Date(ad);if(md.getFullYear()!==yr||md.getMonth()!==mo-1)return false;
-      return m.makeupStatus!=='done';
-    }).length;
-    var perHourFee=mh>0?tuitionFee/mh:0;var absDed=Math.round(pendingMk*perHourFee);
-    var lastRev2=revenues.find(function(r2){return r2.studentId===s.id&&!r2.isManualMeta&&!r2.extraType&&((r2.revYear===yr&&r2.revMonth===mo)||(parseInt(r2.revYear)===yr&&parseInt(r2.revMonth)===mo));});
-    var subMat2=lastRev2?.subMaterial||'';var subMatFee2=getSubMaterialFee(subMat2);
-    var exp=(lastRev2?.manualExpected!==undefined&&lastRev2?.manualExpected!==null&&lastRev2?.manualExpected!=='')
-      ?parseInt(lastRev2.manualExpected)
-      :Math.max(0,tuitionFee+subMatFee2-discountAmt);
-    if(exp>0)preExpectedTotal+=exp;
-  });
+  activeStudents.forEach(function(s){preExpectedTotal+=getRevPayStatus(s,yr,mo).expected;});
   var unpaidAmt2=Math.max(0,preExpectedTotal-totalRev);
   // 금액 기준 수납률
   var recvRate2=preExpectedTotal>0?Math.round(totalRev/preExpectedTotal*100):0;
@@ -18631,7 +18628,7 @@ function renderRevMonthly(yr,mo){
       +'<button data-sid="'+s.id+'" onclick="event.stopPropagation();openStudentModal(this.dataset.sid,{yr:'+yr+',mo:'+mo+'})" style="background:none;border:none;cursor:pointer;font-size:13px;padding:0 0 0 4px;vertical-align:middle" title="학생 정보 보기" aria-label="학생 정보 보기">👤</button></td>'
       +'<td style="'+c+'">'+( s.grade||'-')+'</td>'
       +'<td style="'+c+'">'+rawLevel+'</td>'
-      +'<td style="'+c+';font-weight:600"><span style="cursor:pointer;color:'+(isManual?'var(--blue)':'inherit')+'" onmousedown="_editingExpected=true" onclick="event.stopPropagation();editExpectedAmt(this.parentElement,\''+s.id+'\','+yr+','+mo+','+dispExpected+')">'+(dispExpected>0?dispExpected.toLocaleString()+'원':'-')+'</span>'
+      +'<td style="'+c+';font-weight:600"><span style="cursor:pointer;color:'+(isManual?'var(--blue)':'inherit')+'" onmousedown="_editingExpected=true" onclick="event.stopPropagation();editExpectedAmt(this.parentElement,\''+s.id+'\','+yr+','+mo+','+dispExpected+')">'+(_ps.missing?'<span style="color:#dc2626;font-weight:700" title="'+_ps.missing+' (눌러서 직접 입력)">기준 없음</span>':(dispExpected>0?dispExpected.toLocaleString()+'원':'-'))+'</span>'
       +'<button data-sid="'+s.id+'" data-yr="'+yr+'" data-mo="'+mo+'" onclick="event.stopPropagation();openExpectedDetailModal(this.dataset.sid,parseInt(this.dataset.yr),parseInt(this.dataset.mo))" style="background:none;border:none;cursor:pointer;font-size:13px;color:var(--txt3);padding:0 2px;vertical-align:middle" title="납부예정액 상세">ⓘ</button>'
       +'</td>'
       +'<td style="'+c+';color:'+(paid?'var(--mint)':'var(--txt3)')+';font-weight:600">'+(paid?paidAmt.toLocaleString()+'원'+(_ps.status==='partial'?'<span style="font-size:9px;color:#ea580c;font-weight:700;display:block">일부납부</span>':''):'-')+'</td>'
@@ -18642,7 +18639,7 @@ function renderRevMonthly(yr,mo){
       +'<td style="'+c+';max-width:70px;overflow:hidden;text-overflow:ellipsis">'+( lastRev&&lastRev.memo?lastRev.memo:'-')+'</td>'
       +'<td style="'+c+'" onclick="event.stopPropagation()">'
         +'<button class="btn btn-outline btn-xs" onclick="openRevenueModal(\''+(lastRev&&lastRev.id?lastRev.id:'')+'\',\''+s.id+'\','+yr+','+mo+')">'+(paid?'수정':'수납')+'</button>'
-        +((!paid&&curMethod!=='결제 선생'&&paidAmt===0)?'<button class="btn btn-outline btn-xs" style="margin-left:3px" data-sid="'+s.id+'" data-exp="'+dispExpected+'" data-yr="'+yr+'" data-mo="'+mo+'" onclick="saveInvoiceImage(this.dataset.sid,parseInt(this.dataset.exp),parseInt(this.dataset.yr),parseInt(this.dataset.mo))">청구서</button>':'')
+        +((!paid&&curMethod!=='결제 선생'&&paidAmt===0&&dispExpected>0)?'<button class="btn btn-outline btn-xs" style="margin-left:3px" data-sid="'+s.id+'" data-exp="'+dispExpected+'" data-yr="'+yr+'" data-mo="'+mo+'" onclick="saveInvoiceImage(this.dataset.sid,parseInt(this.dataset.exp),parseInt(this.dataset.yr),parseInt(this.dataset.mo))">청구서</button>':'')
       +'</td>'
       +'</tr>';
   }).join('');
@@ -18702,13 +18699,18 @@ function openExpectedDetailModal(studentId,yr,mo){
   var manualMh=lastRev&&lastRev.manualMonthlyHours!=null?lastRev.manualMonthlyHours:'';
   var dispMh=manualMh!==''?parseFloat(manualMh):mh;
   var tuitionFee=getTuitionByMonthlyHours(baseFee,dispMh,tuitionItem);
-  var puretuition=tuitionFee-textbookFee; // 순수 수강료
+  var auto=calcAutoFee(s,yr,mo,lastRev);
+  if(_ymKey(yr,mo)>=REF_STAGE_RULE_FROM){   // 2027년 1월분부터: 기본 금액 = 교재비가 들어간 금액
+    tuitionFee=auto.tuition+auto.textbook;
+    textbookFee=auto.item?parseInt(auto.item.textbookFeeRef)||0:0;
+  }
+  var puretuition=Math.max(0,tuitionFee-textbookFee); // 순수 수강료
   var discountAmt=getStudentDiscountAtMonth(s,yr,mo)?10000:0;
   var absentDeduct=lastRev&&lastRev.absentDeduction?parseInt(lastRev.absentDeduction)||0:0;
   var perDayFee=(puretuition>0&&weeklyDays>0)?Math.round(puretuition/(weeklyDays*4)):0;
   var absentDays=perDayFee>0?Math.round(absentDeduct/perDayFee):0;
   var subMat=lastRev&&lastRev.subMaterial||'';
-  var subMatFee=getSubMaterialFee(subMat);
+  var subMatFee=auto.subMat;
   var subMatOpts=getSubMaterialOptions(subMat);
   var discountReason=lastRev&&lastRev.discountReason||'';
   var discountMemo=lastRev&&lastRev.discountMemo||'';
@@ -18928,6 +18930,7 @@ function openExpectedDetailModal(studentId,yr,mo){
       var ri=(refItems||[]).find(function(r){return r.supMaterial===submatVal||r.level===submatVal;});
       if(ri) fee=parseInt(ri.textbookFee)||parseInt(ri.subMatFee)||0;
     }
+    if(auto.textbook&&auto.item&&submatVal===auto.item.level)fee=0;   // 이미 더한 교재
     document.getElementById('edm-submat-amt').textContent='+'+fee.toLocaleString()+'원';
     document.getElementById('edm-submat-applied').value=fee;
     edmCalc();
