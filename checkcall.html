@@ -2623,33 +2623,64 @@ function shopPaint(){
 }
 
 window.addEventListener('load',boot);
-/* ── 홈 화면에 추가 안내 ── */
+/* ── 홈 화면에 추가 버튼 ── */
 var _dp=null;
 function _standalone(){try{return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}catch(e){return false;}}
-function _instClose(){try{localStorage.setItem('cc_inst','1');}catch(e){}var b=$('inst');if(b)b.style.display='none';}
-function _instDo(){if(!_dp)return;_dp.prompt();try{_dp.userChoice.then(function(){_dp=null;_instClose();});}catch(e){}}
+function _instEnv(){
+  var ua=navigator.userAgent||'';
+  return {ios:/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android:/Android/.test(ua),
+    kakao:/KAKAOTALK/i.test(ua),inapp:/KAKAOTALK|Line\/|NAVER|Instagram|FBAN|FBAV/i.test(ua),samsung:/SamsungBrowser/i.test(ua),iosOther:/CriOS|FxiOS|EdgiOS/i.test(ua)};
+}
 function showInst(){
-  var box=$('inst');if(!box||_standalone())return;
-  try{if(localStorage.getItem('cc_inst')==='1')return;}catch(e){}
-  var ua=navigator.userAgent||'',ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
-  if(!ios&&!android&&!_dp)return;
-  var t='',btn='';
-  if(_dp){t='<b>📲 체크콜을 앱처럼 설치할 수 있어요</b>홈 화면에 아이콘이 생겨서 링크를 다시 찾지 않아도 돼요.';btn='<button class="pri" onclick="_instDo()">설치하기</button>';}
-  else if(ios){
-    if(/CriOS|FxiOS|EdgiOS|KAKAOTALK|Line\/|NAVER|Instagram/i.test(ua))t='<b>📲 홈 화면에 추가하려면</b>이 링크를 <b style="display:inline">사파리</b>로 열어 주세요. 크롬이나 카카오톡 안에서는 "홈 화면에 추가"가 나오지 않아요.';
-    else t='<b>📲 홈 화면에 추가하세요</b>화면 아래쪽 <b style="display:inline">공유 버튼(네모에 위쪽 화살표)</b>을 누르고 <b style="display:inline">"홈 화면에 추가"</b>를 눌러 주세요.';
-  }
-  else t='<b>📲 홈 화면에 추가하세요</b>브라우저 오른쪽 위 <b style="display:inline">⋮ 메뉴</b>에서 <b style="display:inline">"홈 화면에 추가"</b> 또는 <b style="display:inline">"앱 설치"</b>를 눌러 주세요.';
-  box.innerHTML=t+'<div class="ib">'+btn+'<button onclick="_instClose()">닫기</button></div>';
+  var box=$('inst');if(!box)return;
+  var e=_instEnv();
+  if(_standalone()||(!e.ios&&!e.android&&!_dp)){box.style.display='none';return;}
+  box.innerHTML='<div class="ib" style="margin-top:0"><button class="pri" style="flex:1;padding:13px 14px" onclick="_instDo()">📲 홈 화면에 추가</button></div>';
   box.style.display='block';
 }
+function _instDo(){
+  if(_dp){_dp.prompt();try{_dp.userChoice.then(function(){_dp=null;});}catch(e){}return;}
+  _instGuide();
+}
+function _instGuideClose(){var el=$('instGuide');if(el)el.remove();}
+function _instCopy(){
+  function no(){prompt('이 주소를 복사해 주세요',location.href);}
+  try{navigator.clipboard.writeText(location.href).then(function(){toast('주소를 복사했어요');},no);}catch(e){no();}
+}
+function _instOpen(){
+  var e=_instEnv(),u=location.href.split('#')[0];
+  if(e.kakao)location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(u);
+  else location.href='intent://'+u.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;end';
+}
+function _instGuide(){
+  _instGuideClose();
+  var e=_instEnv(),title='홈 화면에 추가하기',steps=[],extra='';
+  if(e.inapp&&(e.android||e.kakao)){
+    title='먼저 브라우저로 열어 주세요';steps=['아래 <b>브라우저로 열기</b>를 눌러요','열린 화면에서 <b>홈 화면에 추가</b>를 다시 눌러요'];
+    extra='<button class="pri" onclick="_instOpen()">브라우저로 열기</button><button onclick="_instCopy()">주소 복사</button>';
+  }else if(e.ios&&(e.inapp||e.iosOther)){
+    title='사파리로 열어 주세요';steps=['아래 <b>주소 복사</b>를 눌러요','<b>사파리</b>를 열고 주소창에 붙여넣어요','<b>홈 화면에 추가</b>를 다시 눌러요'];
+    extra='<button class="pri" onclick="_instCopy()">주소 복사</button>';
+  }else if(e.ios){
+    steps=['<b>공유 버튼</b>(네모에 위쪽 화살표)을 눌러요','목록을 내려 <b>홈 화면에 추가</b>를 눌러요','오른쪽 위 <b>추가</b>를 눌러요'];
+  }else if(e.samsung){
+    steps=['화면의 <b>≡ 메뉴</b>를 눌러요','<b>현재 페이지 추가</b>(또는 페이지 추가)를 눌러요','<b>홈 화면</b>을 골라요'];
+  }else{
+    steps=['브라우저 오른쪽 위 <b>⋮ 메뉴</b>를 눌러요','<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러요','<b>설치</b> 또는 <b>추가</b>를 눌러요'];
+  }
+  var d=document.createElement('div');d.id='instGuide';
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(10,16,34,.6);display:flex;align-items:center;justify-content:center;padding:18px';
+  d.onclick=function(ev){if(ev.target===d)_instGuideClose();};
+  d.innerHTML='<div class="inst" role="dialog" aria-modal="true" style="display:block;margin:0;width:100%;max-width:380px;max-height:90vh;overflow:auto;background:#fff;padding:20px"><b style="font-size:1.15em">📲 '+title+'</b><ol style="margin:12px 0;padding-left:22px;line-height:2">'+steps.map(function(t){return '<li>'+t.replace(/<b>/g,'<b style="display:inline">')+'</li>';}).join('')+'</ol><div class="ib" style="flex-wrap:wrap">'+extra+'<button onclick="_instGuideClose()">닫기</button></div></div>';
+  document.body.appendChild(d);
+}
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();_dp=e;showInst();});
-window.addEventListener('appinstalled',function(){_instClose();});
+window.addEventListener('appinstalled',function(){_dp=null;_instGuideClose();var b=$('inst');if(b)b.style.display='none';});
 window.addEventListener('load',function(){setTimeout(showInst,400);});
 </script>
 <script>
 /* 🔄 최신 버전 확인/업데이트 — 번호 입력 화면의 [최신으로 업데이트] 버튼 + 자동 확인 */
-var APP_BUILD="1223-b";
+var APP_BUILD="1225-a";
 (function(){
   var NAME="체크콜";
   function base(){var u=new URL(location.href);u.searchParams.delete('cfg');u.searchParams.delete('v');return u;}
