@@ -2234,7 +2234,7 @@ function applyMenuPerms(){
   var tabMap={'goals_annual':'gtab-annual','op_flyer':'optab-flyer','op_poster':'optab-poster','op_banner':'optab-banner','op_briefing':'optab-briefing','op_trial':'optab-trial','mk_calendar':'mktab-calendar','mk_stats':'mktab-stats','mk_funnel':'mktab-funnel','mk_promo':'mktab-promo','sum_overview':'stab-summary','sum_revenue':'stab-monthly','sum_expense':'stab-expense','sum_teacher':'stab-staff','sum_insure':'stsub-insure','sum_tax':'stab-tax','sch_today':'schtab-today','write':'schtab-write','sch_weekly':'schtab-weekly','sch_rev':'sch-rev-btn','pf_newcon':'pftab-newcon','pf_style':'pftab-style','pf_lsreport':'pftab-lsreport','pf_report':'pftab-report','pf_consult':'pftab-consult','pf_ai':'pftab-ai','con_history':'ctab-history','con_manual':'ctab-manual','ref_fees':'reftab-fees','ref_curriculum':'reftab-curriculum','ref_guides':'reftab-guides'};
   Object.keys(tabMap).forEach(function(k){var tel=document.getElementById(tabMap[k]);if(tel)tel.style.display=perms[k]===false?'none':'';});
 }
-var APP_BUILD="1224-c";
+var APP_BUILD="1225-a";
 /* ── 관리 일지 새 버전 알림: 열 때·20분마다·다시 볼 때 서버의 파일과 빌드를 비교 ──
    바뀌지 않았으면 서버가 본문 없이 "그대로"라고만 답해 데이터가 거의 들지 않고, Firestore도 읽지 않습니다. */
 var _nxUp={last:0,busy:false};
@@ -10625,11 +10625,12 @@ async function annualDeleteItem(id){
 
 function _renderBoardAreaPanel(){
   var el=$('board-area-area');if(!el)return;
+  _dbIconClose();
   var today=todayISO();
   var html='<div style="max-width:720px;padding:4px;display:flex;flex-direction:column;gap:10px">';
   if(_dbCanEditAreas()){
     html+='<div style="display:flex;justify-content:flex-end"><button id="db-area-editbtn" class="btn btn-sm '+(_dbAreaEdit?'btn-navy':'btn-outline')+'" onclick="_dbAreaToggleEdit()">'+(_dbAreaEdit?'✓ 편집 끝':'✏️ 편집')+'</button></div>';
-    if(_dbAreaEdit)html+='<div style="border:1.5px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--surface)"><div style="display:flex;gap:6px;flex-wrap:wrap"><input class="fi" id="db-area-icon" maxlength="4" placeholder="📌" aria-label="아이콘" style="width:56px;text-align:center"><input class="fi" id="db-area-new" maxlength="20" placeholder="새 영역 이름" style="flex:1;min-width:140px" onkeydown="if(event.key===\'Enter\'&&!event.isComposing)_dbAreaAdd()"><button class="btn btn-navy btn-sm" onclick="_dbAreaAdd()">+ 영역 추가</button></div><div style="font-size:11px;color:var(--txt3);margin-top:6px">바로 저장됩니다. 영역을 삭제해도 업무는 지워지지 않습니다.</div></div>';
+    if(_dbAreaEdit)html+='<div style="border:1.5px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--surface)"><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" id="db-area-icon" data-icon="📌" aria-label="아이콘 선택" aria-haspopup="true" onclick="_dbIconPick(this,-1)" style="font-size:16px;min-width:60px;white-space:nowrap">📌 ▾</button><input class="fi" id="db-area-new" maxlength="20" placeholder="새 영역 이름" style="flex:1;min-width:140px" onkeydown="if(event.key===\'Enter\'&&!event.isComposing)_dbAreaAdd()"><button class="btn btn-navy btn-sm" onclick="_dbAreaAdd()">+ 영역 추가</button></div><div style="font-size:11px;color:var(--txt3);margin-top:6px">바로 저장됩니다. 영역을 삭제해도 업무는 지워지지 않습니다.</div></div>';
   }
   html+=_renderDbAreaView();
   html+='</div>';
@@ -23539,7 +23540,7 @@ async function _dbSaveAreas(change){
 function _dbAreaToggleEdit(){_dbAreaEdit=!_dbAreaEdit;_renderBoardAreaPanel();}
 async function _dbAreaAdd(){
   var inp=$('db-area-new'),ic=$('db-area-icon');if(!inp)return;
-  var n=inp.value.replace(/\s+/g,' ').trim(),i=((ic&&ic.value)||'').trim()||'📌';
+  var n=inp.value.replace(/\s+/g,' ').trim(),i=(ic&&ic.getAttribute('data-icon'))||'📌';
   if(!n){toast('영역 이름을 입력해 주세요');inp.focus();return;}
   if(/[<>"'&\\]/.test(n+i)){toast('< > " \' & \\ 기호는 쓸 수 없어요');return;}
   var ok=await _dbSaveAreas(function(x){
@@ -23562,6 +23563,67 @@ async function _dbAreaDelete(idx){
   if(done)toast('🗑 "'+n+'" 영역을 삭제했어요');
 }
 
+// ── 영역 아이콘 선택 드롭다운 ──
+var _DB_ICON_GROUPS=[
+  ['수업·학습','📚 📖 📘 📝 ✏️ 🖊️ 📐 📏 🔤 🔢 🎓 🏫 💡 🧠 🎧 🗣️ 🔬 🌍 💻 📱'],
+  ['학생·사람','👨‍🎓 👩‍🎓 🧑‍🏫 👨‍👩‍👧 👥 🧒 👶 🧑‍💼 🤝 🙋 👋 💬'],
+  ['소통·홍보','📣 📢 📞 ☎️ ✉️ 📨 💌 📰 📷 🎥 🎨 🌐 🔔 🎁'],
+  ['행정·관리','📋 📌 📍 📁 🗂️ 📅 🗓️ ⏰ ✅ ☑️ 🔍 🔑 🔒 ⚙️ 🛠️ 📦'],
+  ['회계·성과','💰 💵 💳 🧾 🧮 📊 📈 📉 🏆 🥇 🎯 🚀'],
+  ['시설·생활','🏠 🏢 🚌 🚗 🧹 🧯 🩺 💊 ☕ 🍪 🌱 🌸'],
+  ['기타','⭐ 🌟 🔥 ❗ ❓ 💎 🎉 🎈 🍀 🌈 🔴 🟠 🟡 🟢 🔵 🟣']
+];
+function _dbIconClose(){
+  var p=$('db-icon-pop');if(p)p.remove();
+  document.removeEventListener('mousedown',_dbIconOutside,true);
+  document.removeEventListener('keydown',_dbIconKey,true);
+}
+function _dbIconOutside(e){
+  var p=$('db-icon-pop');
+  if(p&&!p.contains(e.target)&&!(p._btn&&p._btn.contains(e.target)))_dbIconClose();
+}
+function _dbIconKey(e){if(e.key==='Escape'){e.stopPropagation();_dbIconClose();}}
+// idx: -1 은 새 영역, 0 이상은 기존 영역 (고르면 바로 저장)
+function _dbIconPick(btn,idx){
+  var old=$('db-icon-pop'),same=old&&old._btn===btn;
+  _dbIconClose();if(same)return;
+  var name=idx<0?null:_DB_AREAS[idx];
+  var cur=idx<0?btn.getAttribute('data-icon'):(_DB_AREA_ICONS[name]||'📌');
+  var pop=document.createElement('div');pop.id='db-icon-pop';pop._btn=btn;
+  pop.style.cssText='position:fixed;z-index:99999;width:min(320px,calc(100vw - 16px));overflow-y:auto;background:var(--surface);color:var(--txt);border:1.5px solid var(--border);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:8px 10px;box-sizing:border-box';
+  _DB_ICON_GROUPS.forEach(function(g){
+    var h=document.createElement('div');h.textContent=g[0];
+    h.style.cssText='font-size:11px;font-weight:700;color:var(--txt3);margin:6px 0 3px';
+    var grid=document.createElement('div');
+    grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:3px';
+    g[1].split(' ').forEach(function(ic){
+      var b=document.createElement('button');b.type='button';b.textContent=ic;
+      b.style.cssText='height:34px;font-size:19px;line-height:1;padding:0;cursor:pointer;border-radius:8px;border:1.5px solid '+(ic===cur?'var(--navy)':'transparent')+';background:'+(ic===cur?'var(--surface2)':'none');
+      b.onclick=function(){
+        _dbIconClose();
+        if(idx<0){btn.setAttribute('data-icon',ic);btn.textContent=ic+' ▾';var n=$('db-area-new');if(n)n.focus();return;}
+        if(ic===cur)return;
+        _dbSaveAreas(function(x){
+          var a=x.list.find(function(v){return v.n===name;});
+          if(!a)return false;
+          a.i=ic;
+        }).then(function(ok){if(ok)toast('✅ "'+name+'" 아이콘을 바꿨어요');});
+      };
+      grid.appendChild(b);
+    });
+    pop.appendChild(h);pop.appendChild(grid);
+  });
+  document.body.appendChild(pop);
+  // 버튼 아래에 열고, 자리가 좁으면 위로
+  var r=btn.getBoundingClientRect(),below=window.innerHeight-r.bottom-12,above=r.top-12;
+  var up=below<260&&above>below;
+  pop.style.maxHeight=Math.min(360,up?above:below)+'px';
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pop.offsetWidth-8))+'px';
+  pop.style.top=(up?r.top-pop.offsetHeight-4:r.bottom+4)+'px';
+  document.addEventListener('mousedown',_dbIconOutside,true);
+  document.addEventListener('keydown',_dbIconKey,true);
+}
+
 // ── 영역별 뷰 ────────────────────────────────────
 function _renderDbAreaView(){
   var areas=_dbAreaFilter?[_dbAreaFilter]:_DB_AREAS;
@@ -23573,6 +23635,9 @@ function _renderDbAreaView(){
     var done=items.filter(function(t){return t.status==='완료';}).length;
     html+='<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-top:4px">';
     html+='<div style="background:var(--surface2);padding:7px 14px;display:flex;align-items:center;gap:6px">';
+    var aIcon=_DB_AREA_ICONS[area]||'📌';
+    if(_dbAreaEdit&&_dbCanEditAreas())html+='<button type="button" class="btn btn-outline btn-xs db-area-iconbtn" aria-label="'+area+' 아이콘 바꾸기" aria-haspopup="true" onclick="_dbIconPick(this,'+_DB_AREAS.indexOf(area)+')" style="font-size:14px;white-space:nowrap">'+aIcon+' ▾</button>';
+    else html+='<span style="font-size:14px" aria-hidden="true">'+aIcon+'</span>';
     html+='<span style="font-size:13px;font-weight:800;color:var(--navy)">'+area+'</span>';
     if(items.length)html+='<span style="margin-left:auto;font-size:11px;color:var(--txt3)">'+done+'/'+items.length+' 완료 · 진행 '+active.length+'</span>';
     if(_dbAreaEdit&&_dbCanEditAreas())html+='<button class="btn btn-outline btn-xs db-area-del" style="'+(items.length?'':'margin-left:auto;')+'color:#dc2626" onclick="_dbAreaDelete('+_DB_AREAS.indexOf(area)+')">삭제</button>';
